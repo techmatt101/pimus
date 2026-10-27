@@ -14,23 +14,19 @@
 // the Home Assistant checks, and sox (brew install sox) for the USB one.
 // Nothing here is deployed; see docs/e2e.md.
 
-import {execFile, spawn} from 'node:child_process'
+import {execFile} from 'node:child_process'
 import dgram from 'node:dgram'
 import dns from 'node:dns/promises'
 import {mkdirSync, writeFileSync} from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
+
+import {REPO, REPORTS, ansibleInventory, hosts, inventory, reportStamp, shellQuote, ssh} from './fleet.mjs'
 
 const execFileAsync = promisify(execFile)
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const REPORTS = path.join(REPO, 'tools/e2e/reports')
-const ANSIBLE_ENV = {...process.env, ANSIBLE_CONFIG: path.join(REPO, 'ansible/ansible.cfg')}
-
-const SSH_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
 const OBSERVE_SECONDS = {usb: 15, notify: 15, voice: 30, player: 30}
 const REBOOT_WAIT_SECONDS = 240
 const TONE_HZ = 1000
@@ -62,64 +58,12 @@ function parseArguments(argv) {
     return options
 }
 
-// Inventory, as Ansible resolves it. A handful of names default to Jinja
-// expressions of the hostname, which ansible-inventory hands back unrendered.
-async function inventory(host) {
-    const {stdout} = await execFileAsync('ansible-inventory', ['--host', host], {env: ANSIBLE_ENV})
-    const raw = JSON.parse(stdout)
-    const render = (value) => String(value ?? '')
-        .replace(/\{\{\s*smartamp_hostname\s*\}\}/g, host)
-        .replace(/\{\{\s*inventory_hostname\s*\}\}/g, host)
-    return {
-        name: host,
-        address: raw.ansible_host ?? host,
-        user: raw.ansible_user ?? os.userInfo().username,
-        usbGadget: Boolean(raw.usb_audio_gadget_enabled),
-        usbProduct: render(raw.usb_audio_product || '{{ smartamp_hostname }} USB'),
-        controllerUsesHomeAssistant: Boolean(render(raw.home_assistant_url)),
-        voice: Boolean(raw.voice_assistant_enabled),
-        voiceName: render(raw.voice_assistant_name || '{{ smartamp_hostname }} Voice'),
-        ducking: Boolean(raw.voice_assistant_enabled) && raw.smartamp_voice_ducking_enabled !== false,
-        sendspin: Boolean(raw.sendspin_enabled),
-        sendspinName: render(raw.sendspin_name || '{{ smartamp_hostname }}'),
-    }
-}
-
 // Where Home Assistant is, whichever unit asks: a unit that leaves its own
 // URL empty only keeps its controller off it, and its satellite and player
 // are still Home Assistant's.
 async function homeAssistantUrl() {
     if (process.env.HOME_ASSISTANT_URL) return process.env.HOME_ASSISTANT_URL
-    const {stdout} = await execFileAsync('ansible-inventory', ['--list', '--export'], {env: ANSIBLE_ENV})
-    return String(JSON.parse(stdout).all?.vars?.home_assistant_url ?? '')
-}
-
-async function hosts(limit) {
-    const {stdout} = await execFileAsync('ansible-inventory', ['--list'], {env: ANSIBLE_ENV})
-    const listed = JSON.parse(stdout).smartamp?.hosts ?? []
-    if (!limit.length) return listed
-    const unknown = limit.filter((name) => !listed.includes(name))
-    if (unknown.length) throw new Error(`not in the inventory: ${unknown.join(', ')}`)
-    return limit
-}
-
-// SSH. The remote shell re-splits the command, so every argument is quoted.
-
-const shellQuote = (argument) => `'${String(argument).replace(/'/g, `'\\''`)}'`
-
-function ssh(unit, command, {timeoutMs = 600_000} = {}) {
-    return new Promise((resolve) => {
-        const child = spawn('ssh', [...SSH_OPTIONS, `${unit.user}@${unit.address}`, command], {stdio: ['ignore', 'pipe', 'pipe']})
-        let stdout = ''
-        let stderr = ''
-        child.stdout.on('data', (chunk) => { stdout += chunk })
-        child.stderr.on('data', (chunk) => { stderr += chunk })
-        const timer = setTimeout(() => child.kill(), timeoutMs)
-        child.on('close', (code) => {
-            clearTimeout(timer)
-            resolve({code, stdout, stderr})
-        })
-    })
+    return String((await ansibleInventory('--list', '--export')).all?.vars?.home_assistant_url ?? '')
 }
 
 async function selftest(unit, flags) {
@@ -449,7 +393,7 @@ async function main() {
         console.log(`\nRunning the self-test on ${name} ...`)
         const result = await runHost(name, options, ha)
         console.log(render(name, result.checks))
-        const file = path.join(REPORTS, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+        const file = path.join(REPORTS, `${name}-${reportStamp()}.json`)
         writeFileSync(file, JSON.stringify(result, null, 2))
         console.log(`report: ${path.relative(REPO, file)}`)
         failed ||= !result.ok

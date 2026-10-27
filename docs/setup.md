@@ -86,6 +86,7 @@ make deploy-controller LIMIT=office-amp,bedroom-amp
 | `make doctor` | Run the diagnostic report on the Pi |
 | `make verify` | Local checks, then inspect the configured Pi |
 | `make e2e` | Exercise a live amp end to end, from the Pi and from here — see [e2e](e2e.md) |
+| `make tune LIMIT=<unit>` | Measure one amp's echo canceller and print its `host_vars` tuning; loud — see [e2e](e2e.md#tuning-the-echo-canceller) |
 | `make check` | Ansible dry run |
 | `make test` | Every local check, without contacting a Pi |
 | `make playground` / `make dev` | Run the controller here against fake hardware — see [playground](playground.md) |

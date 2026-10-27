@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, cast
@@ -24,6 +25,8 @@ from .config import SelftestConfig
 # A synchronous restart waits for the unit, and every unit bound to it, to
 # stop and start again, which on a Pi takes far longer than a pactl call.
 SYSTEMD_TIMEOUT_SECONDS = 120.0
+# pw-dump serialises the whole graph, which a Pi Zero takes a while over.
+PW_DUMP_TIMEOUT_SECONDS = 15.0
 
 
 class Runtime:
@@ -54,8 +57,9 @@ class Runtime:
         except (subprocess.SubprocessError, OSError) as error:
             return subprocess.CompletedProcess(argv, 1, stdout="", stderr=str(error))
 
-    def user_run(self, *argv: str) -> subprocess.CompletedProcess[str]:
-        return self.run(*self.as_service_user(list(argv)))
+    def user_run(self, *argv: str, timeout: float = process.COMMAND_TIMEOUT_SECONDS
+                 ) -> subprocess.CompletedProcess[str]:
+        return self.run(*self.as_service_user(list(argv)), timeout=timeout)
 
     def user_spawn(self, argv: list[str]) -> subprocess.Popen[bytes]:
         return process.spawn(self.as_service_user(argv), quiet_stderr=True)
@@ -85,6 +89,33 @@ class Runtime:
     def source_names(self) -> list[str]:
         return [str(node.get("name", "")) for node in self.pactl_list("sources")]
 
+    def suspend_sink(self, name: str, suspended: bool) -> bool:
+        return self.user_run("pactl", "suspend-sink", name, "1" if suspended else "0").returncode == 0
+
+    def pw_dump(self) -> list[dict[str, Any]]:
+        """Every object in the graph, with the ALSA properties pactl hides."""
+        result = self.user_run("pw-dump", timeout=PW_DUMP_TIMEOUT_SECONDS)
+        if result.returncode != 0:
+            return []
+        try:
+            value: object = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(value, list):
+            return []
+        return [
+            cast(dict[str, Any], entry)
+            for entry in cast(list[object], value)
+            if isinstance(entry, dict)
+        ]
+
+    def pw_cli_set_props(self, node_id: int, params: dict[str, int]) -> bool:
+        """Sets node parameters at run time, as `pw-cli s <id> Props` does;
+        gone with the node, so a restarted session takes its rules back."""
+        pairs = " ".join(f'"{key}" {value}' for key, value in params.items())
+        result = self.user_run("pw-cli", "s", str(node_id), "Props", f"{{ params = [ {pairs} ] }}")
+        return result.returncode == 0
+
     # Files the daemons publish.
 
     def read_json(self, path: Path) -> dict[str, Any] | None:
@@ -111,6 +142,13 @@ class Runtime:
             timeout=SYSTEMD_TIMEOUT_SECONDS,
         )
         return result.stdout if result.returncode == 0 else ""
+
+    def unit_properties(self, unit: str, *names: str) -> dict[str, str]:
+        arguments = [argument for name in names for argument in ("-p", name)]
+        result = self.run("systemctl", "show", unit, *arguments)
+        if result.returncode != 0:
+            return {}
+        return _key_values(result.stdout, "=")
 
     def journal_since_start(self, unit: str) -> str | None:
         """The unit's log lines from its current start; None when it has none."""
@@ -140,6 +178,53 @@ class Runtime:
             return None
         return result.stdout.strip()
 
+    def xvf_host_write(self, command: str, *values: str) -> bool:
+        """One control write; volatile, lost with the chip's next reboot."""
+        return self.run("xvf_host", command, *values).returncode == 0
+
+    def xvf_host_list_commands(self) -> str | None:
+        result = self.run("xvf_host", "--list-commands")
+        return result.stdout if result.returncode == 0 else None
+
+    # ALSA, read from /proc as root: the kernel's view of each playback PCM,
+    # which is where the queue between PipeWire and a device can be seen.
+
+    def alsa_card_number(self, match: str) -> int | None:
+        """The card whose entry in /proc/asound/cards matches `match`, a
+        regular expression; numbers move with enumeration order."""
+        result = self.run("cat", "/proc/asound/cards")
+        if result.returncode != 0:
+            return None
+        return _card_matching(result.stdout, match)
+
+    def pcm_status(self, card: int) -> dict[str, str] | None:
+        return self._proc_fields(f"/proc/asound/card{card}/pcm0p/sub0/status")
+
+    def pcm_hw_params(self, card: int) -> dict[str, str] | None:
+        return self._proc_fields(f"/proc/asound/card{card}/pcm0p/sub0/hw_params")
+
+    def _proc_fields(self, path: str) -> dict[str, str] | None:
+        result = self.run("cat", path)
+        if result.returncode != 0:
+            return None
+        if result.stdout.strip() == "closed":
+            return {"state": "closed"}
+        return _key_values(result.stdout, ":")
+
+    def amixer_cget(self, card: int, control_id: str) -> str | None:
+        """A control's raw values, as amixer prints them after `values=`."""
+        result = self.run("amixer", "-c", str(card), "cget", control_id)
+        if result.returncode != 0:
+            return None
+        for line in result.stdout.splitlines():
+            line = line.strip()
+            if line.startswith(": values="):
+                return line.removeprefix(": values=")
+        return None
+
+    def amixer_cset(self, card: int, control_id: str, value: str) -> bool:
+        return self.run("amixer", "-q", "-c", str(card), "cset", control_id, value).returncode == 0
+
     def amixer_set_percent(self, card: str, control: str, percent: int) -> bool:
         return self.run("amixer", "-c", card, "sset", control, f"{percent}%").returncode == 0
 
@@ -158,3 +243,27 @@ class Runtime:
             except ValueError:
                 continue
         return min(levels) if levels else None
+
+
+def _key_values(text: str, separator: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for line in text.splitlines():
+        key, found, value = line.partition(separator)
+        if found and key.strip():
+            fields[key.strip()] = value.strip()
+    return fields
+
+
+def _card_matching(cards: str, match: str) -> int | None:
+    """/proc/asound/cards gives each card a numbered line and an indented
+    one after it; either may carry what identifies the device."""
+    pattern = re.compile(match, re.IGNORECASE)
+    entries: list[tuple[int, str]] = []
+    for line in cards.splitlines():
+        head = re.match(r"\s*(\d+)\s+\[", line)
+        if head:
+            entries.append((int(head.group(1)), line))
+        elif entries:
+            number, text = entries[-1]
+            entries[-1] = (number, f"{text} {line.strip()}")
+    return next((number for number, text in entries if pattern.search(text)), None)

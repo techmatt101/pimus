@@ -220,11 +220,12 @@ smartamp_aec_reference_enabled: true
 # The echo canceller inside the array needs the reference it is sent to arrive
 # before the acoustic echo and to stay put once it has; with PipeWire's
 # defaults it did neither, and the canceller did nothing (docs/xvf3800.md).
-# These four settings are one measured set: the two buffer sizes decide how
-# early the reference arrives, and the delay register trims the remainder, so
-# change one and the others need re-measuring with the mux procedure the guide
-# describes. They are shared defaults measured on office-amp (DAC2 ADC Pro,
-# Pi 4B); a unit whose measurement differs puts its own values in host_vars.
+# These settings and the two gains below are one measured set: the two buffer
+# sizes decide how early the reference arrives, and the delay register trims
+# the remainder, so change one and the others need re-measuring - which
+# `make tune LIMIT=<unit>` does inside the array, printing the unit's values
+# (docs/e2e.md). They are shared defaults measured on office-amp (DAC2 ADC
+# Pro, Pi 4B); a unit whose measurement differs puts its own in host_vars.
 #
 # Extra frames held in the amplifier's output buffer (1920 is 40 ms at 48 kHz),
 # so the echo leaves the speaker later than the reference reaches the array.

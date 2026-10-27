@@ -101,6 +101,10 @@
       - pulseaudio-utils
       # Runs the audio router; hardware control is Node.
       - python3
+      # The FFT cross-correlation and spectra behind "smartamp-selftest tune"
+      # (make tune), which measures the echo canceller inside the microphone
+      # array. Nothing else imports it, and no daemon does.
+      - python3-numpy
       # Supplies lsusb for device discovery and smartamp-doctor diagnostics.
       - usbutils
       # Applies PipeWire device policy and creates usable sources and sinks.

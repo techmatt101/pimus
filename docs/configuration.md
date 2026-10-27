@@ -39,11 +39,13 @@ array's USB playback period; PipeWire's default let the reference wander about
 150 ppm, which the canceller cannot follow. `respeaker_sys_delay_samples` (184)
 then trims the reference to 28 to 42 samples ahead of the echo, and
 `respeaker_reference_gain` (1.5) and `respeaker_mic_gain` (32) set the two gains
-the canceller sees by the XMOS procedure. The four are one measured set, taken on
+the canceller sees by the XMOS procedure. These five are one measured set, taken on
 office-amp; a unit that measures differently overrides them in its `host_vars`.
-Changing the quantum, the headroom or the period moves the reference, so re-measure
-with the mux procedure in [the XVF3800 guide](xvf3800.md#the-reference-path-and-its-timing)
-rather than from separate PipeWire recordings. The headroom is that much added
+`make tune LIMIT=<unit>` produces them: it measures the delay, the two gains and
+the output headroom inside the array and prints all five as `host_vars` lines, the
+period as deployed ([e2e](e2e.md#tuning-the-echo-canceller)). Changing the quantum,
+the headroom or the period moves the reference, so re-run it rather than measuring
+from separate PipeWire recordings. The headroom is that much added
 latency on everything the amp plays, and is installed only with voice. See
 [timing validation](troubleshooting.md#audio-timing-validation).
 

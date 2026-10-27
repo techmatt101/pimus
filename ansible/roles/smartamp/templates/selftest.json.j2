@@ -40,16 +40,30 @@
     "ducking": {{ voice_ducking_enabled | to_json }}
   },
   "aec_reference": {{ smartamp_aec_reference_enabled | bool | to_json }},
-{# The array is looked for whenever something on this unit uses it. #}
+{# The array is looked for whenever something on this unit uses it. Its
+     row's match finds both its ALSA card and its PipeWire playback sink. #}
 {% if voice_assistant_enabled or respeaker_led_enabled or smartamp_aec_reference_enabled %}
   "respeaker": {
     "label": {{ smartamp_respeaker_caps.label | to_json }},
     "usb_id": {{ (smartamp_respeaker_caps.usb_vendor_id ~ ':' ~ smartamp_respeaker_caps.usb_product_id) | to_json }},
     "host_control": {{ smartamp_respeaker_caps.host_control | bool | to_json }},
-    "led": {{ respeaker_led_enabled | bool | to_json }}
+    "led": {{ respeaker_led_enabled | bool | to_json }},
+    "match": {{ smartamp_respeaker_caps.match | to_json }}
+  },
+{# The echo canceller's deployed values, which "smartamp-selftest tune"
+     flags its recommendation against. The registers exist only on an array
+     the Pi can control; the two buffers are the graph's on every unit. #}
+{% set tuning_registers = smartamp_respeaker_caps.host_control | bool %}
+  "tuning": {
+    "sys_delay": {{ (respeaker_sys_delay_samples | int) | to_json if tuning_registers else 'null' }},
+    "reference_gain": {{ (respeaker_reference_gain | float) | to_json if tuning_registers else 'null' }},
+    "mic_gain": {{ (respeaker_mic_gain | float) | to_json if tuning_registers else 'null' }},
+    "output_headroom_frames": {{ smartamp_output_headroom_frames | int }},
+    "reference_period_frames": {{ smartamp_aec_reference_period_frames | int }}
   },
 {% else %}
   "respeaker": null,
+  "tuning": null,
 {% endif %}
 {% if streamdeck_enabled | bool %}
   "streamdeck": {"label": "Elgato Stream Deck+", "usb_id": "0fd9:0084"},

@@ -1,5 +1,7 @@
 """Entry point: `smartamp-selftest [options]` runs the tiers;
-`smartamp-selftest observe <what>` watches for an outside stimulus."""
+`smartamp-selftest observe <what>` watches for an outside stimulus;
+`smartamp-selftest tune` measures the echo canceller and recommends its
+tuning."""
 
 from __future__ import annotations
 
@@ -9,6 +11,7 @@ import os
 import socket
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .config import SelftestConfig
 from .observe import OBSERVATIONS, observe
@@ -16,6 +19,9 @@ from .report import Check, Outcome, Report
 from .runtime import Runtime
 from .session import Options, Session
 from .tiers import TIER_NAMES, TIERS
+
+if TYPE_CHECKING:
+    from .tune import TuneOptions
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,15 +44,32 @@ def main(argv: list[str] | None = None) -> int:
     watch.add_argument("what", choices=sorted(OBSERVATIONS))
     watch.add_argument("--seconds", type=float, default=15.0)
     watch.add_argument("--marker", default="")
+    tune = subparsers.add_parser(
+        "tune", help="measure the echo canceller and recommend its tuning (loud; reboots the DSP)")
+    tune.add_argument("--json", dest="tune_json", action="store_true",
+                      help="print the report as JSON")
+    tune.add_argument("--level", dest="tune_level", type=int, default=None,
+                      help="music level to measure at, in percent (default 60)")
+    tune.add_argument("--amplitude", type=float, default=None,
+                      help="peak of the noise stimulus, 0 to 1 (default 0.3)")
+    tune.add_argument("--mics", default=None,
+                      help="comma-separated microphones to measure the lag of (default 0,1,2,3)")
+    tune.add_argument("--skip-verify", action="store_true",
+                      help="measure and recommend without rebooting the DSP to verify")
+    tune.add_argument("--apply", action="store_true",
+                      help="leave the recommended registers in place until the array next enumerates")
+    tune.add_argument("--force", dest="tune_force", action="store_true",
+                      help="tune even while something is playing")
     args = parser.parse_args(argv)
 
     config = SelftestConfig.load(args.config)
     if os.geteuid() not in (0, config.uid):
         print("smartamp-selftest must run as root (sudo) or as the service account", file=sys.stderr)
         return 2
+    tuning = args.mode == "tune"
     options = Options(
         silent=bool(args.silent),
-        force=bool(args.force),
+        force=bool(args.force) or (tuning and bool(args.tune_force)),
         restart=bool(args.restart),
         only=_names(args.only),
         skip=_names(args.skip),
@@ -61,11 +84,37 @@ def main(argv: list[str] | None = None) -> int:
     session = Session(config, Runtime(config), report, options)
     if args.mode == "observe":
         return _observe(session, str(args.what), float(args.seconds), str(args.marker))
+    if tuning:
+        return _tune(session, _tune_options(parser, args, options.force),
+                     as_json=bool(args.json or args.tune_json))
     return _run(session, report, as_json=bool(args.json))
 
 
 def _names(value: str) -> set[str]:
     return {name.strip() for name in value.split(",") if name.strip()}
+
+
+def _tune_options(parser: argparse.ArgumentParser, args: argparse.Namespace,
+                  force: bool) -> TuneOptions:
+    # Tuning is the one mode that needs numpy, so the tiers never import it.
+    from .tune import DEFAULT_AMPLITUDE, DEFAULT_LEVEL, MICS, TuneOptions
+
+    level = DEFAULT_LEVEL if args.tune_level is None else int(args.tune_level)
+    amplitude = DEFAULT_AMPLITUDE if args.amplitude is None else float(args.amplitude)
+    if not 1 <= level <= 100:
+        parser.error("--level must be a percent from 1 to 100")
+    if not 0.0 < amplitude <= 1.0:
+        parser.error("--amplitude must be above 0 and at most 1")
+    mics = MICS
+    if args.mics is not None:
+        try:
+            mics = tuple(sorted({int(mic) for mic in _names(str(args.mics))}))
+        except ValueError:
+            parser.error(f"--mics takes microphone numbers, not {args.mics!r}")
+    if not mics or any(mic not in MICS for mic in mics):
+        parser.error(f"--mics takes some of {','.join(str(mic) for mic in MICS)}")
+    return TuneOptions(level=level, amplitude=amplitude, mics=mics,
+                       skip_verify=bool(args.skip_verify), apply=bool(args.apply), force=force)
 
 
 def _run(session: Session, report: Report, *, as_json: bool) -> int:
@@ -95,6 +144,23 @@ def _run(session: Session, report: Report, *, as_json: bool) -> int:
             report.add(Check("restore", "levels restored", Outcome.FAIL,
                              f"{type(error).__name__}: {error}"))
     _print(report, as_json)
+    return report.exit_code
+
+
+def _tune(session: Session, options: TuneOptions, *, as_json: bool) -> int:
+    from .tune import TuneReport, run_tune
+
+    try:
+        session.open()
+    except OSError as error:
+        report = TuneReport.refused(socket.gethostname(), options,
+                                    f"audio manager socket {session.config.socket}: {error}")
+    else:
+        try:
+            report = run_tune(session, options)
+        finally:
+            session.control.close()
+    print(report.render_json() if as_json else report.render_text())
     return report.exit_code
 
 

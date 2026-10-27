@@ -11,14 +11,26 @@ export ANSIBLE_CONFIG
 LIMIT ?=
 ANSIBLE_LIMIT := $(if $(LIMIT),--limit $(LIMIT),)
 
-.PHONY: help install build icons update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e
+# The e2e tools' Python, with the numpy the echo-canceller analysis needs; the
+# Pi gets numpy from apt, this computer from tools/e2e/requirements.txt. The
+# copy of the requirements inside the venv records what it was built from, so
+# changing the pins rebuilds it.
+E2E_VENV := tools/e2e/.venv
+E2E_PYTHON := $(E2E_VENV)/bin/python
+
+.PHONY: help install build icons update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune
 
 help:
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Install control computer dependencies (Ansible collections, Node workspace)
+install: $(E2E_VENV)/requirements.txt ## Install control computer dependencies (Ansible collections, Node workspace, e2e venv)
 	ansible-galaxy collection install -r ansible/requirements.yml
 	pnpm install --frozen-lockfile
+
+$(E2E_VENV)/requirements.txt: tools/e2e/requirements.txt
+	python3 -m venv $(E2E_VENV)
+	$(E2E_PYTHON) -m pip install --quiet --disable-pip-version-check -r tools/e2e/requirements.txt
+	cp tools/e2e/requirements.txt $@
 
 # The Pi never compiles anything; this produces the modules Ansible copies.
 # Install the toolchain on demand so a fresh clone can build without make install.
@@ -74,7 +86,7 @@ deploy-controller: build ## Rebuild and push only the controller to a provisione
 check: build ## Run an Ansible dry run (hardware/service tasks may be skipped)
 	ansible-playbook ansible/playbooks/site.yml --check --diff $(ANSIBLE_LIMIT)
 
-test: build ## Run local source and Ansible checks without contacting the Pi
+test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks without contacting the Pi
 	@# The playground compiles the controller's sources and so must resolve the
 	@# same packages; without this nothing would notice the two pins drifting.
 	@# The deck-only packages are optional in the controller so a deck-less Pi
@@ -86,11 +98,13 @@ test: build ## Run local source and Ansible checks without contacting the Pi
 	@# Bookworm's Python 3.11, so that is the version it checks against.
 	pnpm exec pyright --project apps/audio-manager
 	pnpm exec pyright --project apps/audio-inputs
+	@# The self-test is checked against its own venv (numpy for the tuning
+	@# analysis) and the Pi's Python 3.13, which numpy 2's stubs need.
 	pnpm exec pyright --project tools/e2e
 	python3 -m compileall -q ansible/roles/smartamp/files/smartamp_lva.py ansible/roles/smartamp/files/smartamp_audio_recovery.py
 	python3 -m unittest discover -s apps/audio-manager/test
 	python3 -m unittest discover -s apps/audio-inputs/test
-	python3 -m unittest discover -s tools/e2e/test
+	$(E2E_PYTHON) -m unittest discover -s tools/e2e/test
 	node --test $$(find apps/controller/dist/test -name '*.test.mjs' | sort)
 	@# The tests import the tsc modules; the Pi runs the bundle, so check that
 	@# artifact too. The entry can only be parsed - importing it would load
@@ -122,3 +136,14 @@ doctor: ## Run the diagnostic report on the Pi
 E2E_ARGS ?=
 e2e: ## Run the hardware self-test on the Pi and the checks driven from here
 	node tools/e2e/src/e2e.mjs $(if $(LIMIT),--limit $(LIMIT),) $(E2E_ARGS)
+
+# Measures the echo canceller inside one amp's microphone array and prints the
+# host_vars values that place and scale its reference: the DSP's delay and
+# gain registers and the amplifier's output headroom (docs/e2e.md). It plays
+# bursts of loud noise over about four minutes and reboots the array's DSP,
+# so it refuses to run without LIMIT naming one unit. Extra flags go in TUNE_ARGS, e.g.
+# TUNE_ARGS="--skip-verify" or TUNE_ARGS="--apply".
+TUNE_ARGS ?=
+tune: ## Measure one amp's echo canceller and recommend its tuning (loud; LIMIT=<unit> required)
+	@[ -n "$(LIMIT)" ] || { echo "make tune plays loud noise in the room: name one unit, e.g. make tune LIMIT=office-amp"; exit 2; }
+	node tools/e2e/src/tune.mjs --limit $(LIMIT) $(TUNE_ARGS)

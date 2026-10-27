@@ -1,8 +1,10 @@
 {
     "include": ["selftest", "test", "../../libs/audio-common/src"],
     "typeCheckingMode": "strict",
-    "pythonVersion": "3.11",
+    "pythonVersion": "3.13",
     "pythonPlatform": "Linux",
+    "venvPath": ".",
+    "venv": ".venv",
     "extraPaths": [".", "../../libs/audio-common/src"],
     "reportMissingModuleSource": false
 }

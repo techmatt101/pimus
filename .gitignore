@@ -8,5 +8,7 @@ __pycache__/
 .idea
 # Local playground credentials for a real Home Assistant.
 .env
-# Reports make e2e writes for each run.
+# Reports make e2e and make tune write for each run.
 tools/e2e/reports/
+# The e2e tools' Python environment, built from tools/e2e/requirements.txt.
+tools/e2e/.venv/

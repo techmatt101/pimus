@@ -47,11 +47,14 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 None contacts a Pi.
 
 **Commands that touch the real amps.** `make provision`, `make check`,
-`make verify`, `make doctor`, `make e2e`, `make deploy-controller`, and anything
-over SSH. They run against every unit unless `LIMIT` names one. Do not run them
-unless the user asks for remote deployment or verification; provisioning can
-reboot a Pi, and `make e2e` moves levels, plays sound, and with `--restart` or
-`--reboot` restarts daemons or the Pi. Stopping `smartamp-audio-manager` on a Pi
+`make verify`, `make doctor`, `make e2e`, `make tune`, `make deploy-controller`,
+and anything over SSH. They run against every unit unless `LIMIT` names one
+(`make tune` refuses to run without exactly one). Do not run them unless the
+user asks for remote deployment or verification; provisioning can reboot a Pi,
+`make e2e` moves levels, plays sound, and with `--restart` or `--reboot`
+restarts daemons or the Pi, and `make tune` plays bursts of loud noise for four minutes, stops
+the controller and the voice assistant, and reboots the microphone array's
+DSP. Stopping `smartamp-audio-manager` on a Pi
 also stops Sendspin and the voice assistant, and they do not come back on their
 own.
 
@@ -153,10 +156,13 @@ tools/                   Development-only; nothing here runs as a service on
   e2e/                   make e2e, in two halves: src/e2e.mjs runs here and
                          makes the checks only this computer can (USB audio,
                          a Home Assistant event, the satellite, Sendspin);
+                         src/tune.mjs is make tune; both share src/fleet.mjs
     selftest/            the Pi half, smartamp-selftest, deployed by Ansible
       tiers/             and run over SSH: one module per tier, in order;
                          observe.py is what the dev half asks the amp to
-                         watch for. test/ holds its hardware-free unit tests
+                         watch for; tune.py and analysis.py are the echo-
+                         canceller measurement. test/ holds its hardware-
+                         free unit tests, run on .venv (requirements.txt)
 ansible/
   inventory/
     hosts.yml            The units, one entry per amp
@@ -431,7 +437,11 @@ runtime validation, and relevant documentation together.
   re-runs everything that touches PipeWire as the service account through one
   seam, `runtime.py`. A new tier is a module in `tiers/` and a line in its
   list; it must snapshot and restore any level it moves, and skip itself by
-  name on a unit without the feature. `daemon.py`
+  name on a unit without the feature. `tune` is a subcommand, not a tier: it
+  writes the array's registers and recommends inventory values rather than
+  passing or failing, and it is the one part that needs numpy (`analysis.py`,
+  pure functions of recordings, translated from the October 2026 campaign).
+  Import it only on that path, so the tiers never need numpy. `daemon.py`
   owns the reconcile order and nothing else; each concern it drives (a bus,
   the source mixer, the AEC reference, the control socket) lives in its own
   module and holds its own state. Reach the outside world through the shared
@@ -530,7 +540,11 @@ The audio manager's source and tests are both held to strict pyright
 `config.py`, the helpers in `graph.py`), so a reader never walks an untyped
 dict; the `Node` alias stays `dict[str, Any]` deliberately, because pactl's
 listings have no fixed shape. Pyright is a pinned devDependency of the
-workspace root, so `pnpm install` is what provides it.
+workspace root, so `pnpm install` is what provides it. The self-test is
+checked against its own interpreter, `tools/e2e/.venv`, which `make install`
+or `make test` builds from `tools/e2e/requirements.txt` (numpy, pinned), and
+against the Pi's Python 3.13, which numpy 2's stubs need; its numpy tests
+skip themselves on an interpreter without it.
 
 The tests import the `dist/src` modules; the Pi runs the bundles, so those are
 checked as their own artifact. The entry is only parsed — importing it would
@@ -584,13 +598,14 @@ run until interrupted. Never run either to validate a change — they never
 return.
 
 Commands such as `make provision`, `make check`, `make verify`, `make doctor`,
-and `make e2e` contact or change the real Pis, and run against every unit in
+`make e2e`, and `make tune` contact or change the real Pis, and run against every unit in
 the inventory unless `LIMIT` names one (`make provision LIMIT=kitchen-amp`). Do
 not run them unless the user asks for remote deployment/verification and the
 targets are expected to be reachable. Provisioning can reboot a Pi when boot
 overlays change. `make e2e` is the hardware check (`docs/e2e.md`): it moves
 levels and plays sound on the amp, so it is run when the user asks for it,
-never to validate a local change.
+never to validate a local change. `make tune LIMIT=<unit>` is the same for the
+echo canceller's measurement, and louder.
 
 ## Hardware constraints
 
@@ -693,8 +708,9 @@ controller opens whichever USB ids it is given.
 - `AEC_AECCONVERGED` is latched, not proof of present cancellation quality.
   Do not tune `AUDIO_MGR_SYS_DELAY`, the buffers, or the gains from
   independently recorded PipeWire streams: those include capture latency the
-  DSP never sees. Measure inside the DSP with the mux procedure in
-  `docs/xvf3800.md`, and re-measure whenever one of the set changes.
+  DSP never sees. Measure inside the DSP with `make tune` (`docs/e2e.md`),
+  which runs the mux procedure in `docs/xvf3800.md` and prints the unit's
+  `host_vars` values, and re-measure whenever one of the set changes.
 - Values written with `xvf_host` are volatile, and the array loses them with
   its power (the controller cuts USB power in sleep). Never run
   `save_configuration` on this firmware; the tuned registers live in inventory

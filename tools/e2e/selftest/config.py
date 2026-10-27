@@ -50,6 +50,22 @@ class UsbDevice:
 class RespeakerConfig(UsbDevice):
     host_control: bool
     led: bool
+    # The array's row match in boards.yml, a regular expression that finds
+    # both its ALSA card in /proc/asound/cards and its PipeWire playback sink.
+    match: str = ""
+
+
+@dataclass(frozen=True)
+class TuningConfig:
+    """The echo canceller's deployed values, for `tune` to compare its
+    recommendation against. The registers are None on an array the Pi has
+    no control interface to."""
+
+    sys_delay: int | None
+    reference_gain: float | None
+    mic_gain: float | None
+    output_headroom_frames: int
+    reference_period_frames: int
 
 
 @dataclass(frozen=True)
@@ -85,6 +101,7 @@ class SelftestConfig:
     controller: bool
     home_assistant: bool
     acoustic: AcousticConfig
+    tuning: TuningConfig | None = None
 
     @classmethod
     def load(cls, path: Path) -> SelftestConfig:
@@ -103,6 +120,8 @@ class SelftestConfig:
         streamdeck = _section(data.get("streamdeck"))
         voice = _section(data.get("voice")) or {}
         acoustic = _section(data.get("acoustic")) or {}
+        tuning = _section(data.get("tuning"))
+        sys_delay = _number(tuning.get("sys_delay")) if tuning else None
         capture_name = voice.get("capture_name")
         return cls(
             service_user=str(data.get("service_user", "smartamp")),
@@ -146,6 +165,7 @@ class SelftestConfig:
                     usb_id=str(respeaker.get("usb_id", "")),
                     host_control=bool(respeaker.get("host_control", False)),
                     led=bool(respeaker.get("led", False)),
+                    match=str(respeaker.get("match") or ""),
                 )
                 if respeaker
                 else None
@@ -167,11 +187,26 @@ class SelftestConfig:
                 noise_seconds=float(acoustic.get("noise_seconds", 5.0)),
                 min_rise_db=float(acoustic.get("min_rise_db", 6.0)),
             ),
+            tuning=(
+                TuningConfig(
+                    sys_delay=int(sys_delay) if sys_delay is not None else None,
+                    reference_gain=_number(tuning.get("reference_gain")),
+                    mic_gain=_number(tuning.get("mic_gain")),
+                    output_headroom_frames=int(tuning.get("output_headroom_frames", 0)),
+                    reference_period_frames=int(tuning.get("reference_period_frames", 0)),
+                )
+                if tuning
+                else None
+            ),
         )
 
     @property
     def switchable_sources(self) -> list[str]:
         return [name for name, source in self.sources.items() if source.switchable]
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
 def _section(value: object) -> dict[str, Any] | None:

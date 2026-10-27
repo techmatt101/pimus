@@ -18,6 +18,10 @@ has two halves:
   announce, and streams a file to the Sendspin player, asking the Pi to watch
   for each.
 
+`make tune` is the same package's other on-demand job: it measures the echo
+canceller inside one amp's microphone array and recommends its tuning; see
+[Tuning the echo canceller](#tuning-the-echo-canceller).
+
 The controller's display logic is not covered here: tiles, dials, screens and
 ring faces are exercised in the [playground](playground.md). What the
 controller does to hardware and to the daemons is: its socket connection, the
@@ -134,6 +138,114 @@ observations park the amp near-silent like the tiers do, and restore it after.
 Home Assistant entity ids are not derivable from names, so the tool finds the
 satellite and the player by their friendly names in `/api/states`; a name that
 matches nothing or several things fails the check by saying so.
+
+## Tuning the echo canceller
+
+`make tune LIMIT=<unit>` measures the echo canceller inside one amp's
+microphone array and recommends the values that place and scale its
+reference: the array's delay register (`respeaker_sys_delay_samples`), its
+two gains (`respeaker_reference_gain`, `respeaker_mic_gain`), and the
+amplifier's output headroom (`smartamp_output_headroom_frames`). It is the
+mux procedure [the XVF3800 guide](xvf3800.md#the-reference-path-and-its-timing)
+describes, run end to end: the array's output mux puts two of the DSP's own
+signals on its two capture channels, so timing and level are read inside the
+chip rather than from PipeWire recordings, whose capture latency the DSP never
+sees. A unit's hardware decides the answer - another amplifier, another Pi, a
+hub - so each unit is measured rather than given office-amp's numbers.
+
+```sh
+make tune LIMIT=office-amp                              # measure, recommend, verify
+make tune LIMIT=office-amp TUNE_ARGS="--skip-verify"    # measure and recommend only
+make tune LIMIT=office-amp TUNE_ARGS="--apply"          # keep the recommended registers
+```
+
+It is not a tier of the self-test and not a pass or a fail. It takes about
+four minutes, a minute and a half of which is white noise from the amp's own
+speaker at 60% by default, loud enough to be unpleasant in the room; it stops
+`smartamp-controller` and `smartamp-voice-assistant` for the run and reboots
+the array's DSP once. So it refuses to run without `LIMIT` naming exactly one
+unit, and on the Pi it refuses while something is playing. On the Pi it is
+`sudo smartamp-selftest tune`, which needs numpy (`python3-numpy`, installed
+by `make provision`).
+
+| Phase | What it does |
+| --- | --- |
+| baseline | Silent. Records which services run and stops the controller (it shares the array's control endpoint) and the assistant (it would wake on the noise). Reads the registers, the array's second playback volume, both playback nodes' ALSA buffers, and the tuning service's last run. Sets the music level, trims at 100 and the ceiling at its inventory value: the echo path is measured as deployed. |
+| delay | For each microphone, the microphone and the reference both after the system delay (mux categories 3 and 5), recorded while a burst plays, and cross-correlated: the lag over eight seconds, each half, and each second. Then the microphone and the reference both before it (11 and 4), which says what the register should be on its own. Both playback PCMs' queues are sampled during the first burst. |
+| levels | A microphone and the reference both after their gains (3 and 12), and their peaks extrapolated to the worst case: the bus at 100% and full-scale programme. |
+| recommendation | The arithmetic below. |
+| verify | Trials a new headroom at run time if one is recommended, reboots the DSP so the canceller starts as it would after a power cycle, waits for `smartamp-xvf3800-tuning` to write inventory's values, writes the recommendation over them, and measures the lag again and the cancellation over a 20 s burst. |
+| teardown | Always, whatever failed: the mux back; the registers back (or left at the recommendation with `--apply`); a headroom trial undone by restarting the service account's session; the stopped services started; every level restored; the default source checked. |
+
+Each burst is five seconds of silence, the noise, and more silence: the
+leading silence is what lets the manager rebuild the bridges and the
+reference after an idle teardown, and the report notes it if they were not up
+in time.
+
+| Flag | Does |
+| --- | --- |
+| `--level 60` | The music level it measures at. The recommendation extrapolates from it, so it only needs to be loud enough to stand well above the room. |
+| `--amplitude 0.3` | The noise's peak, 0 to 1. |
+| `--mics 0,2` | Which of the four microphones to measure the lag of. |
+| `--skip-verify` | Measure and recommend without rebooting the DSP or measuring the result. |
+| `--apply` | Leave the recommended registers in the array until it next enumerates (a reboot, or the controller cutting USB power in sleep). The headroom is never left: it needs `host_vars` and a provision. |
+| `--force` | Tune even while something is playing. |
+
+The report prints on this computer and is saved as JSON and text in
+`tools/e2e/reports/<unit>-tune-<time>.*`.
+
+### Reading the report
+
+Lags are 16 kHz samples, and positive means the reference leads the
+microphone, which is where the canceller needs it: XMOS wants 0 to 40
+samples, and the tool aims the earliest microphone at +32.
+
+- **Delay.** One row per microphone: the lag, its sharpness (the
+  correlation peak over its tallest rival; uncorrelated noise reads about
+  1.3, and under 1.6 a lag is not used), each half, and the drift between
+  them, which should be a sample or none. The microphones hear the speaker
+  within a few samples of each other. The pre-delay row's lag less 32 is the
+  register value that would give a 32-sample lead on its own.
+- **Recommendation.** The register moves the lead one sample per step:
+  `SYS_DELAY + (lead − 32)`. Where that leaves −64 to 256 the register stops
+  at the end and the output headroom takes the rest, three 48 kHz frames per
+  sample: less headroom when the reference leads too far, more when it is
+  late. A lead within sixteen samples (a millisecond) of the target keeps
+  the register: the lead settles differently each time the reference stream
+  starts, by about that much on office-amp, so a smaller change would be
+  chasing noise. The
+  gains are set by XMOS's procedure, each tap's worst-case peak scaled to −1
+  dBFS for the reference and −7 dBFS for the microphones (the loudest one
+  read), and kept when within 1.5 dB of it, the spread of a noise peak
+  between runs. A reading taken while `AEC_FAR_EXTGAIN` was not 0 is
+  corrected for it, since the tuning service holds it there.
+- **Verify.** The lag after the recommendation, then the cancellation: the
+  microphone and the ASR output's medians of 0.25 s frames before the noise,
+  in its first second, and 5 to 9.8 s in; the leak (the ASR output over its
+  own floor), the suppression (the microphone's rise less the leak), the same
+  five seconds at a time as the canceller settles, and per octave over the
+  last three seconds. On office-amp at 60% the converged ASR output sits
+  near −65 dBFS with 10 to 16 dB of suppression; from a fresh DSP it can take
+  20 to 30 s of noise to get there. `AEC_AECCONVERGED` is printed and, as
+  everywhere, only supporting evidence.
+- **Restore** names each thing put back and fails the run if one was not.
+- **Notes** collect every anomaly: a loud room, a tap that never carried the
+  noise, a weak correlation, drift, clipping, a reference loopback that was
+  slow to come up, a service that did not come back.
+
+The report ends with the lines for `ansible/inventory/host_vars/<unit>.yml`,
+each marked as deployed or `DIFFERS` from what the unit runs now; a value the
+run did not measure (the array's USB period, always; anything a phase failed
+to measure) is the deployed one. Keep only the lines that differ from
+`group_vars/all.yml`, then `make provision LIMIT=<unit>`; the buffers are
+WirePlumber rules and the registers the tuning service's environment, so both
+need the provision, and `make tune` again confirms them.
+
+A ReSpeaker Lite has no control interface, so it has no mux and no registers:
+the delay and level phases skip themselves by name, and the verify phase
+reads the suppression straight off the device's own two channels (1 a raw
+microphone, 0 the processed output). Its headroom could only be swept
+acoustically, which the tool does not yet do.
 
 ## What stays manual
 

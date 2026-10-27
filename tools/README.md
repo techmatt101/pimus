@@ -30,8 +30,13 @@ playing a tone into the amp's USB-C sound card with `sox`, firing the
 `smartamp_notify` event at Home Assistant, having the voice satellite announce,
 and streaming a served file to the Sendspin player, each watched for on the Pi.
 Dependency-free Node; needs `HOME_ASSISTANT_TOKEN` for the Home Assistant
-parts. Reports land in `e2e/reports/`, ignored by git. See
-[docs/e2e.md](../docs/e2e.md).
+parts. `e2e/src/tune.mjs` is `make tune`: it runs the package's `tune`
+subcommand on one amp, which measures the echo canceller inside the
+microphone array (`selftest/tune.py`, with the numpy analysis in
+`selftest/analysis.py`) and prints the unit's `host_vars` tuning; both scripts
+share `e2e/src/fleet.mjs`. The tests run on `e2e/.venv`, which `make install`
+or `make test` builds from `e2e/requirements.txt` for numpy. Reports land in
+`e2e/reports/`, ignored by git. See [docs/e2e.md](../docs/e2e.md).
 
 ## `remote-demo`
 

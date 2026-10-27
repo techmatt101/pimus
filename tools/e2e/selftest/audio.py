@@ -55,10 +55,14 @@ def write_tone(path: Path, seconds: float, *, frequency: float = TONE_HZ,
 
 
 def write_noise(path: Path, seconds: float, *, amplitude: float = STIMULUS_AMPLITUDE,
-                seed: int = 1) -> Path:
+                seed: int = 1, lead_seconds: float = 0.0, tail_seconds: float = 0.0) -> Path:
+    """Uniform white noise peaking at `amplitude`, the same on both channels,
+    between `lead_seconds` and `tail_seconds` of digital silence."""
     generator = random.Random(seed)
     frames = int(seconds * RATE)
-    samples = [amplitude * generator.uniform(-1.0, 1.0) for _ in range(frames)]
+    samples = [0.0] * int(lead_seconds * RATE)
+    samples += [amplitude * generator.uniform(-1.0, 1.0) for _ in range(frames)]
+    samples += [0.0] * int(tail_seconds * RATE)
     return _write_wav(path, samples)
 
 
@@ -155,6 +159,32 @@ def capture(runtime: Runtime, source: str, seconds: float,
         return None
     samples = list(struct.unpack(f"<{frames}f", data[: frames * 4]))
     return analyse(samples, frequency=frequency)
+
+
+def record(runtime: Runtime, source: str, seconds: float, rate: int, channels: int) -> bytes:
+    """`seconds` of `source` as interleaved s16le; shorter if the capture
+    stopped early, which the caller judges by the length."""
+    size = int(seconds * rate) * channels * 2
+    child = runtime.user_spawn(
+        [
+            "parec",
+            f"--device={source}",
+            "--format=s16le",
+            f"--rate={rate}",
+            f"--channels={channels}",
+            "--latency-msec=40",
+            "--client-name=smartamp-selftest",
+        ]
+    )
+    stdout = child.stdout
+    try:
+        if stdout is None:
+            return b""
+        return _read_exactly(stdout.fileno(), size, timeout=seconds + 5.0, child=child)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        child.wait()
 
 
 def _read_exactly(descriptor: int, size: int, *, timeout: float,
