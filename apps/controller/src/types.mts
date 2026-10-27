@@ -219,6 +219,9 @@ export interface TimerState {
 /** Lit, dimmed in standby, then dark asleep. */
 export type PanelState = 'lit' | 'dim' | 'off'
 
+/** What the flag `make provision` holds says: still running, or stopped by a failed task. */
+export type ProvisioningStatus = 'updating' | 'failed'
+
 export interface ControlState {
     assist: string
     timer: TimerState | null

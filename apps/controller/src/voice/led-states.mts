@@ -11,6 +11,7 @@ import {Pulse} from './leds/pulse.mjs'
 import {SpeechPulse} from './leds/speech-pulse.mjs'
 import {Spin} from './leds/spin.mjs'
 import {Solid} from './leds/solid.mjs'
+import type {ProvisioningStatus} from '../types.mjs'
 
 export const VOICE_LED_STATES: ReadonlyMap<string, LedAnimation> = new Map(Object.entries({
     idle: new Dark(),
@@ -40,3 +41,13 @@ export const VOICE_LED_STATES: ReadonlyMap<string, LedAnimation> = new Map(Objec
  */
 export const conversationEndedFace = (startedAt: number): Flash =>
     new Flash('#00c853', startedAt)
+
+/**
+ * Shown by the controller's provisioning mode in place of the whole map: the
+ * voice assistant is stopped underneath, so no voice state can apply. Slower
+ * than the timer and error blinks so neither can be mistaken for it.
+ */
+export const PROVISIONING_FACES: Readonly<Record<ProvisioningStatus, LedAnimation>> = {
+    updating: new Blink('#ffab00', 1600),
+    failed: new Blink('#d50000', 1600),
+}

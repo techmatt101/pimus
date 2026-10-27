@@ -7,186 +7,276 @@
   ansible.builtin.import_tasks: preflight.yml
   tags: [ always ]
 
-- name: Configure the base system
-  ansible.builtin.import_tasks: base.yml
+# Everything past preflight runs inside one block with the audio stack paused
+# and the controller in its provisioning mode (apps/controller/src/provisioning.mts),
+# which it picks at startup from the flag below: the ring flashes amber and the
+# strip says UPDATING. A failed task lands in "rescue", which leaves the stack
+# stopped and the amp saying UPDATE FAILED until it is provisioned again or
+# rebooted - the flag lives on a tmpfs. Ctrl-C on the control computer skips
+# both endings, so an interrupted run shows UPDATING until the same. All of it
+# is untagged, so "make deploy-controller" pauses and restarts nothing extra.
+- name: Provision with the audio stack paused
+  block:
+    - name: Tell the controller provisioning has started
+      ansible.builtin.copy:
+        dest: "{{ smartamp_provisioning_flag }}"
+        content: "updating\n"
+        owner: root
+        group: root
+        mode: "0644"
+      register: smartamp_provisioning_paused
 
-- name: Reduce SD-card wear
-  ansible.builtin.import_tasks: sdcard.yml
+    # Stop the players before the mixer they play into. Nothing below starts
+    # them again until the handlers flush and the end of the block runs. A unit
+    # that does not exist yet (a first provision) has nothing to stop.
+    - name: Pause the audio stack
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      failed_when: false
+      loop: "{{ smartamp_paused_services }}"
 
-# One place owns the bootloader EEPROM, ahead of the features whose flags it
-# reads, so a single staged update carries every setting into the next boot. A
-# board with no keys has no EEPROM to read either - rpi-eeprom-config is not
-# something a BCM2710 answers - so the whole file is skipped rather than made to
-# cope with an empty wanted list.
-- name: Configure the bootloader EEPROM
-  ansible.builtin.import_tasks: eeprom.yml
-  when: smartamp_board_caps.eeprom_keys | length > 0
+    # The controller reads the flag only as it starts. Any restart the handlers
+    # make later in the run comes back into the same mode.
+    - name: Restart the controller into provisioning mode
+      ansible.builtin.systemd_service:
+        name: smartamp-controller.service
+        state: restarted
+      failed_when: false
 
-- name: Configure the on-board radios
-  ansible.builtin.import_tasks: radios.yml
+    - name: Configure the base system
+      ansible.builtin.import_tasks: base.yml
 
-- name: Configure audio hardware and PipeWire
-  ansible.builtin.import_tasks: audio.yml
+    - name: Reduce SD-card wear
+      ansible.builtin.import_tasks: sdcard.yml
 
-- name: Configure USB audio gadget
-  ansible.builtin.import_tasks: usb_gadget.yml
-  when: usb_audio_gadget_enabled | bool
+    # One place owns the bootloader EEPROM, ahead of the features whose flags it
+    # reads, so a single staged update carries every setting into the next boot. A
+    # board with no keys has no EEPROM to read either - rpi-eeprom-config is not
+    # something a BCM2710 answers - so the whole file is skipped rather than made to
+    # cope with an empty wanted list.
+    - name: Configure the bootloader EEPROM
+      ansible.builtin.import_tasks: eeprom.yml
+      when: smartamp_board_caps.eeprom_keys | length > 0
 
-# The inputs app is wanted wherever there is a local input to bring onto the
-# music bus: the USB gadget's capture, the board's aux, or both.
-- name: Configure audio inputs app
-  ansible.builtin.import_tasks: audio_inputs.yml
-  when: smartamp_audio_inputs_enabled | bool
+    - name: Configure the on-board radios
+      ansible.builtin.import_tasks: radios.yml
 
-- name: Disable audio inputs app when there is no input for it
-  ansible.builtin.systemd_service:
-    name: smartamp-audio-inputs.service
-    enabled: false
-    state: stopped
-  failed_when: false
-  when: not (smartamp_audio_inputs_enabled | bool)
+    - name: Configure audio hardware and PipeWire
+      ansible.builtin.import_tasks: audio.yml
 
-- name: Remove audio inputs artifacts when there is no input for it
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/systemd/system/smartamp-audio-inputs.service
-    - "{{ smartamp_app_dir }}/audio-inputs"
-    - "{{ smartamp_config_dir }}/audio-inputs.json"
-    - "/run/user/{{ smartamp_uid }}/smartamp-audio-inputs-status.json"
-  notify: Reload systemd
-  when: not (smartamp_audio_inputs_enabled | bool)
+    - name: Configure USB audio gadget
+      ansible.builtin.import_tasks: usb_gadget.yml
+      when: usb_audio_gadget_enabled | bool
 
-# Feature flags must be reversible. Removing the overlay returns USB-C to its
-# normal role rather than leaving stale boot configuration from an earlier run.
-- name: Remove USB-C peripheral overlay when disabled
-  ansible.builtin.blockinfile:
-    path: /boot/firmware/config.txt
-    marker: "# {mark} SMART AMP USB AUDIO"
-    state: absent
-  when: not (usb_audio_gadget_enabled | bool)
-  notify: Reboot Smart Amp
+    # The inputs app is wanted wherever there is a local input to bring onto the
+    # music bus: the USB gadget's capture, the board's aux, or both.
+    - name: Configure audio inputs app
+      ansible.builtin.import_tasks: audio_inputs.yml
+      when: smartamp_audio_inputs_enabled | bool
 
-# Stop old units as well as skipping new installation, so toggling a variable is
-# sufficient to disable a feature on an already-provisioned Pi.
-- name: Disable USB audio gadget service when disabled
-  ansible.builtin.systemd_service:
-    name: smartamp-usb-audio-gadget.service
-    enabled: false
-    state: stopped
-  failed_when: false
-  when: not (usb_audio_gadget_enabled | bool)
+    - name: Disable audio inputs app when there is no input for it
+      ansible.builtin.systemd_service:
+        name: smartamp-audio-inputs.service
+        enabled: false
+        state: stopped
+      failed_when: false
+      when: not (smartamp_audio_inputs_enabled | bool)
 
-# Without this, dwc2/libcomposite would still load at every boot and a stale
-# unit and script would remain, contradicting the reversible-flag rule.
-- name: Remove USB audio gadget artifacts when disabled
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/modules-load.d/smartamp-usb-gadget.conf
-    - /etc/systemd/system/smartamp-usb-audio-gadget.service
-    - "{{ smartamp_app_dir }}/usb-audio-gadget.sh"
-  notify: Reload systemd
-  when: not (usb_audio_gadget_enabled | bool)
+    - name: Remove audio inputs artifacts when there is no input for it
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/smartamp-audio-inputs.service
+        - "{{ smartamp_app_dir }}/audio-inputs"
+        - "{{ smartamp_config_dir }}/audio-inputs.json"
+        - "/run/user/{{ smartamp_uid }}/smartamp-audio-inputs-status.json"
+      notify: Reload systemd
+      when: not (smartamp_audio_inputs_enabled | bool)
 
-- name: Configure Sendspin
-  ansible.builtin.import_tasks: sendspin.yml
-  when: sendspin_enabled | bool
+    # Feature flags must be reversible. Removing the overlay returns USB-C to its
+    # normal role rather than leaving stale boot configuration from an earlier run.
+    - name: Remove USB-C peripheral overlay when disabled
+      ansible.builtin.blockinfile:
+        path: /boot/firmware/config.txt
+        marker: "# {mark} SMART AMP USB AUDIO"
+        state: absent
+      when: not (usb_audio_gadget_enabled | bool)
+      notify: Reboot Smart Amp
 
-# Avoid leaving the remote music player advertised after its feature flag is
-# turned off.
-- name: Disable Sendspin when disabled
-  ansible.builtin.systemd_service:
-    name: smartamp-sendspin.service
-    enabled: false
-    state: stopped
-  failed_when: false
-  when: not (sendspin_enabled | bool)
+    # Stop old units as well as skipping new installation, so toggling a variable is
+    # sufficient to disable a feature on an already-provisioned Pi.
+    - name: Disable USB audio gadget service when disabled
+      ansible.builtin.systemd_service:
+        name: smartamp-usb-audio-gadget.service
+        enabled: false
+        state: stopped
+      failed_when: false
+      when: not (usb_audio_gadget_enabled | bool)
 
-# A disabled client should leave neither an advertised unit nor an unused
-# playback runtime on a deliberately lightweight endpoint. Runtime settings in
-# /var/lib survive, matching the voice-assistant removal policy.
-- name: Remove Sendspin artifacts when disabled
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/systemd/system/smartamp-sendspin.service
-    - "{{ smartamp_app_dir }}/sendspin"
-  notify: Reload systemd
-  when: not (sendspin_enabled | bool)
+    # Without this, dwc2/libcomposite would still load at every boot and a stale
+    # unit and script would remain, contradicting the reversible-flag rule.
+    - name: Remove USB audio gadget artifacts when disabled
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/modules-load.d/smartamp-usb-gadget.conf
+        - /etc/systemd/system/smartamp-usb-audio-gadget.service
+        - "{{ smartamp_app_dir }}/usb-audio-gadget.sh"
+      notify: Reload systemd
+      when: not (usb_audio_gadget_enabled | bool)
 
-- name: Configure Home Assistant voice
-  ansible.builtin.import_tasks: voice.yml
-  when: voice_assistant_enabled | bool
+    - name: Configure Sendspin
+      ansible.builtin.import_tasks: sendspin.yml
+      when: sendspin_enabled | bool
 
-# Stop exposing the ESPHome voice satellite when voice support is disabled.
-- name: Disable Home Assistant voice when disabled
-  ansible.builtin.systemd_service:
-    name: smartamp-voice-assistant.service
-    enabled: false
-    state: stopped
-  failed_when: false
-  when: not (voice_assistant_enabled | bool)
+    # Avoid leaving the remote music player advertised after its feature flag is
+    # turned off.
+    - name: Disable Sendspin when disabled
+      ansible.builtin.systemd_service:
+        name: smartamp-sendspin.service
+        enabled: false
+        state: stopped
+      failed_when: false
+      when: not (sendspin_enabled | bool)
 
-# Preserve downloaded models/preferences in /var/lib, but remove executable
-# voice code and its unit so disabling voice also reclaims the large virtualenv.
-- name: Remove Home Assistant voice artifacts when disabled
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/systemd/system/smartamp-voice-assistant.service
-    - "{{ smartamp_app_dir }}/linux-voice-assistant"
-    - "{{ smartamp_app_dir }}/smartamp_lva.py"
-    - "{{ smartamp_app_dir }}/smartamp_audio_recovery.py"
-    - "{{ smartamp_app_dir }}/wait-audio-ready.sh"
-    - "{{ smartamp_app_dir }}/xvf3800-host-control"
-    - /usr/local/bin/xvf_host
-    - "{{ smartamp_app_dir }}/xvf3800-tuning.sh"
-    - /etc/systemd/system/smartamp-xvf3800-tuning.service
-    - /etc/udev/rules.d/61-smartamp-xvf3800-tuning.rules
-  notify:
-    - Reload systemd
-    - Reload udev
-  when: not (voice_assistant_enabled | bool)
+    # A disabled client should leave neither an advertised unit nor an unused
+    # playback runtime on a deliberately lightweight endpoint. Runtime settings in
+    # /var/lib survive, matching the voice-assistant removal policy.
+    - name: Remove Sendspin artifacts when disabled
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/smartamp-sendspin.service
+        - "{{ smartamp_app_dir }}/sendspin"
+      notify: Reload systemd
+      when: not (sendspin_enabled | bool)
 
-# The capture source, the array's fixed node name, and the echo reference's
-# buffer sizes are PipeWire configuration only the assistant needs; left
-# behind, a unit without voice would keep a virtual source published, the
-# default source pointed at it, and 40 ms of output latency it gains nothing from.
-- name: Remove voice capture PipeWire configuration when disabled
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/wireplumber/wireplumber.conf.d/60-smartamp-voice-input.conf
-    - /etc/wireplumber/wireplumber.conf.d/52-smartamp-aec-timing.conf
-    - /etc/pipewire/pipewire.conf.d/60-smartamp-voice-capture.conf
-  notify: Restart service-account session
-  when: not (voice_assistant_enabled | bool)
+    - name: Configure Home Assistant voice
+      ansible.builtin.import_tasks: voice.yml
+      when: voice_assistant_enabled | bool
 
-# The controller changes far more often than the rest of the system. The tag
-# lets "make deploy-controller" push a rebuilt controller to an already
-# provisioned Pi without walking the audio, voice, and boot configuration.
-- name: Configure the local hardware controller
-  ansible.builtin.import_tasks: controller.yml
-  tags: [ controller ]
+    # Stop exposing the ESPHome voice satellite when voice support is disabled.
+    - name: Disable Home Assistant voice when disabled
+      ansible.builtin.systemd_service:
+        name: smartamp-voice-assistant.service
+        enabled: false
+        state: stopped
+      failed_when: false
+      when: not (voice_assistant_enabled | bool)
 
-- name: Install diagnostics
-  ansible.builtin.import_tasks: diagnostics.yml
+    # Preserve downloaded models/preferences in /var/lib, but remove executable
+    # voice code and its unit so disabling voice also reclaims the large virtualenv.
+    - name: Remove Home Assistant voice artifacts when disabled
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/smartamp-voice-assistant.service
+        - "{{ smartamp_app_dir }}/linux-voice-assistant"
+        - "{{ smartamp_app_dir }}/smartamp_lva.py"
+        - "{{ smartamp_app_dir }}/smartamp_audio_recovery.py"
+        - "{{ smartamp_app_dir }}/wait-audio-ready.sh"
+        - "{{ smartamp_app_dir }}/xvf3800-host-control"
+        - /usr/local/bin/xvf_host
+        - "{{ smartamp_app_dir }}/xvf3800-tuning.sh"
+        - /etc/systemd/system/smartamp-xvf3800-tuning.service
+        - /etc/udev/rules.d/61-smartamp-xvf3800-tuning.rules
+      notify:
+        - Reload systemd
+        - Reload udev
+      when: not (voice_assistant_enabled | bool)
 
-# The on-demand self-test needs the controller flag and the service list the
-# tasks above settle, so it is rendered last.
-- name: Install the self-test suite
-  ansible.builtin.import_tasks: selftest.yml
+    # The capture source, the array's fixed node name, and the echo reference's
+    # buffer sizes are PipeWire configuration only the assistant needs; left
+    # behind, a unit without voice would keep a virtual source published, the
+    # default source pointed at it, and 40 ms of output latency it gains nothing from.
+    - name: Remove voice capture PipeWire configuration when disabled
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/wireplumber/wireplumber.conf.d/60-smartamp-voice-input.conf
+        - /etc/wireplumber/wireplumber.conf.d/52-smartamp-aec-timing.conf
+        - /etc/pipewire/pipewire.conf.d/60-smartamp-voice-capture.conf
+      notify: Restart service-account session
+      when: not (voice_assistant_enabled | bool)
 
-# Apply deferred daemon reloads and restarts before Ansible reports success. This
-# also surfaces service-start problems during provisioning rather than later.
-# "always" keeps this flush active during tag-limited runs; an untagged meta
-# task would be skipped under --tags and defer restarts to the end of play.
-- name: Flush configuration handlers
-  ansible.builtin.meta: flush_handlers
-  tags: [ always ]
+    # The controller changes far more often than the rest of the system. The tag
+    # lets "make deploy-controller" push a rebuilt controller to an already
+    # provisioned Pi without walking the audio, voice, and boot configuration.
+    - name: Configure the local hardware controller
+      ansible.builtin.import_tasks: controller.yml
+      tags: [ controller ]
+
+    - name: Install diagnostics
+      ansible.builtin.import_tasks: diagnostics.yml
+
+    # The on-demand self-test needs the controller flag and the service list the
+    # tasks above settle, so it is rendered last.
+    - name: Install the self-test suite
+      ansible.builtin.import_tasks: selftest.yml
+
+    # Apply deferred daemon reloads and restarts before Ansible reports success. This
+    # also surfaces service-start problems during provisioning rather than later.
+    # "always" keeps this flush active during tag-limited runs; an untagged meta
+    # task would be skipped under --tags and defer restarts to the end of play.
+    - name: Flush configuration handlers
+      ansible.builtin.meta: flush_handlers
+      tags: [ always ]
+
+    - name: Resume the audio stack
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+      loop: "{{ smartamp_resumed_services }}"
+
+    - name: Tell the controller provisioning has finished
+      ansible.builtin.file:
+        path: "{{ smartamp_provisioning_flag }}"
+        state: absent
+
+    - name: Restart the controller out of provisioning mode
+      ansible.builtin.systemd_service:
+        name: smartamp-controller.service
+        state: restarted
+      when: smartamp_controller_enabled | bool
+
+  rescue:
+    # Stopped again because a handler may have restarted part of the stack
+    # before the failure, and a half-running amp reads as a working one.
+    - name: Stop the audio stack after a failed provision
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      failed_when: false
+      loop: "{{ smartamp_paused_services }}"
+
+    - name: Tell the controller provisioning has failed
+      ansible.builtin.copy:
+        dest: "{{ smartamp_provisioning_flag }}"
+        content: "failed\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Restart the controller to show the failure
+      ansible.builtin.systemd_service:
+        name: smartamp-controller.service
+        state: restarted
+      failed_when: false
+
+    # Tagged "always" because a rescue swallows the failure it caught: in a
+    # tag-limited run the tasks above are skipped, and without this one the run
+    # would report success. Only a run that paused the stack says so.
+    - name: Report the failed provision
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_task.name | default('A task') }} failed:
+          {{ ansible_failed_result.msg | default('see the output above') }}.
+          {{ 'The audio stack is stopped and the amp shows UPDATE FAILED until it is
+          provisioned again or rebooted.' if smartamp_provisioning_paused is defined else '' }}
+      tags: [ always ]

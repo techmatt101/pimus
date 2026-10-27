@@ -23,3 +23,26 @@ smartamp_audio_manager_dir: "{{ smartamp_app_dir }}/audio-manager/audio_manager"
 # Every task, handler, and doctor check that concerns it reads this one answer,
 # so a unit with neither gets no unit, no config, and no failing check.
 smartamp_audio_inputs_enabled: "{{ (usb_audio_gadget_enabled | bool) or (smartamp_hifiberry_caps.aux_input | bool) }}"
+# Holds "updating" while a provision runs and "failed" after one fails
+# (tasks/main.yml); on a tmpfs, so a reboot clears it. The controller reads it as
+# it starts, at the path PROVISIONING_FLAG names in provisioning.mts, and runs
+# its provisioning mode instead of the app while it exists.
+smartamp_provisioning_flag: /run/smartamp-provisioning
+# What a provision pauses at its start, and stops again if it fails: every
+# player, then the mixer they play into. All of them, whatever the flags say,
+# because a disabled one is about to be stopped for good anyway and a stop of a
+# unit that is not there is ignored.
+smartamp_paused_services:
+  - smartamp-voice-assistant.service
+  - smartamp-sendspin.service
+  - smartamp-audio-inputs.service
+  - smartamp-audio-manager.service
+# What it resumes at the end: only what this unit is configured to run, mixer
+# first, so turning a feature off in inventory never brings it back.
+smartamp_resumed_services: >-
+  {{
+    ['smartamp-audio-manager.service']
+    + (['smartamp-audio-inputs.service'] if (smartamp_audio_inputs_enabled | bool) else [])
+    + (['smartamp-sendspin.service'] if (sendspin_enabled | bool) else [])
+    + (['smartamp-voice-assistant.service'] if (voice_assistant_enabled | bool) else [])
+  }}

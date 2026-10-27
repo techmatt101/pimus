@@ -1,18 +1,20 @@
 import {PowerButton} from '../power-button.mjs'
 import {RemoteTileServer} from '../remote/server.mjs'
-import type {ControlModel} from '../state.mjs'
+import type {ProvisioningSurface} from '../provisioning.mjs'
+import {ControlModel, createState} from '../state.mjs'
 import type {
     AudioControls,
     HomeAssistantService,
     LvaSender,
     NotificationFeed,
+    ProvisioningStatus,
     RemoteConfig,
     SleepDeployment,
 } from '../types.mjs'
 import {UsbPower} from '../usb-power.mjs'
 import {AutoBrightness} from './auto-brightness.mjs'
 import {runDeckLoop} from './deck.mjs'
-import {BRIGHTNESS, createLayout, SLEEP} from './layout.mjs'
+import {BRIGHTNESS, createLayout, createProvisioningLayout, SLEEP} from './layout.mjs'
 import {DeckRenderer} from './renderer.mjs'
 import {SleepController} from './sleep.mjs'
 
@@ -132,5 +134,15 @@ export function createControlSurface({
             new PowerButton({onPress: () => sleep.pressPowerButton()}).start()
             return runDeckLoop({layout, renderer, onActivity: () => sleep.touch()})
         },
+    }
+}
+
+/** The deck in the controller's provisioning mode: no sleep, no power button, no remote tiles. */
+export function createProvisioningSurface(status: ProvisioningStatus): ProvisioningSurface {
+    const layout = createProvisioningLayout(status)
+    const renderer = new DeckRenderer({layout, model: new ControlModel(createState())})
+    return {
+        releasePanel: () => renderer.releasePanel(),
+        run: () => runDeckLoop({layout, renderer}),
     }
 }

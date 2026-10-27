@@ -155,6 +155,25 @@ Sendspin player re-selected. After any `systemctl stop` or `restart` of the audi
 sudo systemctl start smartamp-sendspin smartamp-voice-assistant
 ```
 
+## An amp shows UPDATING or UPDATE FAILED
+
+Both are the controller's provisioning mode, which it runs instead of the app
+whenever `/run/smartamp-provisioning` exists as it starts: `updating` while
+`make provision` runs, `failed` once a task has failed. A failed run names the
+task at the end of its output and leaves the audio stack stopped on purpose;
+UPDATING outliving its run means the run was interrupted (Ctrl-C, a dropped SSH
+connection) before it could finish either way. Fix the cause and re-run
+`make provision LIMIT=<unit>`, or reboot the Pi, which clears the tmpfs flag
+and starts everything as configured. By hand:
+
+```sh
+sudo rm /run/smartamp-provisioning
+sudo systemctl start smartamp-audio-manager smartamp-sendspin smartamp-voice-assistant
+sudo systemctl restart smartamp-controller
+```
+
+Add `smartamp-audio-inputs` on a unit with an aux input or the USB gadget.
+
 ## Saying "stop" does not stop it
 
 "Stop" is heard on the Pi and abandons a reply, a wait on Home Assistant, or a ringing timer — it is deliberately not

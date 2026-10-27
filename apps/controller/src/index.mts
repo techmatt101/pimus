@@ -5,6 +5,7 @@ import {defaultRouteExists, HealthMonitor} from './health.mjs'
 import {createOfflineHomeAssistant, HomeAssistantClient} from './home-assistant/client.mjs'
 import {NotificationCenter} from './home-assistant/notifications.mjs'
 import {logger} from './log.mjs'
+import {readProvisioning, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
 import {SystemPower} from './system-power.mjs'
 import {LvaClient} from './voice/lva-client.mjs'
@@ -24,6 +25,15 @@ process.on('unhandledRejection', (reason) => {
 })
 
 const config = loadConfig()
+
+// A provision restarts the controller into this mode and back out of it, so
+// nothing below has to know one is running.
+const provisioning = readProvisioning()
+if (provisioning) {
+    const deck = config.streamdeck?.enabled ? await import('./streamdeck/control-surface.mjs') : null
+    await runProvisioning(config, provisioning, deck?.createProvisioningSurface(provisioning) ?? null)
+}
+
 const state = createState()
 
 const audio = new AudioClient({

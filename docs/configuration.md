@@ -534,6 +534,10 @@ no longer running.
 | `SpeechPulse(color)`          | The whole ring swelling with the assistant's own speech, metered off the voice bus.                     |
 | `Flash(color, startedAt)`     | The whole ring lit once and faded out, from the instant it was asked for.                               |
 
+The controller's provisioning mode shows `PROVISIONING_FACES`, beside the map in
+the same file, instead of any of it: a slow amber `Blink` while `make provision`
+runs and a slow red one once it has failed.
+
 The firmware's own effects — breathing, rainbow, solid, and direction of arrival
 — are no longer used. They cannot be driven from live audio, and mixing them with
 frames drawn here meant two ways of saying what the ring should look like. The

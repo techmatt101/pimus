@@ -19,6 +19,8 @@ own:
   declares the configuration, voice-event, and device interfaces, mirroring
   `controller.json.j2`. `health.mts`, `power-button.mts`, `system-power.mts`,
   and `usb-power.mts` are the small root-level concerns those wire together.
+  `provisioning.mts` is the controller's other mode, which `index.mts` runs
+  instead of the app while `make provision` holds its flag.
 - `actions/catalog.mts` declares every action a key or dial can be bound to,
   including each voice action's `run` behaviour and its indicator. See
   [docs/controls.md](../docs/controls.md).

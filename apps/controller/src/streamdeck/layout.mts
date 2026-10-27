@@ -5,10 +5,11 @@ import {DynamicDial} from './dials/dynamic-dial.mjs'
 import {MediaDial} from './dials/media-dial.mjs'
 import {PageDial} from './dials/page-dial.mjs'
 import {VolumeDial} from './dials/volume-dial.mjs'
-import type {PageGrid, StreamDeckLayout, StreamDeckPage} from './grid.mjs'
+import type {PageGrid, PageRow, StreamDeckLayout, StreamDeckPage} from './grid.mjs'
 import {AnnouncementScreen} from './screens/announcement-screen.mjs'
 import {IdleScreen} from './screens/idle-screen.mjs'
 import {NowPlayingScreen} from './screens/now-playing-screen.mjs'
+import {ProvisioningScreen} from './screens/provisioning-screen.mjs'
 import {StartingScreen} from './screens/starting-screen.mjs'
 import type {ClockFormat} from './screens/screen.mjs'
 import {TouchStrip} from './strip.mjs'
@@ -36,6 +37,7 @@ import {
     type LvaSender,
     type NotificationFeed,
     type PowerControls,
+    type ProvisioningStatus,
     type RemoteTileFeed,
 } from '../types.mjs'
 
@@ -324,4 +326,14 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     dynamic.revealOn(() => strip.showDial(dials.indexOf(dynamic)))
 
     return {pages, dials, strip}
+}
+
+/** Dark keys, no dials, and the strip saying a provision is running or has failed. */
+export function createProvisioningLayout(status: ProvisioningStatus): StreamDeckLayout {
+    const dark: PageRow = [null, null, null, null]
+    return {
+        pages: [{name: 'PROVISIONING', grid: [dark, dark]}],
+        dials: [],
+        strip: new TouchStrip({resting: [new ProvisioningScreen(status)], dials: []}),
+    }
 }

@@ -538,6 +538,12 @@ in this order:
 | Now playing  | A track is playing or paused                       | A play/pause button at the left edge, the track title and credit (scrolling only when too long, tap to reveal shuffle/repeat/back), a clock at the right edge, and a position bar |
 | Idle clock   | The player is stopped (nothing playing)            | The time centred, with the current outdoor conditions beside it |
 
+While `make provision` runs, none of the above shows: the controller is
+restarted into provisioning mode, which darkens every key and gives the whole
+strip to **UPDATING** (a turning amber arrow over a sweeping bar), or to a red
+**UPDATE FAILED** once a task has failed. Keys and dials do nothing until the
+run restarts it back into the app.
+
 A hand on a knob wins over a live notification — feedback you cannot see while
 turning is no feedback — and the notification comes back when the hold expires.
 
