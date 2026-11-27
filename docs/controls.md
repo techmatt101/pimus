@@ -207,7 +207,7 @@ switched off, so unknown gets its own dim face.
 
 A key does not wait for Home Assistant before it moves. Toggling a light, fan,
 blind or switch, turning the dynamic dial, changing the radiator's mode, and
-the strip's play/pause, shuffle and repeat all draw the result at once — a
+the strip's play/pause and shuffle all draw the result at once — a
 prediction. A key marks its prediction with a small turning arc in its top-right
 corner; the strip stays plain and simply shows the predicted value. The arc
 stays until Home Assistant reports that entity back,
@@ -409,7 +409,6 @@ in the layout.
 | `media_next`      | Skip a media player to the next track.                            |
 | `media_previous`  | Send a media player back to the previous track.                   |
 | `media_shuffle`   | Toggle shuffle, from the shuffle state the player reports.        |
-| `media_repeat`    | Cycle repeat off, all, one, from the mode the player reports.     |
 | `timer_start`     | Start an assistant timer on the satellite, as a spoken "set a timer" does. |
 | `timer_cancel`    | Cancel the assistant timer running on the satellite.              |
 | `timer_resume`    | Resume the assistant timer a voice command paused.                |
@@ -486,8 +485,8 @@ The four dials as shipped, left to right:
 
 | Dial      | Turn left / right                           | Press              | Reads out on |
 |-----------|---------------------------------------------|--------------------|--------------|
+| `MEDIA`   | Previous / next track                       | Play/pause         | nothing: the transport above it is its face |
 | *dynamic* | Whatever the key that is glowing lends it   | That key's second press | the stage |
-| `MEDIA`   | Previous / next track                       | Play/pause         | nothing (the now-playing face already shows it) |
 | `PAGE`    | Previous / next page of keys                | Back to `HOME`     | the stage |
 | `VOLUME`  | Music level down / up; the voice level while Assist is live | Mute               | the panel above it |
 
@@ -499,7 +498,7 @@ the speakers are playing.
 ### The dynamic dial
 
 Three dials are fixed, because a knob you have to look at before turning is a
-knob you stop using. The first is the opposite bargain: it has no job of its
+knob you stop using. The second is the opposite bargain: it has no job of its
 own and controls whatever you last pressed, so one dial covers every dimmable,
 variable-speed, part-open thing in the room without the deck growing a dial per
 device.
@@ -617,7 +616,7 @@ Which of its **screens** the stage shows is decided by
 | Notification | While a message pushed from Home Assistant is live | Its heading and message on its own colour, with a draining time bar |
 | Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
 | Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
-| Now playing  | A track is playing or paused                       | A play/pause button at the left edge, the track title and credit (scrolling only when too long, tap to reveal shuffle/repeat/back), and a position bar |
+| Now playing  | A track is playing or paused                       | Play/pause and shuffle over the media dial, the track title and credit (scrolling only when too long), and a position bar |
 | Weather      | The player is stopped (nothing playing)            | The outdoor conditions: icon, temperature and a word, centred |
 
 A hand on a knob wins over a live notification — feedback you cannot see while
@@ -625,7 +624,7 @@ turning is no feedback — and the notification comes back when the hold expires
 The volume knob is the exception, because its readout is the panel's.
 
 A tap on the stage presses the dial beneath it (dials 1–3), unless the face
-showing owns that spot — the now-playing buttons, the stopped-media pill — or a
+showing owns that spot — the now-playing transport and title, the stopped-media pill — or a
 notification is showing, in which case the tap acknowledges it.
 
 Each screen is a class in `streamdeck/screens/`, the strip's equivalent of a
@@ -650,14 +649,11 @@ is drawn smaller, and scrolls once even the smallest size will not fit; a
 playing track repaints once a second so its position bar creeps forward, since
 Music Assistant reports a position once and then says nothing.
 
-The left edge of the now-playing face carries the play/pause button — the glyph
-is lit while playing — and tapping it runs on the Music Assistant player, exactly
-as the media dial does. Tapping the track title swaps it for a transient row of
-transport extras: a back button on the left that just dismisses the row, then
-shuffle and repeat (off, then all, then one — its glyph lit whenever it is not
-off, with a `1` while it repeats one). Shuffle and repeat reflect and set their
-state the same way; the row also fades back to the title a few idle seconds after
-the last tap.
+The quarter of the now-playing face over the first dial — the media dial — is
+its transport: play/pause and shuffle, each lit while it is on. Both run on the
+Music Assistant player; play/pause is the same as pressing that dial, and
+turning it skips tracks. The title itself is not a button: a tap there presses
+the dial beneath, as anywhere else on the stage.
 
 `IdleScreen` is the resting face when the player is stopped: the current outdoor
 conditions, read from the `weather.` entity it is given, rather than a "nothing

@@ -3,7 +3,8 @@ import {drawBar, BOLD, drawClipped, measureText, type Surface, drawText} from '.
 export const STRIP_WIDTH = 800
 export const STRIP_HEIGHT = 100
 export const STRIP_MARGIN = 24
-export const PANEL_WIDTH = 200
+export const DIAL_ZONE_WIDTH = STRIP_WIDTH / 4
+export const PANEL_WIDTH = DIAL_ZONE_WIDTH
 export const STAGE_WIDTH = STRIP_WIDTH - PANEL_WIDTH
 
 const SCROLL_PIXELS_PER_SECOND = 55

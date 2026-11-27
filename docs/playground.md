@@ -68,7 +68,7 @@ The controller configuration is written out and then read back through the real
   touch strip; dial 4 is the volume, and turning it changes only the clock
   panel on the right. Clicking the strip presses the dial under that point, or
   acknowledges a notification when one is showing; clicking the panel does
-  nothing. Dial 1 does nothing until a key claims it: press `LIGHTS`, `FAN`,
+  nothing. Dial 2 does nothing until a key claims it: press `LIGHTS`, `FAN`,
   `BLINDS`, or `HEAT` and turn it to see what that key handed over.
 - **The panel** — the deck is drawn as bright as the controller has set it, so
   a dimmed panel looks dimmed, and the heading beside it names the page and the

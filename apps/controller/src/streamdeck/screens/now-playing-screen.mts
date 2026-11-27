@@ -1,4 +1,4 @@
-import {repeatMode, requireEntity} from '../../actions/catalog.mjs'
+import {isShuffled, requireEntity} from '../../actions/catalog.mjs'
 import {type Binding, haBinding} from '../bindings.mjs'
 import {mediaElapsedSeconds, numericAttribute} from '../../home-assistant/entity.mjs'
 import {drawIcon, fittingSize, REGULAR, type Surface} from '../surface.mjs'
@@ -10,6 +10,7 @@ import {
     type ScreenHost,
     SCROLL_FRAME_MILLISECONDS,
     STAGE_WIDTH,
+    DIAL_ZONE_WIDTH,
 } from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
@@ -20,17 +21,15 @@ const POSITION_FRAME_MILLISECONDS = 1000
 
 const BUTTON_ICON = 44
 const BUTTON_Y = 44
-const BUTTON_ZONE = 96
-const PLAY_ZONE_RIGHT = BUTTON_ZONE
+// The transport sits over the first dial, which is the media dial.
+const TRANSPORT_WIDTH = DIAL_ZONE_WIDTH
+const BUTTON_ZONE = TRANSPORT_WIDTH / 2
 const PLAY_CENTER = BUTTON_ZONE / 2
+const SHUFFLE_CENTER = BUTTON_ZONE * 1.5
+const DIVIDER = '#1c262d'
 
-const TEXT_LEFT = PLAY_ZONE_RIGHT + 16
+const TEXT_LEFT = TRANSPORT_WIDTH + 16
 const TEXT_AVAILABLE = STAGE_WIDTH - 24 - TEXT_LEFT
-
-const CONTROLS = ['back', 'shuffle', 'repeat'] as const
-const CONTROLS_LEFT = PLAY_ZONE_RIGHT
-const CONTROLS_SLOT = (STAGE_WIDTH - CONTROLS_LEFT) / CONTROLS.length
-const CONTROLS_MILLISECONDS = 5000
 
 // The strip only reports a tap once the finger lifts, so a fading flash stands
 // in for a pressed state.
@@ -38,18 +37,15 @@ const FLASH_MILLISECONDS = 200
 const FLASH_FRAME_MILLISECONDS = 30
 const FLASH_PEAK = 0.24
 const PRESSED_ICON = '#ffffff'
-type Button = 'play' | (typeof CONTROLS)[number]
+type Button = 'play' | 'shuffle'
 
 const BACKDROP = '#000000'
 
 const PLAYING_TITLE = '#ffffff'
 const PAUSED_TITLE = '#78909c'
 const SECONDARY = '#80deea'
-const PLAY_ON = '#26c6da'
-const PLAY_OFF = '#78909c'
-const TOGGLE_ON = '#80deea'
-const TOGGLE_OFF = '#37474f'
-const BACK_COLOR = '#b0bec5'
+const LIT = '#26c6da'
+const UNLIT = '#78909c'
 
 export interface NowPlayingOptions {
     player: string
@@ -78,23 +74,19 @@ export class NowPlayingScreen implements Screen {
     readonly #clock: () => number
     readonly #player: string
     readonly #playPause: Binding
-    readonly #controls: {shuffle: Binding; repeat: Binding}
+    readonly #shuffle: Binding
     #host: ScreenHost | null = null
     #unwatch: (() => void) | null = null
     #phase = 0
     #pressed: Button | null = null
     #pressedAt = 0
-    #controlsShownAt: number | null = null
 
     constructor(ha: HomeAssistantService, clock: () => number, {player}: NowPlayingOptions) {
         this.#ha = ha
         this.#clock = clock
         this.#player = requireEntity(player, 'now playing screen')
         this.#playPause = haBinding(ha, 'media_play_pause', this.#player)
-        this.#controls = {
-            shuffle: haBinding(ha, 'media_shuffle', this.#player),
-            repeat: haBinding(ha, 'media_repeat', this.#player),
-        }
+        this.#shuffle = haBinding(ha, 'media_shuffle', this.#player)
     }
 
     mount(host: ScreenHost): void {
@@ -110,21 +102,16 @@ export class NowPlayingScreen implements Screen {
         this.#unwatch?.()
         this.#unwatch = null
         this.#host = null
-        this.#controlsShownAt = null
         this.#pressed = null
     }
 
     animationMilliseconds(): number | undefined {
         const player = this.#ha.entity(this.#player)
         const frames: number[] = []
-        if (this.#flashing()) frames.push(FLASH_FRAME_MILLISECONDS)
-        const controlsLeft = this.#controlsRemaining()
-        if (controlsLeft > 0) frames.push(controlsLeft)
-        else {
-            const {title} = nowPlayingLines(player, this.#ha.connected)
-            if (overflows(title, fittingSize(title, TITLE_SIZES, TEXT_AVAILABLE), TEXT_AVAILABLE)) {
-                frames.push(SCROLL_FRAME_MILLISECONDS)
-            }
+        if (this.#flash() > 0) frames.push(FLASH_FRAME_MILLISECONDS)
+        const {title} = nowPlayingLines(player, this.#ha.connected)
+        if (overflows(title, fittingSize(title, TITLE_SIZES, TEXT_AVAILABLE), TEXT_AVAILABLE)) {
+            frames.push(SCROLL_FRAME_MILLISECONDS)
         }
         // Music Assistant reports a track's position once and then goes quiet, so
         // the bar needs its own tick to creep forward.
@@ -133,21 +120,9 @@ export class NowPlayingScreen implements Screen {
     }
 
     pressAt(x: number): (() => unknown) | undefined {
-        if (x < PLAY_ZONE_RIGHT) return this.#press('play', this.#playPause)
-        if (!this.#controlsShown()) {
-            this.#controlsShownAt = this.#clock()
-            this.#host?.invalidate()
-            return () => {}
-        }
-        const slot = Math.min(CONTROLS.length - 1, Math.max(0, Math.floor((x - CONTROLS_LEFT) / CONTROLS_SLOT)))
-        const button = CONTROLS[slot] as (typeof CONTROLS)[number]
-        if (button === 'back') {
-            this.#controlsShownAt = null
-            this.#host?.invalidate()
-            return () => {}
-        }
-        this.#controlsShownAt = this.#clock()
-        return this.#press(button, this.#controls[button])
+        if (x < BUTTON_ZONE) return this.#press('play', this.#playPause)
+        if (x < TRANSPORT_WIDTH) return this.#press('shuffle', this.#shuffle)
+        return undefined
     }
 
     #press(button: Button, binding: Binding): () => unknown {
@@ -157,23 +132,10 @@ export class NowPlayingScreen implements Screen {
         return () => binding.run()
     }
 
-    #controlsRemaining(): number {
-        if (this.#controlsShownAt === null) return 0
-        return Math.max(0, CONTROLS_MILLISECONDS - (this.#clock() - this.#controlsShownAt))
-    }
-
-    #controlsShown(): boolean {
-        return this.#controlsRemaining() > 0
-    }
-
     #flash(): number {
         const elapsed = this.#clock() - this.#pressedAt
         if (this.#pressed === null || elapsed >= FLASH_MILLISECONDS) return 0
         return 1 - elapsed / FLASH_MILLISECONDS
-    }
-
-    #flashing(): boolean {
-        return this.#flash() > 0
     }
 
     draw(surface: Surface, deltaTime: number): void {
@@ -183,16 +145,18 @@ export class NowPlayingScreen implements Screen {
         const playing = player?.state === 'playing'
         surface.fill(BACKDROP)
 
-        if (this.#controlsShown()) this.#drawControls(surface, player)
-        else this.#drawTrack(surface, player, playing)
+        this.#drawTrack(surface, player, playing)
 
-        const play = (playing ? 'pause' : 'play') as IconName
-        this.#drawButton(surface, PLAY_CENTER, BUTTON_ZONE, play, playing ? PLAY_ON : PLAY_OFF, this.#pressed === 'play')
+        const shuffled = this.#ha.connected && isShuffled(this.#ha, this.#player)
+        this.#drawButton(surface, PLAY_CENTER, playing ? 'pause' : 'play', playing ? LIT : UNLIT, this.#pressed === 'play')
+        this.#drawButton(surface, SHUFFLE_CENTER, 'shuffle', shuffled ? LIT : UNLIT, this.#pressed === 'shuffle')
+        surface.ctx.fillStyle = DIVIDER
+        surface.ctx.fillRect(TRANSPORT_WIDTH, 0, 1, surface.height)
 
         const duration = numericAttribute(player, 'media_duration')
         const elapsed = mediaElapsedSeconds(player, now)
         if (hasPosition(player) && duration && elapsed !== undefined) {
-            drawStripBar(surface, elapsed / duration, {color: playing ? '#26c6da' : '#37474f'})
+            drawStripBar(surface, elapsed / duration, {color: playing ? LIT : '#37474f'})
         }
     }
 
@@ -219,20 +183,7 @@ export class NowPlayingScreen implements Screen {
         }
     }
 
-    #drawControls(surface: Surface, player: HomeAssistantEntity | undefined): void {
-        const repeat = this.#ha.connected ? repeatMode(this.#ha, this.#player) : 'off'
-        const face: Record<(typeof CONTROLS)[number], { icon: IconName; color: string }> = {
-            shuffle: {icon: 'shuffle', color: player?.attributes.shuffle ? TOGGLE_ON : TOGGLE_OFF},
-            repeat: {icon: repeat === 'one' ? 'repeatOne' : 'repeat', color: repeat === 'off' ? TOGGLE_OFF : TOGGLE_ON},
-            back: {icon: 'previous', color: BACK_COLOR},
-        }
-        CONTROLS.forEach((button, slot) => {
-            const {icon, color} = face[button]
-            this.#drawButton(surface, CONTROLS_LEFT + CONTROLS_SLOT * (slot + 0.5), CONTROLS_SLOT, icon, color, this.#pressed === button)
-        })
-    }
-
-    #drawButton(surface: Surface, center: number, zoneWidth: number, icon: IconName, color: string, pressed: boolean): void {
+    #drawButton(surface: Surface, center: number, icon: IconName, color: string, pressed: boolean): void {
         const flash = pressed ? this.#flash() : 0
         if (flash > 0) {
             const {ctx} = surface
@@ -240,7 +191,7 @@ export class NowPlayingScreen implements Screen {
             ctx.globalAlpha = flash * FLASH_PEAK
             ctx.fillStyle = '#ffffff'
             ctx.beginPath()
-            ctx.roundRect(center - zoneWidth / 2 + 10, BUTTON_Y - 34, zoneWidth - 20, 68, 14)
+            ctx.roundRect(center - BUTTON_ZONE / 2 + 10, BUTTON_Y - 34, BUTTON_ZONE - 20, 68, 14)
             ctx.fill()
             ctx.restore()
         }

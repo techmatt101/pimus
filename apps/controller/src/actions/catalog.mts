@@ -262,15 +262,6 @@ export const HA_ACTIONS = {
             predict(ha, entity, {attributes: {shuffle}})
         },
     },
-    media_repeat: {
-        summary: 'Cycle a media player through off, all, and one, from the mode it reports.',
-        example: "ha('media_repeat', 'media_player.office')",
-        run: ({ha, entity}) => {
-            const repeat = nextRepeat(ha, entity)
-            ha.call('media_player', 'repeat_set', entity, {repeat})
-            predict(ha, entity, {attributes: {repeat}})
-        },
-    },
     timer_start: {
         summary: 'Start an assistant timer on the satellite, the same one a spoken "set a timer" creates.',
         example: "ha('timer_start', 'assist_satellite.office_amp', { minutes: 5 })",
@@ -292,19 +283,6 @@ export type HaActionName = keyof typeof HA_ACTIONS
 
 export function isShuffled(ha: HomeAssistantService, entityId: string): boolean {
     return Boolean(ha.entity(entityId)?.attributes.shuffle)
-}
-
-const REPEAT_CYCLE = {off: 'all', all: 'one', one: 'off'} as const
-
-export type RepeatMode = keyof typeof REPEAT_CYCLE
-
-export function repeatMode(ha: HomeAssistantService, entityId: string): RepeatMode {
-    const reported = ha.entity(entityId)?.attributes.repeat
-    return reported === 'all' || reported === 'one' ? reported : 'off'
-}
-
-function nextRepeat(ha: HomeAssistantService, entityId: string): RepeatMode {
-    return REPEAT_CYCLE[repeatMode(ha, entityId)]
 }
 
 function predict(ha: HomeAssistantService, entityId: string, change: PredictedState | undefined): void {

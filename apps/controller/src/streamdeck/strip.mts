@@ -1,13 +1,12 @@
 import {DialScreen} from './screens/dial-screen.mjs'
 import {NotificationScreen} from './screens/notification-screen.mjs'
-import {minuteTick, PANEL_WIDTH, type Screen, type ScreenHost, STAGE_WIDTH, STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
+import {DIAL_ZONE_WIDTH, minuteTick, PANEL_WIDTH, type Screen, type ScreenHost, STAGE_WIDTH, STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
 import type {Dial} from './dial.mjs'
 import type {Notification, NotificationFeed} from '../types.mjs'
 
 export const DIAL_HOLD_MILLISECONDS = 2500
 
-const ZONE_WIDTH = 200
 
 // The fixed right-hand face: it belongs to one dial, whose turns it shows in
 // place of the clock; every other face shares the stage to its left.
@@ -132,7 +131,7 @@ export class TouchStrip {
             const hit = this.#faceScreen().pressAt?.(x)
             if (hit) return hit
         }
-        const index = Math.max(0, Math.min(this.#dials.length - 1, Math.floor(x / ZONE_WIDTH)))
+        const index = Math.max(0, Math.min(this.#dials.length - 1, Math.floor(x / DIAL_ZONE_WIDTH)))
         if (this.#dials[index] === this.#panel?.dial) return undefined
         if (pinned && this.#dials[index] !== pinned) {
             pinned.autoRelease?.()

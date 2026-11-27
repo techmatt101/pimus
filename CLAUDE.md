@@ -327,7 +327,7 @@ runtime validation, and relevant documentation together.
   from what the dial happens to be bound to. Dials do not paint: the four share
   one face drawn by `screens/dial-screen.mts`.
 - Three of the four dials are fixed (`MediaDial`, `PageDial`, and `VolumeDial`);
-  the first is the shared `DynamicDial`, which controls whatever a key last
+  the second is the shared `DynamicDial`, which controls whatever a key last
   lent it. A key arms it through `ArmedControl` (`armed-control.mts`) with the
   `Dial` it lends — a `SelectionDial` picker, a `LevelDial`, or for a Home
   Assistant entity the one `entityDial` builds, which reads what turning does

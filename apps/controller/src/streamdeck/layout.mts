@@ -270,8 +270,8 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
 
     const volume = new VolumeDial(audio, model)
     const dials: Dial[] = [
-        dynamic,
         new MediaDial(ha, {player: HA.player}),
+        dynamic,
         new PageDial(clock),
         volume,
     ]
