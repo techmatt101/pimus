@@ -70,7 +70,9 @@ a `SKIP` names the reason, most often a feature the unit does not have.
   `HOME_ASSISTANT_URL` overrides it. A unit that sets its own URL empty still
   gets the voice and player checks, because its satellite and player are still
   Home Assistant's; only the `smartamp_notify` check skips, since that unit's
-  controller does not listen.
+  controller does not listen. It skips on a unit without a deck too: only the
+  touch strip shows a notification, so a deck-less controller does not
+  subscribe to the event.
 - `sox` (`brew install sox`) and the amp's USB-C cable plugged into this
   computer for the USB check, which plays a tone into the sound card named
   `usb_audio_product`. Without either it skips.

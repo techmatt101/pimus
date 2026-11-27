@@ -622,9 +622,11 @@ any setting of its own.
 
 Setting the URL turns the integration on and makes `HOME_ASSISTANT_TOKEN`
 required in the [secrets file](#secrets) — create that token in Home Assistant
-under your profile → Security → Long-lived access tokens. Leave the URL empty to
-run without Home Assistant: those keys stay on the deck and draw an unknown
-state, and nothing else is affected.
+under your profile → Security → Long-lived access tokens. A token Home Assistant
+rejects is not retried: the controller logs `Home Assistant rejected the access
+token` once and stays disconnected until the token is fixed and the controller
+restarted. Leave the URL empty to run without Home Assistant: those keys stay on
+the deck and draw an unknown state, and nothing else is affected.
 
 Which entities the keys drive is the next section.
 

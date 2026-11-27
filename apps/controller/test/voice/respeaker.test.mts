@@ -60,6 +60,38 @@ test('ReSpeaker LEDs follow voice and mute state and ignore media playback', asy
     assert.equal(rendered.at(-1)?.effect, LedEffect.Off)
 })
 
+test('un-muting returns the ring to the state beneath the mute rather than to idle', async () => {
+    const rendered: LedFrame[] = []
+    const controller = new ReSpeakerController({
+        config: CONFIG,
+        now: () => 0,
+        device: {
+            apply: async (frame) => {
+                rendered.push(frame)
+            },
+        },
+    })
+    const muted = Array(LED_COUNT).fill(0xd50000)
+
+    await controller.handleEvent({event: 'snapshot', data: {ha_connected: true, muted: false}})
+    await controller.handleEvent({event: 'timer_ticking'})
+    const ticking = rendered.at(-1)
+    assert.equal(ticking?.effect, LedEffect.Ring)
+    await controller.handleEvent({event: 'muted', data: {muted: true}})
+    assert.deepEqual(rendered.at(-1)?.ring, muted)
+    await controller.handleEvent({event: 'muted', data: {muted: false}})
+    assert.deepEqual(rendered.at(-1), ticking)
+
+    await controller.handleEvent({event: 'snapshot', data: {ha_connected: false, muted: false}})
+    const disconnected = rendered.at(-1)
+    assert.equal(disconnected?.effect, LedEffect.Ring)
+    assert.notDeepEqual(disconnected?.ring, muted)
+    await controller.handleEvent({event: 'muted', data: {muted: true}})
+    assert.deepEqual(rendered.at(-1)?.ring, muted)
+    await controller.handleEvent({event: 'muted', data: {muted: false}})
+    assert.deepEqual(rendered.at(-1), disconnected)
+})
+
 test('the ring rides the microphone array while listening and the assistant while speaking', async () => {
     const rendered: LedFrame[] = []
     const metering: boolean[] = []

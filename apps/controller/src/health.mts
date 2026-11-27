@@ -40,14 +40,14 @@ export interface HealthPoster {
 export interface HealthMonitorOptions {
     model: ControlModel
     sources: HealthSources
-    notifications: HealthPoster
+    notifications?: HealthPoster
     intervalMilliseconds?: number
 }
 
 export class HealthMonitor {
     readonly #model: ControlModel
     readonly #sources: HealthSources
-    readonly #notifications: HealthPoster
+    readonly #notifications: HealthPoster | undefined
     readonly #intervalMilliseconds: number
     #timer: NodeJS.Timeout | null = null
     #sampled = false
@@ -90,7 +90,7 @@ export class HealthMonitor {
                 const up = next[key]
                 log[up ? 'info' : 'warn'](label.toLowerCase(), up ? 'restored' : 'lost')
                 if (up) continue
-                this.#notifications.post({title: label, message: 'LOST', color: LOST_COLOR, seconds: 8})
+                this.#notifications?.post({title: label, message: 'LOST', color: LOST_COLOR, seconds: 8})
             }
         }
         this.#model.notify()

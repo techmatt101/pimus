@@ -68,6 +68,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     #socket: WebSocket | null = null
     #reconnectTimer: NodeJS.Timeout | null = null
     #authenticated = false
+    #rejected = false
     // Kept across reconnects: the subscriptions belong to the socket, the listeners do not.
     readonly #eventListeners = new Map<string, Set<(data: Record<string, unknown>) => void>>()
     // Home Assistant requires strictly increasing ids on an authenticated socket.
@@ -240,7 +241,9 @@ export class HomeAssistantClient implements HomeAssistantService {
             return
         }
         if (message.type === 'auth_invalid') {
-            this.#logger.error('Home Assistant rejected the access token; check home_assistant_token')
+            // The token is fixed for the life of the process, so retrying only repeats the rejection and risks an IP ban.
+            this.#rejected = true
+            this.#logger.error('Home Assistant rejected the access token; not reconnecting. Fix HOME_ASSISTANT_TOKEN in /etc/smartamp/secrets.env and restart the controller')
             return
         }
         if (message.type === 'auth_ok') {
@@ -280,7 +283,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     }
 
     scheduleReconnect(): void {
-        if (this.#reconnectTimer) return
+        if (this.#reconnectTimer || this.#rejected) return
         this.#reconnectTimer = setTimeout(() => {
             this.#reconnectTimer = null
             this.connect()

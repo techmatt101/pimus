@@ -201,3 +201,39 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
     assert.equal(client.entity('fan.office')?.attributes.percentage, 50)
     assert.ok(repaints > 0)
 })
+
+test('a dropped socket reconnects, but a rejected token is not retried', async () => {
+    const errors: string[] = []
+    const client = new HomeAssistantClient({
+        url: 'http://homeassistant.local:8123',
+        token: 'token',
+        reconnectMilliseconds: 1,
+        WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+        logger: {
+            log: () => {
+            }, error: (message: string) => errors.push(message),
+        },
+    })
+    client.connect()
+    const first = FakeWebSocket.instances.at(-1)
+    assert.ok(first)
+    first.deliver({type: 'auth_required'})
+    first.deliver({type: 'auth_ok'})
+    assert.equal(client.connected, true)
+
+    first.emit('close')
+    assert.equal(client.connected, false)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const second = FakeWebSocket.instances.at(-1)
+    assert.ok(second && second !== first, 'an ordinary drop opens a new socket')
+
+    const opened = FakeWebSocket.instances.length
+    second.deliver({type: 'auth_required'})
+    second.deliver({type: 'auth_invalid', message: 'Invalid access token or password'})
+    second.emit('close')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(FakeWebSocket.instances.length, opened, 'no socket is opened after the token is rejected')
+    assert.equal(client.connected, false)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0] ?? '', /HOME_ASSISTANT_TOKEN/)
+})

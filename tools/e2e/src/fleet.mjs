@@ -35,6 +35,7 @@ export async function inventory(host) {
         usbGadget: Boolean(raw.usb_audio_gadget_enabled),
         usbProduct: render(raw.usb_audio_product || '{{ smartamp_hostname }} USB'),
         controllerUsesHomeAssistant: Boolean(render(raw.home_assistant_url)),
+        deck: Boolean(raw.streamdeck_enabled),
         voice: Boolean(raw.voice_assistant_enabled),
         voiceName: render(raw.voice_assistant_name || '{{ smartamp_hostname }} Voice'),
         ducking: Boolean(raw.voice_assistant_enabled) && raw.smartamp_voice_ducking_enabled !== false,

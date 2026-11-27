@@ -171,7 +171,6 @@ export class ReSpeakerController {
             this.#assistState = data.ha_connected ? 'idle' : 'disconnected'
         } else if (event === 'muted') {
             this.#muted = Boolean(data.muted)
-            if (!this.#muted) this.#assistState = 'idle'
         } else if (event === 'zeroconf' && data.status === 'connected') {
             this.#assistState = 'idle'
         } else if (event && this.#states.has(event)) {

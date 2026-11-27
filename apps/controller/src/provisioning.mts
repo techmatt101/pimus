@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 
+import {keepAlive} from './keep-alive.mjs'
 import {logger} from './log.mjs'
 import type {ControllerConfig, ProvisioningStatus} from './types.mjs'
 import {LedRenderer} from './voice/led-renderer.mjs'
@@ -49,6 +50,5 @@ export function runProvisioning(config: ControllerConfig, status: ProvisioningSt
 
     ring?.start()
     void ring?.show(PROVISIONING_FACES[status])
-    return surface ? surface.run() : new Promise(() => {
-    })
+    return surface ? surface.run() : keepAlive()
 }

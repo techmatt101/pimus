@@ -256,6 +256,7 @@ async function usbCheck(unit) {
 async function notifyCheck(unit, ha) {
     const tier = 'home-assistant'
     if (!unit.controllerUsesHomeAssistant) return [check(tier, 'smartamp_notify', true, "this unit's controller does not use Home Assistant", {skip: true})]
+    if (!unit.deck) return [check(tier, 'smartamp_notify', true, 'this unit has no deck to show a notification on', {skip: true})]
     if (!ha) return [check(tier, 'smartamp_notify', true, 'HOME_ASSISTANT_TOKEN is not set', {skip: true})]
     const marker = `SELFTEST ${Date.now().toString(36).toUpperCase()}`
     const observation = observe(unit, 'notify', OBSERVE_SECONDS.notify, marker)

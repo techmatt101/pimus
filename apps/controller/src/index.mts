@@ -4,6 +4,7 @@ import {loadConfig} from './config.mjs'
 import {defaultRouteExists, HealthMonitor} from './health.mjs'
 import {createOfflineHomeAssistant, HomeAssistantClient} from './home-assistant/client.mjs'
 import {NotificationCenter} from './home-assistant/notifications.mjs'
+import {keepAlive} from './keep-alive.mjs'
 import {logger} from './log.mjs'
 import {readProvisioning, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
@@ -67,10 +68,13 @@ const homeAssistant = config.home_assistant?.enabled
     })
     : createOfflineHomeAssistant()
 
-const notifications = new NotificationCenter({
-    ha: homeAssistant,
-    onChange: () => model.notify(),
-})
+// Only the deck's strip drains the queue, so a unit without one must not fill it.
+const notifications = config.streamdeck?.enabled
+    ? new NotificationCenter({
+        ha: homeAssistant,
+        onChange: () => model.notify(),
+    })
+    : undefined
 
 const lva = new LvaClient({
     uri: config.lva_uri,
@@ -89,7 +93,7 @@ const lva = new LvaClient({
 const systemPower = new SystemPower()
 
 // Dynamic: a unit without a deck is never sent the packages this module needs.
-const surface = config.streamdeck?.enabled
+const surface = config.streamdeck?.enabled && notifications
     ? (await import('./streamdeck/control-surface.mjs')).createControlSurface({
         model,
         clock: Date.now,
@@ -131,11 +135,9 @@ const health = new HealthMonitor({
 
 respeaker?.start()
 audio.connect()
-notifications.start()
+notifications?.start()
 health.start()
 if (homeAssistant instanceof HomeAssistantClient) homeAssistant.connect()
 if (config.voice_enabled) lva.connect()
 
-// Without a deck, this wait is what keeps the process alive.
-await (surface ? surface.run() : new Promise(() => {
-}))
+await (surface ? surface.run() : keepAlive())
