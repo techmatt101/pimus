@@ -5,11 +5,8 @@ import {LED_COUNT} from '../../types.mjs'
 
 const DURATION_MILLISECONDS = 500
 const FRAME_MILLISECONDS = 40
-
-/** Reached quickly and left slowly, so the ring blips rather than blinks. */
 const PEAK = 0.2
 
-/** The whole ring lit once and faded out, from the instant it was asked for. */
 export class Flash implements LedAnimation {
     readonly color: number
     readonly startedAt: number

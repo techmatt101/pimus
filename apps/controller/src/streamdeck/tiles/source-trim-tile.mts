@@ -10,20 +10,13 @@ import type {ControlModel} from '../../state.mjs'
 import type {AudioControls} from '../../types.mjs'
 
 export interface SourceTrimTileConfig {
-    /** How a source of each name is drawn; one the layout has not heard of gets the plain face. */
+    /** A source missing here gets the plain face. */
     faces?: SourceFaces
 }
 
 const WAITING_LABEL = 'TRIM'
 const DOTS_Y = 8
 
-/**
- * Every input's trim — the share of the music level it plays at — on one key
- * that walks the list the audio services publish, so a unit offers exactly the
- * inputs it has and the layout never names them. Press to arm the shared dial
- * to the source showing; while armed, press the key again to move to the next
- * source, and press the knob to finish. Nothing is shown until the list arrives.
- */
 export class SourceTrimTile implements Tile {
     readonly #model: ControlModel
     readonly #faces: SourceFaces

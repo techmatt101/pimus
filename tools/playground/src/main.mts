@@ -10,8 +10,10 @@
 // Home Assistant is the one boundary that is NOT faked: the playground runs the
 // real WebSocket client against a real instance (HOME_ASSISTANT_URL /
 // HOME_ASSISTANT_TOKEN, from the shell or tools/playground/.env), so the deck
-// follows a real house. The browser's notification buttons still stand in for an
-// automation firing `smartamp_notify`.
+// follows a real house. What the keys send back goes through
+// guarded-home-assistant.mts, which can log a call instead of making it. The
+// browser's notification buttons still stand in for an automation firing
+// `smartamp_notify`.
 //
 // Everything above those boundaries — the deck lifecycle, paging, tiles and
 // their mount/unmount, the action catalog, ducking, the LED state machine, the
@@ -29,6 +31,7 @@ import {FakeDeckHardware} from './fake-deck.mjs'
 import {FakeLedRing} from './fake-led.mjs'
 import {FakeLvaServer} from './fake-lva.mjs'
 import {FakeVoiceSensor} from './fake-voice-sensor.mjs'
+import {GuardedHomeAssistant} from './guarded-home-assistant.mjs'
 import {type PlaygroundInput, PlaygroundServer} from './server.mjs'
 
 import {VoiceDucker} from '../../../apps/controller/src/audio/ducking.mjs'
@@ -90,6 +93,13 @@ if (!haUrl || !haToken) {
     )
     process.exit(1)
 }
+
+// Dry run logs what the keys would send to the house instead of sending it:
+// `--dry-run`, or PLAYGROUND_DRY_RUN=1 where the flag cannot be passed (`make dev`).
+const startDry = process.argv.includes('--dry-run') || process.env.PLAYGROUND_DRY_RUN === '1'
+// The amp dims after three idle minutes; here it is long enough to work
+// between clicks and short enough to watch happen.
+const standbySeconds = Number(argument('standby', '30'))
 
 const bus = new PlaygroundBus()
 const temporary = (suffix: string): string => path.join(os.tmpdir(), `pimus-playground-${process.pid}.${suffix}`)
@@ -154,6 +164,10 @@ const homeAssistant = new HomeAssistantClient({
     logger: busLogger(bus, 'home-assistant'),
 })
 
+// What the keys are handed: the same house, with its outgoing calls behind the
+// dry-run switch. The policies below only read, so they keep the client itself.
+const house = new GuardedHomeAssistant(homeAssistant, bus, startDry)
+
 const ducker = config.ducking?.enabled
     ? new VoiceDucker({setDuck: (active) => audio.setDuck(active)})
     : null
@@ -216,8 +230,8 @@ const sleep = new SleepController({
     model,
     ha: homeAssistant,
     presenceEntity: SLEEP.presence,
-    standbyMilliseconds: 5000,
-    sleepMilliseconds: 8000,
+    standbyMilliseconds: standbySeconds * 1000,
+    sleepMilliseconds: standbySeconds * 1000 + 5000,
 })
 
 // The real auto-brightness policy against the real sensor, settling in seconds
@@ -246,32 +260,8 @@ const layout = createLayout({
     brightness,
     notifications,
     ...(remote ? {remote} : {}),
-    audio: {
-        setSourceState: (name, command) => {
-            audio.setSourceState(name, command)
-        },
-        setVolume: (command) => {
-            if (command === 'vol_mute') return audio.setMusicMute(audio.state.volMuted !== true)
-            const current = audio.state.musicVolume
-            if (current === undefined) return
-            return audio.setMusicVolume(current + (command === 'up' ? 5 : -5))
-        },
-        setVoiceVolume: (percent) => {
-            audio.setVoiceVolume(percent)
-        },
-        setMusicVolume: (percent) => {
-            audio.setMusicVolume(percent)
-        },
-        setSourceTrim: (name, percent) => {
-            audio.setSourceTrim(name, percent)
-        },
-        setAmpCeiling: (percent) => {
-            audio.setAmpCeiling(percent)
-        },
-    },
-    // The real client speaks the WebSocket API and has its own tests; what the
-    // playground is for is watching the keys, so this replaces the whole service.
-    ha: homeAssistant,
+    audio,
+    ha: house,
 })
 
 const renderer = new DeckRenderer({layout, model, dimPercent: SLEEP.dimPercent, logger: busLogger(bus, 'deck')})
@@ -288,7 +278,13 @@ brightness.start()
 void runDeckLoop({
     layout,
     renderer,
-    onActivity: () => sleep.touch(),
+    onActivity: () => {
+        const woke = sleep.touch()
+        // The deck swallows this touch in silence; say so, or a first click
+        // after a pause looks like a key that does nothing.
+        if (woke) bus.log('deck', 'note', 'that touch only woke the panel')
+        return woke
+    },
     listDevices: hardware.listDevices,
     openDevice: hardware.openDevice,
     retryMilliseconds: 500,
@@ -302,8 +298,9 @@ function handleInput(input: PlaygroundInput): void {
     else if (input.kind === 'lcd') hardware.pressLcd(Number(input.x))
     else if (input.kind === 'dial') {
         const index = Number(input.index)
+        const detents = Math.max(1, Math.min(20, Math.round(Number(input.amount ?? 1))))
         if (input.direction === 'press') hardware.pressDial(index)
-        else hardware.rotateDial(index, input.direction === 'left' ? -1 : 1)
+        else hardware.rotateDial(index, input.direction === 'left' ? -detents : detents)
     } else if (input.kind === 'event') {
         if (input.event === 'start_pipeline') lvaServer.runPipeline()
         else lvaServer.send(input.event, input.data ?? {})
@@ -318,6 +315,12 @@ function handleInput(input: PlaygroundInput): void {
     } else if (input.kind === 'simulate') {
         lvaServer.simulate = Boolean(input.enabled)
         bus.log('system', 'note', `pipeline simulation ${lvaServer.simulate ? 'on' : 'off'}`)
+    } else if (input.kind === 'dry-run') {
+        house.dryRun = Boolean(input.enabled)
+        bus.log('home-assistant', 'note', house.dryRun ? 'dry run on: calls are logged, not sent' : 'dry run off: keys act on the real house')
+    } else if (input.kind === 'entity') {
+        house.show(String(input.entity), String(input.state), input.attributes ?? {})
+        bus.log('home-assistant', 'note', `showing ${input.entity} as ${input.state}`, input.attributes ? JSON.stringify(input.attributes) : undefined)
     }
 }
 
@@ -331,6 +334,9 @@ const snapshotTimer = setInterval(() => {
     const snapshot: PlaygroundSnapshot = {
         deckAttached: hardware.attached,
         deckBrightness: hardware.brightness,
+        panel: state.panel,
+        page: `${renderer.currentName()} ${renderer.pageNumber()}/${renderer.pageCount()}`,
+        dryRun: house.dryRun,
         lvaConnected: lvaServer.connected,
         audioConnected: audio.connected,
         assist: state.assist,

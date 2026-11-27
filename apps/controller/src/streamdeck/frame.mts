@@ -5,12 +5,10 @@ export interface FrameRegion {
     height: number
 }
 
-// JPEG encodes in blocks, so an unaligned box would re-encode a partial block
-// and leave a seam against the pixels the panel already holds.
+// JPEG encodes in blocks; an unaligned box leaves a seam against what the panel holds.
 const ALIGNMENT = 16
 
-// Past this share of the face the region's own header and the extra copy cost
-// more than re-encoding the whole thing.
+// Beyond this share of the face, a full write is cheaper than a region.
 const MAX_COVERAGE = 0.6
 
 function samePixel(previous: Buffer, next: Buffer, at: number): boolean {
@@ -28,10 +26,6 @@ function alignUp(value: number, limit: number): number {
     return Math.min(limit, Math.ceil(value / ALIGNMENT) * ALIGNMENT)
 }
 
-/**
- * The aligned box enclosing every pixel that differs, or null when the two
- * frames match or the box covers so much that a full write is cheaper.
- */
 export function changedRegion(
     previous: Buffer,
     next: Buffer,
@@ -46,7 +40,6 @@ export function changedRegion(
     for (let row = 0; row < height; row += 1) {
         const rowStart = row * width * 4
         const rowEnd = rowStart + width * 4
-        // A whole-row memcmp skips the untouched rows without reading a pixel.
         if (previous.compare(next, rowStart, rowEnd, rowStart, rowEnd) === 0) continue
 
         let first = 0
@@ -74,7 +67,6 @@ export function changedRegion(
     return region
 }
 
-/** The region's pixels lifted out of a full-width frame as a tight RGBA buffer. */
 export function cropRegion(frame: Buffer, width: number, region: FrameRegion): Buffer {
     const rowBytes = region.width * 4
     const cropped = Buffer.allocUnsafe(rowBytes * region.height)

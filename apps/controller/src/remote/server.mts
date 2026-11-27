@@ -1,17 +1,4 @@
-// Protocol (see tools/remote-demo for a runnable client):
-//
-//   client -> {"type": "hello", "token": "..."}          must come first
-//   client -> {"type": "tile", "slot": 0, "label": "SLACK",
-//              "color": "#4a154b", "image": "<base64 PNG>"}
-//   client -> {"type": "clear", "slot": 0}
-//   client -> {"type": "notify", "title": "SLACK", "message": "...",
-//              "color": "#4a154b", "seconds": 8}         a strip banner
-//   server -> {"type": "welcome", "slots": 6}
-//   server -> {"type": "press", "slot": 0}
-//   server -> {"type": "error", "message": "..."}        the message was ignored
-//
-// A slot's face lives exactly as long as its connection: a client that dies
-// takes its keys with it, so a crashed app can never leave stale tiles.
+// The protocol is documented in docs/controls.md, "Remote tiles from another computer".
 
 import {loadImage} from '@napi-rs/canvas'
 import {createHash, timingSafeEqual} from 'node:crypto'
@@ -29,7 +16,6 @@ const DEFAULT_COLOR = '#263238'
 export interface RemoteTileServerOptions {
     port: number
     token: string
-    /** Bind address; the default reaches the LAN, tests bind the loopback. */
     host?: string
     onChange?: () => void
     postNotification?: (data: Record<string, unknown>) => void
@@ -61,7 +47,6 @@ export class RemoteTileServer implements RemoteTileFeed {
         this.#server.on('error', (error) => this.#logger.log(`remote-tile server error: ${String(error)}`))
     }
 
-    /** The bound port, for a test listening on an ephemeral one. */
     get port(): number {
         const address = this.#server?.address()
         return typeof address === 'object' && address ? address.port : this.#options.port
@@ -141,8 +126,7 @@ export class RemoteTileServer implements RemoteTileFeed {
                     return complain(`tile ${slot} image is not a decodable PNG`)
                 }
             }
-            // The decode yielded: a client that disconnected while its PNG was
-            // decoding gets nothing on the deck.
+            // The client may have disconnected while its PNG was decoding.
             if (socket.readyState !== socket.OPEN) return
             this.#tiles.set(slot, {face, owner: socket})
             this.#onChange()

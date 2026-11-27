@@ -1,7 +1,4 @@
-// The physical panel is a 4x2 grid addressed by the deck's key indices:
-//
-//     [ 0 ][ 1 ][ 2 ][ 3 ]
-//     [ 4 ][ 5 ][ 6 ][ 7 ]
+// Deck key indices: 0-3 along the top row, 4-7 along the bottom.
 
 import type {Dial} from './dial.mjs'
 import type {TouchStrip} from './strip.mjs'

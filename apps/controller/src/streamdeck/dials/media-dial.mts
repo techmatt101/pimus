@@ -1,6 +1,5 @@
-// All transport goes through the Music Assistant player, not LVA: the LVA media
-// player is the satellite's own announcement player, with no queue to skip and
-// no bearing on what the speakers are playing.
+// Transport goes to the Music Assistant player, not LVA: LVA's media player is
+// the satellite's announcement player, with no queue and no bearing on the music.
 
 import {type Binding, haBinding} from '../bindings.mjs'
 import type {Dial} from '../dial.mjs'

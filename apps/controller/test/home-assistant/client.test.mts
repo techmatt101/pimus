@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import test from 'node:test'
 
+import {runHaCommand} from '../../src/actions/catalog.mjs'
 import {HomeAssistantClient} from '../../src/home-assistant/client.mjs'
 import type WebSocket from 'ws'
 
@@ -152,4 +153,51 @@ test('an intent is posted for the device behind the entity, looked up once', asy
         data: {},
         device_id: 'dev-1',
     })
+})
+
+test('a toggle shows at once, waits for Home Assistant, and rolls back if it never answers', async () => {
+    const client = new HomeAssistantClient({
+        url: 'http://homeassistant.local:8123',
+        token: 'token',
+        WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+        predictionTimeoutMilliseconds: 20,
+        logger: {
+            log: () => {
+            }, error: () => {
+            }
+        },
+    })
+    client.connect()
+    const socket = FakeWebSocket.instances.at(-1)
+    assert.ok(socket)
+    let repaints = 0
+    client.watch(['fan.office'], () => {
+        repaints += 1
+    })
+    socket.deliver({type: 'auth_required'})
+    socket.deliver({type: 'auth_ok'})
+    const subscriptionId = socket.lastOf('subscribe_entities')?.id
+    socket.deliver({id: subscriptionId, type: 'event', event: {a: {'fan.office': {s: 'off', a: {percentage: 0}}}}})
+
+    runHaCommand('toggle', {ha: client, entity: 'fan.office'})
+    assert.equal(socket.lastOf('call_service')?.service, 'toggle')
+    assert.equal(client.entity('fan.office')?.state, 'on')
+    assert.equal(client.pending('fan.office'), true)
+
+    // The diff is against what Home Assistant last reported, not the prediction,
+    // and any report of the entity answers it.
+    repaints = 0
+    socket.deliver({id: subscriptionId, type: 'event', event: {c: {'fan.office': {'+': {s: 'on', a: {percentage: 50}}}}}})
+    assert.equal(client.pending('fan.office'), false)
+    assert.equal(client.entity('fan.office')?.attributes.percentage, 50)
+    assert.ok(repaints > 0)
+
+    runHaCommand('toggle', {ha: client, entity: 'fan.office'})
+    assert.equal(client.entity('fan.office')?.state, 'off')
+    repaints = 0
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    assert.equal(client.pending('fan.office'), false)
+    assert.equal(client.entity('fan.office')?.state, 'on')
+    assert.equal(client.entity('fan.office')?.attributes.percentage, 50)
+    assert.ok(repaints > 0)
 })

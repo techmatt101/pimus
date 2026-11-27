@@ -24,7 +24,7 @@ interface PowerChoice extends SelectionOption {
     icon: IconName
     background: string
     accent: string
-    /** The face it leaves behind; only for a choice the amp does not come back from by itself. */
+    /** Only for a choice the amp does not come back from by itself. */
     ending?: {label: string, background: string}
 }
 
@@ -61,13 +61,6 @@ export interface PowerTileConfig {
     armMilliseconds?: number
 }
 
-/**
- * The one key that puts the amp down: sleeping, halting, or restarting. It takes
- * two presses — the first arms the key and starts a ring draining back to
- * disarmed, the second confirms — with the shared dial choosing between them
- * while armed. Nothing on the network can start a halted board again, so a
- * single stray press must not be enough.
- */
 export class PowerTile implements Tile {
     readonly #power: PowerControls
     readonly #clock: () => number
@@ -92,7 +85,6 @@ export class PowerTile implements Tile {
         this.#armWindow = armMilliseconds
         this.#selection = new SelectionDial(TITLE, CHOICES, {
             onConfirm: () => this.#confirm(),
-            // Turning to read the other choice earns the whole window again.
             onChange: () => {
                 this.#armedAt = this.#clock()
                 this.#host?.invalidate()
@@ -141,8 +133,7 @@ export class PowerTile implements Tile {
     #startTick(): void {
         if (this.#tick) return
         this.#tick = setInterval(() => {
-            // The claim can also end elsewhere — another dial cancels it — and
-            // the key must stop looking armed the moment it does.
+            // Another dial can cancel the claim; the key must stop looking armed at once.
             if (this.#remaining() <= 0 || !this.#armed.armed) this.#disarm()
             this.#host?.invalidate()
         }, TICK_MILLISECONDS)
@@ -187,7 +178,6 @@ export class PowerTile implements Tile {
     }
 }
 
-/** The arming window draining away, clockwise from twelve o'clock as the timer's ring runs. */
 function drawRing(surface: Surface, x: number, fraction: number, color: string): void {
     const {ctx} = surface
     ctx.save()

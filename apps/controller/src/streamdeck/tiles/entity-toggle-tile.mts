@@ -4,9 +4,20 @@ import {ArmedControl} from '../armed-control.mjs'
 import {type Binding, haBinding} from '../bindings.mjs'
 import {DynamicDial, entityDial} from '../dials/dynamic-dial.mjs'
 import {drawBar, drawIcon, drawRadialGradient, type Surface, withAlpha} from '../surface.mjs'
-import {drawActiveGlow, drawBackground, drawCaption, drawLabelFace, FACE_CENTER, type Tile, type TileHost,} from '../tile.mjs'
+import {
+    drawActiveGlow,
+    drawBackground,
+    drawCaption,
+    drawLabelFace,
+    drawPending,
+    FACE_CENTER,
+    PENDING_FRAME_MILLISECONDS,
+    type Tile,
+    type TileHost,
+    Ticker,
+} from '../tile.mjs'
 import type {IconName} from '../icon-set.mjs'
-import type {Action, HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
+import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 
 export interface EntityToggleTileConfig {
     label: string
@@ -15,25 +26,19 @@ export interface EntityToggleTileConfig {
     onColor?: string
     offColor?: string
 
-    /**
-     * Turns clockwise to draw the icon at, derived from `phase` — the
-     * milliseconds the animation has been running. Pair with
-     * `animationMilliseconds` to keep it turning.
-     */
+    /** Clockwise turns at `phase` milliseconds in; needs `animationMilliseconds` to keep turning. */
     spin?(entity: HomeAssistantEntity | undefined, phase: number): number
 
-    /** A 0..1 reading shown as a bar under the icon, or undefined for none. */
+    /** 0..1, or undefined for no bar. */
     level?(entity: HomeAssistantEntity | undefined): number | undefined
 
-    /**
-     * Replaces the default `LABEL ON/OFF`/`LABEL ?` caption, e.g. a fan's speed
-     * or a cover's open/closed. `on` is undefined for the unknown state.
-     */
+    /** `on` is undefined for the unknown state. */
     caption?(entity: HomeAssistantEntity | undefined, on: boolean | undefined): string | undefined
 
-    /** Repaint interval while the entity is on, for an animated icon. */
+    /** Repaint interval while the entity is on. */
     animationMilliseconds?: number
-    /** The shared dial this key hands its entity to when pressed. */
+    /** Replaces the domain's toggle, for an entity that reports a state but cannot be switched. */
+    press?: Binding
     dial?: DynamicDial
 }
 
@@ -50,33 +55,24 @@ export class EntityToggleTile implements Tile {
     readonly #config: EntityToggleTileConfig
     readonly #entity: string
     readonly #toggle: Binding
-    // Present only when the key both has the shared dial and controls a domain
-    // the dial can turn; a plain switch (a PC key) has neither and just toggles.
     readonly #armed: ArmedControl | null
     #host: TileHost | null = null
     #unwatch: (() => void) | null = null
-    #animation: NodeJS.Timeout | null = null
+    readonly #ticker = new Ticker(() => this.#host?.invalidate())
     #phase = 0
 
     constructor(ha: HomeAssistantService, config: EntityToggleTileConfig) {
         this.#ha = ha
         this.#config = config
         this.#entity = requireEntity(config.entity, `${config.label} tile`)
-        this.#toggle = haBinding(ha, 'toggle', this.#entity)
+        this.#toggle = config.press ?? haBinding(ha, 'toggle', this.#entity)
         const dial = config.dial ? entityDial(ha, config.label, this.#entity) : null
         this.#armed = config.dial && dial
             ? new ArmedControl(config.dial, dial, () => this.#toggle.run())
             : null
     }
 
-    action(): Action {
-        return this.#toggle.action
-    }
-
     press(): void {
-        // First press arms the dial so the strip shows what this key controls
-        // and turning adjusts it; the next press toggles. A key with no
-        // adjustable dial has nothing to arm, so it toggles at once.
         if (this.#armed) this.#armed.press()
         else this.#toggle.run()
     }
@@ -97,29 +93,17 @@ export class EntityToggleTile implements Tile {
     unmount(): void {
         this.#unwatch?.()
         this.#unwatch = null
-        this.#stopAnimation()
+        this.#ticker.stop()
         this.#armed?.release()
         this.#host = null
     }
 
     #followState(): void {
-        if (this.#config.animationMilliseconds && isEntityOn(this.#ha.entity(this.#entity))) {
-            this.#startAnimation(this.#config.animationMilliseconds)
-        } else {
-            this.#stopAnimation()
-        }
-    }
-
-    #startAnimation(interval: number): void {
-        if (this.#animation) return
-        this.#phase = 0
-        this.#animation = setInterval(() => this.#host?.invalidate(), interval)
-        this.#animation.unref()
-    }
-
-    #stopAnimation(): void {
-        if (this.#animation) clearInterval(this.#animation)
-        this.#animation = null
+        const frames = [
+            this.#ha.pending(this.#entity) ? PENDING_FRAME_MILLISECONDS : undefined,
+            isEntityOn(this.#ha.entity(this.#entity)) ? this.#config.animationMilliseconds : undefined,
+        ].filter((frame) => frame !== undefined)
+        this.#ticker.every(frames.length ? Math.min(...frames) : undefined)
     }
 
     draw(surface: Surface, deltaTime: number): void {
@@ -133,7 +117,7 @@ export class EntityToggleTile implements Tile {
         if (on === undefined) {
             drawLabelFace(surface, UNKNOWN_COLOR, this.#config.caption?.(entity, undefined) ?? `${label} ?`)
             drawIcon(surface, iconName, {x, y: FACE_CENTER, size: ICON_SIZE, color: UNKNOWN_ICON, rotate: spin})
-            this.#drawArmed(surface)
+            this.#drawStatus(surface)
             return
         }
 
@@ -163,10 +147,11 @@ export class EntityToggleTile implements Tile {
         }
 
         drawCaption(surface, this.#config.caption?.(entity, on) ?? `${label} ${on ? 'ON' : 'OFF'}`)
-        this.#drawArmed(surface)
+        this.#drawStatus(surface)
     }
 
-    #drawArmed(surface: Surface): void {
+    #drawStatus(surface: Surface): void {
         if (this.#armed?.armed) drawActiveGlow(surface)
+        if (this.#ha.pending(this.#entity)) drawPending(surface, this.#phase)
     }
 }

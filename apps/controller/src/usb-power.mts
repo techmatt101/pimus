@@ -4,11 +4,8 @@ import {logger} from './log.mjs'
 
 const log = logger('usb-power')
 
-// The kernel's per-port disable attribute both cuts VBUS and forbids
-// re-enumeration, which uhubctl's bare power-off could not: the hub driver
-// re-powered the port within a second of the disconnect. Which ports carry the
-// deck and the ReSpeaker is the board's business, so they arrive in the
-// deployed configuration beside the permissions Ansible granted on them.
+// The per-port disable attribute both cuts VBUS and forbids re-enumeration;
+// after uhubctl's bare power-off the hub driver re-powered the port within a second.
 const RETRY_MILLISECONDS = 30_000
 
 type Write = (path: string, value: string) => Promise<void>
@@ -49,9 +46,7 @@ export class UsbPower {
                 try {
                     await this.#write(port, powered ? '0' : '1')
                 } catch (error) {
-                    // Forgotten so a later pass retries rather than trusting a
-                    // state that never took; every model change would retry, so
-                    // the attempts are spaced and only a changed failure logs.
+                    // Forgotten so a later pass retries; every model change would, so attempts are spaced.
                     this.#applied = null
                     this.#failedAt = Date.now()
                     const message = error instanceof Error ? error.message : String(error)

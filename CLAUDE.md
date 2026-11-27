@@ -306,7 +306,7 @@ runtime validation, and relevant documentation together.
   builds it from the matching binding builder in `streamdeck/bindings.mts`
   (`haBinding`, `voiceBinding`, `volumeBinding`, `routeBinding`), each closed
   over just that one service. Use `ActionTile` with a `Binding` for a fixed
-  key; write a new `Tile` class (as `MediaTile` does for play/pause) when a key
+  key; write a new `Tile` class (as `VoiceTile` does for the assistant) when a key
   needs behaviour or stateful rendering — icons, styling, animation — the
   catalog indicator cannot express. Never push per-key rendering back into the
   renderer.
@@ -323,23 +323,25 @@ runtime validation, and relevant documentation together.
 - Each dial is a `Dial` — an interface in `streamdeck/dial.mts`, with one
   implementing class per file in `streamdeck/dials/`, exactly as tiles are
   arranged. A dial owns what turning and pressing it does and what it reads out;
-  `detail(context)` is required, so no code outside a dial ever infers a readout
+  `detail()` is required, so no code outside a dial ever infers a readout
   from what the dial happens to be bound to. Dials do not paint: the four share
-  one face drawn by `screens/dial-screen.mts`. Use `ActionDial` for a knob that
-  can be told its readout; write a new class when it must work one out.
-- Three of the four dials are fixed (`VolumeDial`, `MediaDial`, and a spare
-  `ActionDial`); the fourth is the shared `DynamicDial`, which controls whichever
-  entity a key last handed it. A key claims it by taking `dial` in its config and
-  calling `controlEntity()` as it is pressed; what turning does comes from the
-  entity's own domain, which `DynamicDial` derives itself, exactly as
-  `EntityToggleTile` derives its toggle service. Add a domain by adding a row to
-  `DIAL_DOMAINS` (in `dynamic-dial.mts`) and its stepping actions to the catalog
-  — do not give a device its own dial.
-- The touch strip is one full-width display, not four dial labels. `TouchStrip`
-  (`streamdeck/strip.mts`) owns which `Screen` (`streamdeck/screens/`, one class
-  per file, interface in `screens/screen.mts`) is showing: the dial being turned
-  wins for a short hold, then a live notification, then the resting now-playing
-  face. A screen paints the whole 800x100 strip and may use the same
+  one face drawn by `screens/dial-screen.mts`.
+- Three of the four dials are fixed (`MediaDial`, `PageDial`, and `VolumeDial`);
+  the first is the shared `DynamicDial`, which controls whatever a key last
+  lent it. A key arms it through `ArmedControl` (`armed-control.mts`) with the
+  `Dial` it lends — a `SelectionDial` picker, a `LevelDial`, or for a Home
+  Assistant entity the one `entityDial` builds, which reads what turning does
+  from the entity's own domain exactly as `EntityToggleTile` derives its toggle
+  service. Add a domain by adding a row to `DIAL_DOMAINS` (in
+  `dynamic-dial.mts`) — do not give a device its own dial.
+- The touch strip is a 600x100 stage and a fixed 200x100 panel, not four dial
+  labels. The panel (`screens/clock-panel.mts`) always shows the time, the
+  status column, and the volume bar, belongs to the volume dial, and ignores
+  taps. `TouchStrip` (`streamdeck/strip.mts`) owns which `Screen`
+  (`streamdeck/screens/`, one class per file, interface in `screens/screen.mts`)
+  the stage shows: the dial being turned wins for a short hold, then a live
+  notification, then the resting face. A screen paints its whole surface (the
+  stage, or the full strip in provisioning mode) and may use the same
   `mount`/`unmount` lifecycle a tile does, including asking for animation
   frames; keep strip rendering there rather than in the renderer, exactly as
   for keys.
@@ -353,9 +355,10 @@ runtime validation, and relevant documentation together.
 
 - Tiles and screens paint onto a `Surface` (`streamdeck/surface.mts`), a
   lightweight holder for a Skia canvas (`@napi-rs/canvas`) and its 2D context.
-  The helpers for the things every face repeats — `text`, `icon`, `bar`,
-  `verticalGradient`, `clipped` — are free functions in that module taking the
-  surface first (`text(surface, …)`), so the class stays minimal; only `reset`,
+  The helpers for the things every face repeats — `drawText`, `drawIcon`,
+  `drawBar`, `verticalGradient`, `drawClipped` — are free functions in that
+  module taking the surface first (`drawText(surface, …)`), so the class stays
+  minimal; only `reset`,
   `fill`, and `snapshot` live on it. `surface.ctx` is the real 2D context: reach
   for it directly rather than adding a helper for a one-off path, gradient, or
   clip. A face is RGBA and `snapshot()` must copy, because the canvas is reused

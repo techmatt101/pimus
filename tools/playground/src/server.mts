@@ -28,13 +28,18 @@ const WATCH_SETTLE_MILLISECONDS = 100
 /** Everything the browser can ask the fake hardware and services to do. */
 export type PlaygroundInput =
     | { kind: 'key'; index: number }
-    | { kind: 'dial'; index: number; direction: 'left' | 'right' | 'press' }
+    /** `amount` is the detents one turn reports at once, as a flicked knob does. */
+    | { kind: 'dial'; index: number; direction: 'left' | 'right' | 'press'; amount?: number }
     | { kind: 'lcd'; x: number }
     | { kind: 'event'; event: string; data?: Record<string, unknown> }
     | { kind: 'deck'; plugged: boolean }
     | { kind: 'drop'; target: 'lva' | 'audio' }
     | { kind: 'notify'; data?: Record<string, unknown> }
     | { kind: 'simulate'; enabled: boolean }
+    /** Whether Home Assistant calls are logged instead of sent. */
+    | { kind: 'dry-run'; enabled: boolean }
+    /** Shows an entity in a state the house is not in, until the house next reports it. */
+    | { kind: 'entity'; entity: string; state: string; attributes?: Record<string, unknown> }
 
 export interface PlaygroundServerOptions {
     bus: PlaygroundBus
@@ -60,6 +65,7 @@ export class PlaygroundServer {
         this.server = http.createServer((request, response) => {
             const url = new URL(request.url ?? '/', 'http://localhost')
             if (url.pathname === '/events') this.stream(bus, response)
+            else if (url.pathname === '/state') this.state(bus, response)
             else if (url.pathname === '/input' && request.method === 'POST') this.input(request, response, onInput)
             else if (url.pathname === '/') this.page(response)
             else this.notFound(response)
@@ -142,6 +148,12 @@ export class PlaygroundServer {
         response.on('close', () => {
             this.streams.delete(response)
         })
+    }
+
+    /** The state panel as JSON, so a script can wait on a page or a level without scraping the page. */
+    private state(bus: PlaygroundBus, response: http.ServerResponse): void {
+        response.writeHead(200, {'content-type': 'application/json', 'cache-control': 'no-store'})
+        response.end(JSON.stringify(bus.current()))
     }
 
     private input(

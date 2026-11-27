@@ -1,3 +1,4 @@
+import {type PredictedState, toggled} from '../home-assistant/entity.mjs'
 import type {Action, AudioState, ControlState, HomeAssistantService, LvaSender, PowerControls,} from '../types.mjs'
 
 export interface IndicatorContext {
@@ -13,16 +14,12 @@ export interface KeyIndicator {
 
     label?(configuredLabel: string, active: boolean): string
 
-    /**
-     * Whether what this key controls exists on this unit at all. A key that
-     * answers false draws unavailable and does not run; leave it unset for an
-     * action that is always available.
-     */
+    /** False draws the key unavailable and stops it running; unset means always available. */
     isAvailable?(context: IndicatorContext): boolean
 }
 
 export interface ActionSpec {
-    /** One line describing the effect; mirrored into docs/controls.md. */
+    /** Mirrored into docs/controls.md. */
     summary: string
     example: string
     indicator?: KeyIndicator
@@ -41,7 +38,6 @@ export const ASSIST_ACTIVE = ['WAKE_WORD_DETECTED', 'LISTENING', 'TRANSCRIBING',
 
 export const isAssistRunning = (state: ControlState): boolean => ASSIST_ACTIVE.includes(state.assist)
 
-/** The moments voice playback is audible or imminent, when the volume dial steers the voice bus. */
 export const isVoiceActive = (state: ControlState): boolean =>
     isAssistRunning(state) || state.assist === 'TIMER_RINGING'
 
@@ -78,8 +74,7 @@ export const VOICE_ACTIONS = {
             label: (configured, active) => (active ? 'MIC OFF' : configured),
         },
         run: ({state, lva}) => {
-            // LVA has no toggle command; the resulting `muted` event is what
-            // updates our state.
+            // LVA has no toggle command; its `muted` event is what updates the state.
             lva.send(state.micMuted ? 'unmute_mic' : 'mute_mic')
         },
     },
@@ -115,10 +110,8 @@ const routeIndicator: KeyIndicator = {
     isActive: ({audio, source}) => Boolean(source && audio.sources[source]?.enabled),
     activeColor: '#1b5e20',
     label: (configured, active) => `${configured} ${active ? 'ON' : 'OFF'}`,
-    // The manager's source list is what this deployment's hardware actually
-    // offers: no aux without an ADC, no usb without the gadget. A name missing
-    // from a list we have is a route this unit cannot have, and a source with
-    // no toggle is not a route at all. While the manager is away nothing is.
+    // A known source list holds only the routes this hardware has, and a source
+    // with no toggle is not a route.
     isAvailable: ({audio, source}) => audio.connected
         && (!audio.routesKnown || !source || audio.sources[source]?.enabled !== undefined),
 }
@@ -183,13 +176,10 @@ interface HaActionSpec extends ActionSpec {
     run(context: HaContext): void
 }
 
-/**
- * An entity id's domain is also the domain of the service that acts on it:
- * `fan.office_ceiling` is turned off by `fan.turn_off`.
- */
+// An entity's domain is also its services': `fan.office_ceiling` is turned off by `fan.turn_off`.
 export const entityDomain = (entityId: string): string => entityId.split('.')[0] ?? ''
 
-export const ENTITY_ID = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/
+const ENTITY_ID = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/
 
 export function requireEntity(entityId: string, where: string): string {
     if (!ENTITY_ID.test(entityId)) {
@@ -198,12 +188,15 @@ export function requireEntity(entityId: string, where: string): string {
     return entityId
 }
 
-
 export const HA_ACTIONS = {
     toggle: {
         summary: 'Flip an entity on or off: a light, fan, switch, cover, or helper.',
         example: "ha('toggle', 'fan.office_ceiling')",
-        run: ({ha, entity}) => ha.call(entityDomain(entity), 'toggle', entity),
+        run: ({ha, entity}) => {
+            const current = ha.entity(entity)
+            ha.call(entityDomain(entity), 'toggle', entity)
+            predict(ha, entity, current && toggled(current))
+        },
     },
     turn_on: {
         summary: 'Turn an entity on. A cover opens.',
@@ -220,6 +213,21 @@ export const HA_ACTIONS = {
         example: "ha('activate', 'scene.office_bright')",
         run: ({ha, entity, data}) => ha.call(entityDomain(entity), 'turn_on', entity, data),
     },
+    press: {
+        summary: 'Press a button entity, such as a desk preset or a wake-on-LAN button.',
+        example: "ha('press', 'button.standing_desk_desk_m2')",
+        run: ({ha, entity}) => ha.call(entityDomain(entity), 'press', entity),
+    },
+    climate_mode: {
+        summary: 'Step a thermostat to the next of the modes it offers, such as off, auto, heat.',
+        example: "ha('climate_mode', 'climate.office_radiator')",
+        run: ({ha, entity}) => {
+            const mode = nextClimateMode(ha, entity)
+            if (mode === undefined) return
+            ha.call('climate', 'set_hvac_mode', entity, {hvac_mode: mode})
+            predict(ha, entity, {state: mode})
+        },
+    },
     play_media: {
         summary: 'Play a media id on a media player, such as a saved playlist.',
         example: "ha('play_media', 'media_player.office', { media_content_id: '...', media_content_type: 'playlist' })",
@@ -228,7 +236,11 @@ export const HA_ACTIONS = {
     media_play_pause: {
         summary: 'Play or pause a media player, from the state it reports.',
         example: "ha('media_play_pause', 'media_player.office')",
-        run: ({ha, entity}) => ha.call('media_player', 'media_play_pause', entity),
+        run: ({ha, entity}) => {
+            const state = ha.entity(entity)?.state
+            ha.call('media_player', 'media_play_pause', entity)
+            if (state === 'playing' || state === 'paused') predict(ha, entity, {state: state === 'playing' ? 'paused' : 'playing'})
+        },
     },
     media_next: {
         summary: 'Skip a media player to the next track.',
@@ -244,16 +256,19 @@ export const HA_ACTIONS = {
         summary: 'Toggle shuffle on a media player, from the shuffle state it reports.',
         example: "ha('media_shuffle', 'media_player.office')",
         run: ({ha, entity}) => {
-            // shuffle_set only takes an absolute value; an unknown player is
-            // assumed un-shuffled.
-            ha.call('media_player', 'shuffle_set', entity, {shuffle: !isShuffled(ha, entity)})
+            // shuffle_set only takes an absolute value.
+            const shuffle = !isShuffled(ha, entity)
+            ha.call('media_player', 'shuffle_set', entity, {shuffle})
+            predict(ha, entity, {attributes: {shuffle}})
         },
     },
     media_repeat: {
         summary: 'Cycle a media player through off, all, and one, from the mode it reports.',
         example: "ha('media_repeat', 'media_player.office')",
         run: ({ha, entity}) => {
-            ha.call('media_player', 'repeat_set', entity, {repeat: nextRepeat(ha, entity)})
+            const repeat = nextRepeat(ha, entity)
+            ha.call('media_player', 'repeat_set', entity, {repeat})
+            predict(ha, entity, {attributes: {repeat}})
         },
     },
     timer_start: {
@@ -292,28 +307,34 @@ function nextRepeat(ha: HomeAssistantService, entityId: string): RepeatMode {
     return REPEAT_CYCLE[repeatMode(ha, entityId)]
 }
 
+function predict(ha: HomeAssistantService, entityId: string, change: PredictedState | undefined): void {
+    const current = ha.entity(entityId)
+    if (!current || !change) return
+    ha.patch(entityId, change.state ?? current.state, change.attributes ?? {})
+}
+
+function nextClimateMode(ha: HomeAssistantService, entityId: string): string | undefined {
+    const thermostat = ha.entity(entityId)
+    const offered = thermostat?.attributes.hvac_modes
+    if (!thermostat || !Array.isArray(offered)) return undefined
+    const modes = offered.filter((mode): mode is string => typeof mode === 'string')
+    const current = modes.indexOf(thermostat.state)
+    return current < 0 ? undefined : modes[(current + 1) % modes.length]
+}
+
 const has = <T extends object>(table: T, key: string): key is Extract<keyof T, string> =>
     Object.hasOwn(table, key)
 
 export const isVoiceAction = (command: string): command is VoiceActionName =>
     has(VOICE_ACTIONS, command)
 
-export const isVolumeAction = (command: string): command is VolumeActionName =>
-    has(VOLUME_ACTIONS, command)
-
 export const isRouteAction = (command: string): command is RouteActionName =>
     has(ROUTE_ACTIONS, command)
-
-export const isHaAction = (command: string): command is HaActionName => has(HA_ACTIONS, command)
-
-export const isPanelAction = (command: string): command is PanelActionName =>
-    has(PANEL_ACTIONS, command)
 
 export function runHaCommand(command: HaActionName, context: HaContext): void {
     HA_ACTIONS[command].run(context)
 }
 
-/** An uncatalogued command is forwarded to LVA verbatim. */
 export function runVoiceCommand(command: string, context: VoiceContext): void {
     if (isVoiceAction(command)) VOICE_ACTIONS[command].run(context)
     else context.lva.send(command)
@@ -332,55 +353,4 @@ export function indicatorFor(action: Action | undefined): KeyIndicator | undefin
         return undefined
     }
     return undefined
-}
-
-export function describeActionProblem(action: unknown): string | null {
-    if (action === undefined) return null
-    if (typeof action !== 'object' || action === null || Array.isArray(action)) {
-        return 'an action must be an object'
-    }
-    const {type, command, source} = action as Record<string, unknown>
-
-    if (type === 'noop' || type === undefined) return null
-
-    if (type === 'lva') {
-        return typeof command === 'string' && command.length > 0
-            ? null
-            : 'an "lva" action needs a command'
-    }
-
-    if (type === 'audio') {
-        if (typeof command !== 'string' || command.length === 0) {
-            return 'an "audio" action needs a command'
-        }
-        if (source === undefined) {
-            return isVolumeAction(command)
-                ? null
-                : `unknown volume command "${command}"; expected ${Object.keys(VOLUME_ACTIONS).join(', ')}`
-        }
-        if (typeof source !== 'string' || source.length === 0) {
-            return 'an "audio" action source must be a non-empty route name'
-        }
-        return isRouteAction(command)
-            ? null
-            : `unknown route command "${command}"; expected ${Object.keys(ROUTE_ACTIONS).join(', ')}`
-    }
-
-    if (type === 'ha') {
-        const {entity} = action as Record<string, unknown>
-        if (typeof command !== 'string' || !isHaAction(command)) {
-            return `unknown Home Assistant command "${String(command)}"; expected ${Object.keys(HA_ACTIONS).join(', ')}`
-        }
-        return typeof entity === 'string' && ENTITY_ID.test(entity)
-            ? null
-            : 'a "ha" action needs an entity id such as "fan.office_ceiling"'
-    }
-
-    if (type === 'panel') {
-        return typeof command === 'string' && isPanelAction(command)
-            ? null
-            : `unknown panel command "${String(command)}"; expected ${Object.keys(PANEL_ACTIONS).join(', ')}`
-    }
-
-    return `unknown action type "${String(type)}"; expected noop, lva, audio, ha, or panel`
 }

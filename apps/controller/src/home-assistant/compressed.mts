@@ -1,8 +1,8 @@
 import type {HomeAssistantEntity} from '../types.mjs'
 
-// The shape `subscribe_entities` answers in: `s` is the state, `a` the
-// attributes, and a change carries only what moved — `+` what was added or
-// overwritten, `-` the attribute names that went away.
+// `subscribe_entities` sends blocks `a` (full entities), `c` (diffs), `r` (removed ids).
+// An entity has `s` state and `a` attributes; a diff carries `+` what was set and
+// `-` the attribute names that went away.
 type Attributes = Record<string, unknown>
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -13,7 +13,6 @@ function attributesOf(value: unknown): Attributes {
     return isObject(value) ? {...value} : {}
 }
 
-/** The `a` block: the entities of a fresh subscription, each fully specified. */
 export function decodeAdded(payload: unknown): HomeAssistantEntity[] {
     if (!isObject(payload)) return []
     const entities: HomeAssistantEntity[] = []
@@ -24,7 +23,6 @@ export function decodeAdded(payload: unknown): HomeAssistantEntity[] {
     return entities
 }
 
-/** The `c` block, merged onto what is already cached. */
 export function decodeChanged(
     payload: unknown,
     read: (entityId: string) => HomeAssistantEntity | undefined,
@@ -45,7 +43,6 @@ export function decodeChanged(
     return entities
 }
 
-/** The `r` block: entities that no longer exist. */
 export function decodeRemoved(payload: unknown): string[] {
     return Array.isArray(payload) ? payload.filter((id): id is string => typeof id === 'string') : []
 }

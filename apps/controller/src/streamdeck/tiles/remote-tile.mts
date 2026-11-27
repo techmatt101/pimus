@@ -3,15 +3,10 @@ import {drawBackground, drawCaption, type Tile} from '../tile.mjs'
 import type {RemoteTileFeed} from '../../types.mjs'
 
 export interface RemoteTileConfig {
-    /** Which REMOTE-page slot this key shows, 0 to 5 in reading order. */
+    /** 0 to 5, in reading order. */
     slot: number
 }
 
-/**
- * A key drawn from whatever face a client last pushed over the remote-tile
- * socket. The tile holds nothing: the server owns the faces, and pressing
- * reports straight back to the client that owns the slot.
- */
 export class RemoteTile implements Tile {
     readonly #remote: RemoteTileFeed
     readonly #slot: number

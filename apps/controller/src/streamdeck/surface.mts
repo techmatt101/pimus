@@ -12,10 +12,8 @@ export type Gradient = ReturnType<SKRSContext2D['createLinearGradient']>
 export const REGULAR = 500
 export const BOLD = 600
 
-// Pi OS Lite ships almost no fonts, so nothing may fall back to a system face:
-// the deck would draw blank text on the Pi while looking correct in the
-// playground. The path resolves from this module because `make build` copies
-// assets/ beside the compiled sources.
+// Pi OS Lite has almost no fonts, and a missing file fails silently as blank text;
+// the path relies on `make build` copying assets/ beside the compiled sources.
 function registerFont(): void {
     if (GlobalFonts.families.some((family) => family.family === FONT)) return
     for (const file of ['BarlowCondensed-Medium.ttf', 'BarlowCondensed-SemiBold.ttf']) {
@@ -40,8 +38,7 @@ export function withAlpha(color: string, alpha: number): string {
     return `rgba(${channels(color).join(',')},${alpha})`
 }
 
-// Measuring has to set a font, and doing that on a surface mid-paint would leak
-// state into the next draw, so metrics get their own throwaway canvas.
+// Measuring sets a font, which on a surface mid-paint would leak into the next draw.
 const measurer = createCanvas(1, 1).getContext('2d')
 
 export function measureText(value: string, size: number, weight = BOLD): number {
@@ -49,7 +46,6 @@ export function measureText(value: string, size: number, weight = BOLD): number 
     return measurer.measureText(value).width
 }
 
-/** The largest of `sizes` at which `value` fits `available`, or the smallest offered. */
 export function fittingSize(
     value: string,
     sizes: readonly number[],
@@ -68,7 +64,6 @@ export interface TextOptions {
     color?: string
     weight?: number
     align?: 'center' | 'left' | 'right'
-    /** Condense the line to fit this width rather than letting it overrun. */
     maxWidth?: number
     opacity?: number
 }
@@ -123,9 +118,7 @@ export class Surface {
         this.ctx.fillRect(0, 0, this.width, this.height)
     }
 
-    // The copy is not optional: `canvas.data()` is a view of the canvas's own
-    // pixels, writes to the deck are asynchronous, and the surface is reused for
-    // the next face.
+    // Must copy: `canvas.data()` is a live view, deck writes are async, and the surface is reused.
     snapshot(): Buffer {
         return Buffer.from(this.canvas.data())
     }
@@ -181,7 +174,8 @@ export function drawIcon(surface: Surface, name: IconName, options: IconOptions)
 export function drawBar(surface: Surface, fraction: number, options: BarOptions): void {
     const {ctx} = surface
     const {x, y, width, height, color = '#26c6da', track = '#1c2b33', rounded = false} = options
-    const filled = Math.max(0, Math.min(1, fraction)) * width
+    // Whole pixels: a fractional edge anti-aliases differently each frame and re-sends the band.
+    const filled = Math.round(Math.max(0, Math.min(1, fraction)) * width)
     const radius = rounded ? height / 2 : 0
     ctx.fillStyle = track
     ctx.beginPath()
@@ -193,6 +187,26 @@ export function drawBar(surface: Surface, fraction: number, options: BarOptions)
     // A rounded fill narrower than its own cap draws a lens smaller than the value.
     ctx.roundRect(x, y, Math.max(filled, rounded ? height : 0), height, radius)
     ctx.fill()
+}
+
+const SPINNER_TURN_MILLISECONDS = 900
+const SPINNER_SWEEP = 1.4 * Math.PI
+
+export function drawSpinner(surface: Surface, phase: number, x: number, y: number, radius: number): void {
+    const {ctx} = surface
+    const start = ((phase % SPINNER_TURN_MILLISECONDS) / SPINNER_TURN_MILLISECONDS) * 2 * Math.PI
+    ctx.save()
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'
+    ctx.beginPath()
+    ctx.arc(x, y, radius + 4, 0, 2 * Math.PI)
+    ctx.fill()
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = Math.max(2, radius / 3)
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(x, y, radius, start, start + SPINNER_SWEEP)
+    ctx.stroke()
+    ctx.restore()
 }
 
 export function drawClipped(

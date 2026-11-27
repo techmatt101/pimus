@@ -4,23 +4,42 @@ import {type Binding, haBinding} from '../bindings.mjs'
 import {type Dial, fraction, percent} from '../dial.mjs'
 import {EntityLevel, type LevelDomain} from './entity-level.mjs'
 import type {ControlModel} from '../../state.mjs'
-import type {HomeAssistantService} from '../../types.mjs'
+import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 
 const IDLE_LABEL = 'CONTROL'
 const IDLE_DETAIL = 'PICK A KEY'
 
 export const CLAIM_TIMEOUT_MILLISECONDS = 15_000
 
-// Home Assistant reports brightness on 0-255, position and fan speed as a
-// percentage; every domain drives the dial in 0..1 and sets an absolute value.
+// Home Assistant reports brightness on 0-255, position and fan speed as a percentage.
 const BRIGHTNESS_MAX = 255
 const STEP = 0.1
 
 interface DialDomain extends LevelDomain {
-    /** Readout while on with no level to show, and while off. */
+    /** Readouts when there is no level to show. */
     on: string
     off: string
+    detail?(entity: HomeAssistantEntity): string | undefined
 }
+
+const DEFAULT_TEMPERATURE_STEP = 0.5
+
+function temperatureRange(thermostat: HomeAssistantEntity | undefined): { coldest: number; span: number } {
+    const coldest = numericAttribute(thermostat, 'min_temp') ?? 5
+    const warmest = numericAttribute(thermostat, 'max_temp') ?? 30
+    return {coldest, span: Math.max(1, warmest - coldest)}
+}
+
+const temperatureStep = (thermostat: HomeAssistantEntity | undefined): number =>
+    numericAttribute(thermostat, 'target_temp_step') ?? DEFAULT_TEMPERATURE_STEP
+
+function temperatureAt(level: number, thermostat: HomeAssistantEntity): number {
+    const {coldest, span} = temperatureRange(thermostat)
+    const step = temperatureStep(thermostat)
+    return Math.round((coldest + level * span) / step) * step
+}
+
+export const formatTemperature = (degrees: number): string => `${degrees.toFixed(1)}°`
 
 const DIAL_DOMAINS: Record<string, DialDomain> = {
     light: {
@@ -37,8 +56,7 @@ const DIAL_DOMAINS: Record<string, DialDomain> = {
     },
     fan: {
         read: (entity) => fraction(numericAttribute(entity, 'percentage'), 100),
-        // A fan steps by its own speed increment so a three-speed fan reaches
-        // medium in one turn, not four; without one, fall back to a quarter.
+        // percentage_step lets a three-speed fan reach medium in one turn, not four.
         step: (entity) => (numericAttribute(entity, 'percentage_step') ?? 25) / 100,
         optimistic: (level) => level > 0
             ? {state: 'on', attributes: {percentage: Math.round(level * 100)}}
@@ -58,16 +76,36 @@ const DIAL_DOMAINS: Record<string, DialDomain> = {
         on: 'OPEN',
         off: 'CLOSED',
     },
+    climate: {
+        read: (thermostat) => {
+            const target = numericAttribute(thermostat, 'temperature')
+            const {coldest, span} = temperatureRange(thermostat)
+            return target === undefined ? undefined : fraction(target - coldest, span)
+        },
+        step: (thermostat) => temperatureStep(thermostat) / temperatureRange(thermostat).span,
+        optimistic: (level, thermostat) => ({
+            state: thermostat.state,
+            attributes: {temperature: temperatureAt(level, thermostat)},
+        }),
+        apply: (ha, entity, level, thermostat) =>
+            ha.call('climate', 'set_temperature', entity, {temperature: temperatureAt(level, thermostat)}),
+        detail: (thermostat) => {
+            const target = numericAttribute(thermostat, 'temperature')
+            if (target === undefined) return undefined
+            return thermostat.state === 'off' ? `${formatTemperature(target)} OFF` : formatTemperature(target)
+        },
+        on: 'ON',
+        off: 'OFF',
+    },
 }
 
-/**
- * The dial a Home Assistant entity lends the shared knob: turning steps its
- * level (brightness, fan speed, cover position) live and debounced, the knob
- * toggles, and the readout comes from the entity's own domain. Returns null for
- * a domain with nothing to turn (a switch), so its key falls back to a plain
- * toggle.
- */
-export function entityDial(ha: HomeAssistantService, label: string, entity: string): Dial | null {
+/** Null for a domain with nothing to turn, such as a switch. */
+export function entityDial(
+    ha: HomeAssistantService,
+    label: string,
+    entity: string,
+    press: Binding = haBinding(ha, 'toggle', entity),
+): Dial | null {
     const domain = DIAL_DOMAINS[entityDomain(entity)]
     if (!domain) return null
     const control = new EntityLevel(ha, entity, domain)
@@ -76,10 +114,13 @@ export function entityDial(ha: HomeAssistantService, label: string, entity: stri
         label,
         left: turn(-1),
         right: turn(1),
-        press: haBinding(ha, 'toggle', entity),
+        press,
         detail: () => {
-            const on = isEntityOn(ha.entity(entity))
-            if (on === undefined) return '--'
+            const reported = ha.entity(entity)
+            const on = isEntityOn(reported)
+            if (!reported || on === undefined) return '--'
+            const reading = domain.detail?.(reported)
+            if (reading !== undefined) return reading
             const level = control.level()
             if (level === undefined) return on ? domain.on : domain.off
             return percent(level)
@@ -88,12 +129,6 @@ export function entityDial(ha: HomeAssistantService, label: string, entity: stri
     }
 }
 
-/**
- * The one dial with no fixed job: it delegates to whichever dial a key last
- * handed it. A sticky claim (a room key) stays until replaced; a transient
- * claim (a playlist picker) expires after idle time and is dropped when another
- * dial is touched.
- */
 export class DynamicDial implements Dial {
     readonly #model: ControlModel
     #held: Dial | null = null
@@ -129,7 +164,6 @@ export class DynamicDial implements Dial {
         return this.#held?.level?.()
     }
 
-    /** A transient claim keeps its readout on the strip until confirmed or expired. */
     pinned(): boolean {
         return this.#transient && this.#held !== null
     }
@@ -145,8 +179,7 @@ export class DynamicDial implements Dial {
         this.#transient = transient
         if (transient) this.#rearm()
         else this.#stopIdle()
-        // Reveal even on a re-press: pressing BLINDS twice usually means "show me
-        // where they are".
+        // Reveal even on a re-press: pressing BLINDS twice means "show me where they are".
         this.#reveal?.()
         // Keys draw whether they hold the dial, so the whole panel is stale now.
         if (changed) this.#model.notify()
@@ -160,7 +193,6 @@ export class DynamicDial implements Dial {
         this.#model.notify()
     }
 
-    /** Called by the renderer when another dial is touched; sticky claims stay. */
     autoRelease(): void {
         if (this.#transient) this.release()
     }
@@ -169,7 +201,6 @@ export class DynamicDial implements Dial {
         return this.#held === dial
     }
 
-    /** Running a transient claim's binding also restarts its idle timer. */
     #active(binding: Binding | undefined): Binding | undefined {
         if (!binding) return undefined
         return {

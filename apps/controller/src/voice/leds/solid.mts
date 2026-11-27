@@ -3,7 +3,6 @@ import type {ColorInput} from './color.mjs'
 import {rgb} from './color.mjs'
 import {LED_COUNT} from '../../types.mjs'
 
-/** One steady colour, written once and left alone. */
 export class Solid implements LedAnimation {
     readonly color: number
 

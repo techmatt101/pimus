@@ -17,7 +17,7 @@ import type {ControlModel} from '../../state.mjs'
 import type {AudioControls} from '../../types.mjs'
 
 export interface SourceRouteTileConfig {
-    /** How a source of each name is drawn; one the layout has not heard of gets the plain face. */
+    /** A source missing here gets the plain face. */
     faces?: SourceFaces
 }
 
@@ -29,13 +29,6 @@ const OFF_ICON = '#607d8b'
 const ICON_SIZE = 48
 const DOTS_Y = 8
 
-/**
- * Every switchable input on one key that walks the routes the audio services
- * publish — the sources with a toggle — so a unit offers exactly the routes it
- * has and the layout never names them. Press to arm the shared dial; turn it to
- * choose a route, press the key to switch the one showing, and press the knob
- * to finish. A unit with nothing to switch draws the key dark and inert.
- */
 export class SourceRouteTile implements Tile {
     readonly #model: ControlModel
     readonly #audio: AudioControls

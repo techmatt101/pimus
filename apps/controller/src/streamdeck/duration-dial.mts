@@ -8,15 +8,9 @@ export interface DurationHandlers {
 }
 
 const MIN_SECONDS = 1
-// 59:00 is the ceiling, so the readout never needs an hours field that would
-// read the same as a minutes-and-seconds value ("1:30").
+// Below an hour, so "1:30" can never be mistaken for hours and minutes.
 const MAX_SECONDS = 59 * 60
 
-/**
- * The detent grows with the value, so the low end is fine and the high end is
- * quick: a second under ten, five under a minute, then fifteen, thirty, and a
- * minute a step past ten minutes.
- */
 export function durationStep(seconds: number): number {
     if (seconds < 10) return 1
     if (seconds < 60) return 5
@@ -25,12 +19,6 @@ export function durationStep(seconds: number): number {
     return 60
 }
 
-/**
- * A "set a duration" knob: turning steps the value by a detent that scales with
- * how large it already is, pressing confirms the value showing. The owning tile
- * says what confirming does; the timeout and "another dial cancels" belong to
- * the shared dial, exactly as for `SelectionDial`.
- */
 export class DurationDial implements Dial {
     readonly label: string
     readonly left: Binding
@@ -52,7 +40,6 @@ export class DurationDial implements Dial {
         return this.#seconds
     }
 
-    /** Reset to a starting value (the tile's default) as the knob is armed. */
     reset(seconds: number): void {
         this.#seconds = clamp(seconds)
     }
@@ -62,8 +49,7 @@ export class DurationDial implements Dial {
     }
 
     #step(direction: number): void {
-        // Stepping down uses the tier just below the current value, so leaving a
-        // boundary returns by the same detent that reached it (60 -> 55, not 45).
+        // Down uses the tier below, so a boundary is left by the detent that reached it (60 -> 55, not 45).
         const step = direction > 0 ? durationStep(this.#seconds) : durationStep(this.#seconds - 1)
         this.#seconds = clamp(this.#seconds + direction * step)
         this.#handlers.onChange()

@@ -2,21 +2,16 @@ import {Image} from '@napi-rs/canvas'
 
 import {ICON_MARKUP, ICON_VIEWBOX, type IconName} from './icon-set.mjs'
 
-// Every name, size, and tint comes from a compiled-in constant, so the cache is
-// small and fixed.
 const cache = new Map<string, Image>()
 
 export function iconImage(name: IconName, size: number, color: string): Image {
-    // Rasterize at whole pixels: an animated key varies its icon size by a
-    // fraction every frame, and caching each of those would grow without bound.
+    // Whole pixels: animated keys vary size fractionally, which would grow the cache without bound.
     const raster = Math.max(1, Math.round(size))
     const key = `${name}|${raster}|${color}`
     const cached = cache.get(key)
     if (cached) return cached
 
-    // An SVG rasterizes at the size declared on its root element, not the size
-    // it is drawn to, so the wrapper is built at the target size. The artwork
-    // strokes in `currentColor`, which resolves from the wrapper's `color`.
+    // An SVG rasterizes at its root element's size, not the size it is drawn to.
     const image = new Image()
     image.src = Buffer.from(
         `<svg xmlns="http://www.w3.org/2000/svg" width="${raster}" height="${raster}"` +

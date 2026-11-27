@@ -1,13 +1,15 @@
 import {fittingSize, type Surface, verticalGradient} from '../surface.mjs'
-import {drawStripBar, drawStripLine, type Screen, STRIP_MARGIN, STRIP_WIDTH,} from './screen.mjs'
+import {drawStripBar, drawStripLine, type Screen, STRIP_MARGIN} from './screen.mjs'
 import type {Dial} from '../dial.mjs'
 
-const VALUE_SIZES = [76, 60, 48, 36]
-const LABEL_SIZE = 24
+const VALUE_SIZES = [62, 52, 42, 34]
+const VALUE_CENTER = 60
+const LABEL_SIZE = 20
+const LABEL_CENTER = 15
 const LABEL_COLOR = '#80deea'
 const BACKDROP = ['#1d2d38', '#101a21'] as const
 
-/** The one face all four dials share; the strip calls `show` before drawing. */
+/** The strip calls `show` before drawing. */
 export class DialScreen implements Screen {
     #dial: Dial | undefined
     #phase = 0
@@ -24,14 +26,14 @@ export class DialScreen implements Screen {
         this.#phase += deltaTime
         const value = dial.detail()
         drawStripLine(surface, dial.label, {
-            centerY: 22,
+            centerY: LABEL_CENTER,
             size: LABEL_SIZE,
             color: LABEL_COLOR,
             phase: this.#phase,
         })
         drawStripLine(surface, value, {
-            centerY: 58,
-            size: fittingSize(value, VALUE_SIZES, STRIP_WIDTH - STRIP_MARGIN * 2),
+            centerY: VALUE_CENTER,
+            size: fittingSize(value, VALUE_SIZES, surface.width - STRIP_MARGIN * 2),
             phase: this.#phase,
         })
 

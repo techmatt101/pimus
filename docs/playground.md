@@ -26,9 +26,22 @@ own code, imported straight from `apps/controller/src/`:
 | Audio manager Unix socket  | a Unix socket server speaking the same protocol | `AudioManagerClient`'s optimistic route cache, its refusal while disconnected, ducking, the voice bus level, the volume mute |
 | ReSpeaker XVF3800 USB LEDs | a ring drawn in the browser, one dot per LED    | `ReSpeakerController`'s state-to-face mapping, every animation's own drawing, and write de-duplication                     |
 | XVF3800 DSP microphone readouts | a speaker circling the array, talking in phrases | `MicSensor`'s levelling and direction hold, and the ripples `listenWave` paints from them                              |
-| Home Assistant             | a house that responds to service calls          | every tile's entity watch and `mount`/`unmount`, the catalog's service composition, the unknown-state faces                |
 
-One boundary is not faked at all: the remote-tile server is real code with no
+Two boundaries are not faked at all. Home Assistant is the real one: the
+playground runs the controller's own WebSocket client against your instance, so
+the keys read your actual lights, radiator, desk and player. It needs
+`HOME_ASSISTANT_URL` and a long-lived `HOME_ASSISTANT_TOKEN`, from the shell or
+from `tools/playground/.env` (copy `.env.example`; the file is git-ignored), and
+exits with that instruction when they are missing.
+
+**That means a key pressed here acts on the real house** — the playlist key
+plays music, the desk key moves the desk — unless dry run is on. The `house`
+pill in the page header switches it: **dry run** logs every service call and
+intent the deck would send (`dry run, not sent: button.press …`) and sends
+nothing, while everything the keys read stays live. Start in dry run with
+`--dry-run`, or `PLAYGROUND_DRY_RUN=1 make dev`.
+
+The other is the remote-tile server, real code with no
 hardware behind it, so the playground runs it on `ws://127.0.0.1:8470` with the
 token `playground`. Point a client at it — for example
 
@@ -39,13 +52,6 @@ pnpm --filter pimus-remote-demo start -- --url=ws://127.0.0.1:8470 --token=playg
 — and its keys appear on the REMOTE page of the browser deck, presses and
 strip banners included.
 
-The Home Assistant fake replaces the whole `HomeAssistantService` rather than
-the socket under `HomeAssistantClient`: the protocol client has its own tests,
-and what the playground is for is watching the keys. In exchange it can do what
-a real house does — pressing the fan key turns the fan on, the timer really
-counts down, and the dynamic dial moves the brightness, fan speed, or blind
-position it reports back.
-
 The controller configuration is written out and then read back through the real
 `loadConfig`, so the playground also exercises the validation that
 `controller.json` has to pass on the Pi.
@@ -53,14 +59,26 @@ The controller configuration is written out and then read back through the real
 ## Using it
 
 - **Keys** — click one to press it, or use number keys `1`-`8`. The faces are
-  the actual 120×120 faces the renderer painted, pixel for pixel. With more
-  than one page the bottom corners are previous/next, exactly as on the device.
-- **Dials** — `◀`/`▶` turn, the knob presses, and scrolling over a dial turns
-  it. Turning one takes over the touch strip above, which otherwise shows what
-  is playing. Clicking the strip presses the dial under that point, or
-  acknowledges a notification when one is showing. Dial 4 does nothing until a
-  room key claims it: press `LIGHTS`, `FAN`, or `BLINDS` on the Room page and
-  turn it to see what that key handed over.
+  the actual 120×120 faces the renderer painted, pixel for pixel. The third
+  dial pages them, exactly as on the device.
+- **Dials** — `◀`/`▶` turn one detent, the knob presses, and scrolling over a
+  dial turns it. Shift-click an arrow to flick five detents in one report, the
+  way a quick spin of the real knob arrives; a scroll is gathered into one
+  report too. Turning dial 1, 2 or 3 takes over the left three quarters of the
+  touch strip; dial 4 is the volume, and turning it changes only the clock
+  panel on the right. Clicking the strip presses the dial under that point, or
+  acknowledges a notification when one is showing; clicking the panel does
+  nothing. Dial 1 does nothing until a key claims it: press `LIGHTS`, `FAN`,
+  `BLINDS`, or `HEAT` and turn it to see what that key handed over.
+- **The panel** — the deck is drawn as bright as the controller has set it, so
+  a dimmed panel looks dimmed, and the heading beside it names the page and the
+  panel state (`ROOM 2/3 · panel dim 18%`). Standby is thirty seconds here
+  rather than three minutes (`--standby=<seconds>`). The first touch on a dimmed
+  panel only wakes it, exactly as on the device, and the log says so.
+- **Deck size** — the `deck` button in the header switches between one deck
+  pixel per CSS pixel and one per physical pixel, which on a high-density
+  display is life size. Either shrinks to fit a narrow window, where the page
+  stacks into one column with the deck pinned to the top.
 - **Inject** — pushes a voice event as if Home Assistant had sent it: wake word,
   timer ringing, media playing, mute, or the assistant going offline. Pressing
   the voice key also plays a scripted pipeline (wake → listening → thinking →
@@ -72,15 +90,20 @@ The controller configuration is written out and then read back through the real
 - **Event log** — every command the controller sends, every event it receives,
   and the local decisions in between, colour-coded by module. The same lines go
   to the terminal, so the playground is still useful with the browser closed.
-- **Home Assistant** — change an entity from "somewhere else", the way the app
-  or an automation would, so you can watch a key follow state it did not set
-  itself. **next track** changes what the strip rests on, and the notification
-  buttons fire the same `smartamp_notify` event a real automation would.
-  **toggle Home Assistant** under fault injection drops the connection, which is
-  how to see the unknown-state faces.
-- **State** — the shared control state, the audio manager's sources with their
-  trims and toggles, whether the music is ducked, and every Home Assistant
-  entity the keys read.
+- **Notifications** — the buttons hand the strip the same payload a real
+  automation's `smartamp_notify` event would.
+- **Show an entity as** — draws one entity in a state the house is not in
+  (`radiator heating`, `desk moving`, `pc on`), so a key's other faces can be
+  looked at without changing the thing itself. It lasts until the real entity
+  next reports.
+- **Pending** — with dry run on nothing reaches the house, so every prediction
+  a key makes draws its turning arc for ten seconds and then rolls back. That
+  is the path a dropped command takes on the amp, and the log says when it
+  happens.
+- **State** — the shared control state, the page and panel, the audio manager's
+  sources with their trims and toggles, and whether the music is ducked. The
+  same snapshot is served as JSON at `/state` for a script driving the page,
+  and every key, dial and button carries a `data-` attribute to find it by.
 - **ReSpeaker ring** — every frame the controller writes, streamed as it is
   written rather than sampled with the panel above, with the measured frame rate
   beside it. That is what makes an animation debuggable: a 25-frame-a-second
@@ -90,7 +113,8 @@ The controller configuration is written out and then read back through the real
   the real socket.
 
 Options: `--port=<n>` to move the web server, `--no-open` to skip launching a
-browser. Pass them through pnpm, e.g.
+browser, `--dry-run` to start with Home Assistant calls logged rather than sent,
+`--standby=<seconds>` for the idle time before the panel dims. Pass them through pnpm, e.g.
 `pnpm --filter pimus-playground start -- --port=9000`.
 
 ## Working on the layout

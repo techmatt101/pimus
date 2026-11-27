@@ -6,13 +6,7 @@ import {LED_COUNT} from '../../types.mjs'
 
 const PERIOD_MILLISECONDS = 2600
 const FRAME_MILLISECONDS = 50
-
-// The ring never reaches black, so a slow breath reads as waiting rather than
-// as a ring that keeps switching itself off.
 const FLOOR = 0.08
-
-// Squaring the swell holds it longer at the dim end, which is what makes it
-// look like breathing rather than a triangle wave.
 const EASE = 2
 
 export class Pulse implements LedAnimation {

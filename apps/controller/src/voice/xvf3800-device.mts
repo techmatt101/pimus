@@ -1,5 +1,4 @@
-// The protocol constants and the 2886:001a device match are dictated by the
-// XMOS firmware; preserve them when changing LED behaviour.
+// The protocol constants and the 2886:001a device match are dictated by the XMOS firmware.
 
 import type {
     LedDevice,
@@ -19,10 +18,8 @@ export type CommandName =
     | 'LED_DOA_COLOR'
     | 'LED_RING_COLOR'
 
-// The whole LED command set is recorded because it is the device's protocol;
-// only brightness, the ring colours, and the effect are written, because the
-// rest configure firmware effects this controller no longer asks for.
-/** XVF3800 vendor controls as [resourceId, command, payload type]. */
+// [resourceId, command, payload type]. The full LED set is the device's protocol;
+// only brightness, ring colour, and effect are written.
 export const COMMANDS: Readonly<Record<CommandName, readonly [number, number, DataType]>> =
     Object.freeze({
         LED_EFFECT: [20, 12, 'uint8'],
@@ -35,28 +32,23 @@ export const COMMANDS: Readonly<Record<CommandName, readonly [number, number, Da
 
 export type ReadName = 'AEC_SPENERGY_VALUES' | 'AUDIO_MGR_SELECTED_AZIMUTHS'
 
-/** Readable DSP values as [resourceId, command, float count]. */
+// [resourceId, command, float count]
 export const READS: Readonly<Record<ReadName, readonly [number, number, number]>> =
     Object.freeze({
         AEC_SPENERGY_VALUES: [33, 80, 4],
         AUDIO_MGR_SELECTED_AZIMUTHS: [35, 11, 2],
     } as const)
 
-// A read sets the command's high bit and answers with a status byte ahead of
-// the payload. A status of anything but ready means the servicer has not
-// produced this command's answer yet, and the bytes behind it are the previous
-// command's, so they must be discarded rather than parsed. The servicer only
-// advances every few milliseconds, so retries are paced rather than immediate:
-// hammering it returns the same not-ready answer every time.
+// A read sets the command's high bit and answers with a status byte first; until
+// it is ready the payload is the previous command's and must be discarded. The
+// servicer advances every few milliseconds, so immediate retries never succeed.
 const READ_BIT = 0x80
 const STATUS_READY = 0
 const READ_RETRY_MILLISECONDS = 3
 const READ_ATTEMPTS = 6
 
-// AEC_SPENERGY_VALUES reports one energy per beam and
-// AUDIO_MGR_SELECTED_AZIMUTHS one azimuth per beam; the auto-select beam is the
-// one that follows whoever is speaking, and the processed azimuth is the DSP's
-// own choice between the fixed beams, NaN while neither holds speech.
+// Both reads are per beam: the auto-select beam follows the talker, and the
+// processed azimuth is the DSP's pick between fixed beams, NaN without speech.
 const AUTO_SELECT_BEAM = 3
 const PROCESSED_AZIMUTH = 0
 
@@ -97,7 +89,7 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
 
     async connect(): Promise<UsbControlDevice> {
         if (!this.#findDevice) {
-            // Loaded lazily so tests and LED-free deployments never open libusb.
+            // Lazy, so tests and LED-free deployments never load libusb.
             const {findByIds} = await import('usb')
             this.#findDevice = findByIds as unknown as UsbDeviceFinder
         }
@@ -108,8 +100,7 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
         device.open()
         device.timeout = 8000
         this.#device = device
-        // A fresh handle may be a re-enumerated device in an unknown state, so
-        // nothing it was previously sent can be assumed to still be set.
+        // A fresh handle may be a re-enumerated device that kept nothing it was sent.
         this.#written.clear()
         return device
     }
@@ -136,12 +127,8 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
         return this.#queued(() => this.#applyFrame(frame))
     }
 
-    /**
-     * A power-cycled device rebooted into firmware defaults without the stale
-     * handle ever erroring — nothing transfers while the shown face is
-     * unchanged — so the handle and the delivered-command cache are dropped
-     * and the next frame reconnects and rewrites everything.
-     */
+    // A power-cycled device reboots into firmware defaults without the stale
+    // handle ever erroring, since nothing transfers while the face is unchanged.
     reattach(): void {
         void this.#queued(async () => {
             try {
@@ -183,14 +170,12 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
         }
     }
 
-    /** Serialises whole operations, so no write lands inside a read's exchange. */
     #queued<T>(action: () => Promise<T>): Promise<T> {
         const result = this.#transfers.then(action, action)
         this.#transfers = result.catch(() => undefined)
         return result
     }
 
-    /** Writes a command only when its values differ from the last delivery. */
     async #writeChanged(name: CommandName, values: readonly number[]): Promise<void> {
         const signature = values.join(',')
         if (this.#written.get(name) === signature) return
@@ -201,8 +186,7 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
     async #applyFrame(frame: LedFrame): Promise<void> {
         await this.#writeChanged('LED_BRIGHTNESS', [clampByte(frame.brightness)])
         if (frame.ring) await this.#writeChanged('LED_RING_COLOR', frame.ring)
-        // The effect goes last so the firmware never briefly runs a new effect
-        // with the previous frame's colours.
+        // Effect written last, so the firmware never runs it with the previous colours.
         await this.#writeChanged('LED_EFFECT', [frame.effect])
     }
 

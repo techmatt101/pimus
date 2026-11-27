@@ -2,12 +2,16 @@ import type {Binding} from '../bindings.mjs'
 import type {Dial} from '../dial.mjs'
 
 export interface PageNavigator {
-    /** Move by whole pages, wrapping around at either end. */
+    /** Wraps around at either end. */
     changePage(delta: number): void
 
     showFirstPage(): void
 
     currentName(): string
+
+    pageNumber(): number
+
+    pageCount(): number
 }
 
 const IDLE_DETAIL = 'PAGE'
@@ -16,14 +20,7 @@ const IDLE_DETAIL = 'PAGE'
 // within this window pages, while a sustained turn keeps paging once per window.
 const FLICK_ABSORB_MS = 300
 
-/**
- * Turning it pages the key grid and pressing it returns to the first page.
- * Paging lives on the renderer, which is built after the layout, so the dial is
- * handed a navigator once the renderer exists; until then its turns are
- * harmless no-ops.
- */
 export class PageDial implements Dial {
-    readonly label = 'PAGE'
     readonly left: Binding
     readonly right: Binding
     readonly press: Binding
@@ -47,6 +44,10 @@ export class PageDial implements Dial {
 
     connect(nav: PageNavigator): void {
         this.#nav = nav
+    }
+
+    get label(): string {
+        return this.#nav ? `PAGE ${this.#nav.pageNumber()} OF ${this.#nav.pageCount()}` : IDLE_DETAIL
     }
 
     detail(): string {

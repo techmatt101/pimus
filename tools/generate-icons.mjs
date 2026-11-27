@@ -59,6 +59,8 @@ const ICONS = {
     computer: 'ComputerIcon',
     bulb: 'BulbIcon',
     thermometer: 'TemperatureIcon',
+    flame: 'FireIcon',
+    desk: 'Desk01Icon',
     // Weather conditions
     sun: 'Sun03Icon',
     moon: 'Moon02Icon',

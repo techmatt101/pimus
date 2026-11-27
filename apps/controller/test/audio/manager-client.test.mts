@@ -181,6 +181,38 @@ test('the volume mute travels as an absolute state and follows the manager', () 
     client.close()
 })
 
+test('the volume dial steps the music level by five and toggles the mute beside it', () => {
+    const fake = new FakeSocket()
+    const client = new AudioClient({
+        socketPath: '/nowhere/audio.sock',
+        connectSocket: () => fake as unknown as net.Socket,
+        logger: {
+            log: () => {
+            }, error: () => {
+            }
+        },
+    })
+    client.connect()
+    fake.emit('connect')
+
+    client.setVolume('up')
+    assert.equal(fake.written.some((line) => line.includes('set-music-volume')), false)
+
+    fake.emit('data', '{"event":"state","sources":{},"music_bus":{"volume":40,"muted":false}}\n')
+    client.setVolume('up')
+    assert.equal(client.state.musicVolume, 45)
+    client.setVolume('down')
+    client.setVolume('down')
+    assert.equal(client.state.musicVolume, 35)
+
+    client.setVolume('vol_mute')
+    assert.equal(client.state.volMuted, true)
+    assert.equal(client.state.musicVolume, 35)
+    client.setVolume('vol_mute')
+    assert.equal(client.state.volMuted, false)
+    client.close()
+})
+
 test('levels update optimistically, are refused while disconnected, and are adopted after a reconnect', async () => {
     const sockets: FakeSocket[] = []
     const client = new AudioClient({

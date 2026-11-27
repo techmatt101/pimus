@@ -7,27 +7,19 @@ export interface Dial {
     readonly right?: Binding | undefined
     readonly press?: Binding | undefined
 
-    /** When true, turning or pressing runs the binding without taking over the strip with a readout. */
     readonly silent?: boolean
 
-    /**
-     * The value line under the label. Must return something short and true even
-     * when nothing is connected: "unknown" has to read as unknown rather than as
-     * a confident zero.
-     */
+    // Must read as unknown, never a confident zero, when nothing is connected.
     detail(): string
 
-    /** The reading as a 0-1 fraction, drawn as a bar; omit when the value is not a level. */
+    // A 0-1 fraction; omit when the value is not a level.
     level?(): number | undefined
 
-    /** Whether this dial holds the strip on its readout beyond the short after-turn hold. */
     pinned?(): boolean
 
-    /** Drop a transient claim; called when the touch that would use another dial should cancel this one instead. */
     autoRelease?(): void
 }
 
-/** The readout of a knob whose level lives in the audio manager while its socket is down. */
 export const AUDIO_WAITING = 'WAITING FOR AUDIO'
 
 export function fraction(value: number | undefined, full: number): number | undefined {

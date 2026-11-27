@@ -1,8 +1,6 @@
 import type {IconName} from './icon-set.mjs'
 
-/** How a key draws one source the audio services publish. */
 export interface SourceFace {
-    /** Defaults to the source's name, upper-cased. */
     label?: string
     icon: IconName
     color: string

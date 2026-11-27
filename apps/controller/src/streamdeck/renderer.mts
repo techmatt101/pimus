@@ -11,15 +11,13 @@ import type {ControlModel} from '../state.mjs'
 
 const FORMAT = {format: 'rgba'} as const
 
-// A dimmed panel is standby - somebody may well be in the room, and music
-// may well be playing - so it has to stay readable rather than fade to
-// something indistinguishable from off.
 const DEFAULT_DIM_PERCENT = 25
+
+const REPAINT_THROTTLE_MILLISECONDS = 50
 
 export interface DeckRendererOptions {
     layout: StreamDeckLayout
     model: ControlModel
-    /** Panel brightness while dimmed, as a percentage of the lit level. */
     dimPercent?: number
     logger?: Pick<Console, 'error'>
 }
@@ -31,7 +29,8 @@ export class DeckRenderer implements PageNavigator {
     readonly #logger: Pick<Console, 'error'>
     #deck: StreamDeck | null = null
     #asleep = false
-    #renderPending = false
+    #repaintThrottled = false
+    #repaintQueued = false
     readonly #dirtyKeys = new Set<number>()
     #stripDirty = false
     #allDirty = false
@@ -44,8 +43,6 @@ export class DeckRenderer implements PageNavigator {
     readonly #now: () => number = Date.now
     readonly #lastKeyDrawAt = new Map<number, number>()
     #lastStripDrawAt = 0
-    // What the panel is already showing. A face that paints to the same pixels
-    // needs no encode and no USB write at all.
     readonly #lastKeyFrame = new Map<number, Buffer>()
     #lastStripFrame: Buffer | null = null
     readonly #sharedDial: DynamicDial | null
@@ -81,15 +78,13 @@ export class DeckRenderer implements PageNavigator {
     clearDeck(deck: StreamDeck | null): void {
         if (this.#deck !== deck) return
         this.#deck = null
-        // A write abandoned by an unplug may never settle; drop the pump so the
-        // next connection pumps afresh instead of awaiting it forever.
+        // A write abandoned by an unplug may never settle; awaiting it would stall the next connection.
         this.#pump = null
         this.#forgetFrames()
         this.#unmountVisible()
     }
 
-    // Hands the panel back on shutdown. Dropping the deck first stops a queued
-    // repaint racing the reset and re-lighting a face nothing is driving.
+    // Drop the deck first, or a queued repaint can race the reset and re-light the panel.
     async releasePanel(): Promise<void> {
         const deck = this.#deck
         if (!deck) return
@@ -102,8 +97,6 @@ export class DeckRenderer implements PageNavigator {
         }
     }
 
-    // Nothing is known about what a freshly opened panel is showing, so the next
-    // pass must paint every face rather than trusting a previous connection's.
     #forgetFrames(): void {
         this.#lastKeyFrame.clear()
         this.#lastStripFrame = null
@@ -119,6 +112,7 @@ export class DeckRenderer implements PageNavigator {
         if (asleep) {
             await this.#applyBrightness()
             this.#unmountVisible()
+            this.#pageIndex = 0
         } else {
             this.#mountVisible()
             await this.render()
@@ -139,10 +133,6 @@ export class DeckRenderer implements PageNavigator {
         this.layout.strip.unmount()
     }
 
-    // Dimming pauses every face: a frozen delta holds each animation where it
-    // stood rather than leaving movement in the corner of the eye, and the strip
-    // drops its frame timer. A repaint the state asks for still lands, so a dim
-    // panel stays truthful rather than becoming a still image.
     #animating(): boolean {
         return this.#model.state.panel === 'lit'
     }
@@ -156,7 +146,6 @@ export class DeckRenderer implements PageNavigator {
         try {
             await deck.setBrightness(target)
         } catch (error) {
-            // The level did not take, so forget it and leave the panel able to retry.
             this.#lastBrightness = null
             this.#logger.error('brightness failed', error)
         }
@@ -169,9 +158,6 @@ export class DeckRenderer implements PageNavigator {
         return brightness
     }
 
-    // Returns true when the touch was spent cancelling an active claim: reaching
-    // for a different knob abandons the shared dial's claim, and that turn or
-    // press does nothing else. The strip stays put so the escape reads as one.
     consumeClaimEscape(index: number): boolean {
         if (this.#sharedDial?.pinned() && index !== this.#sharedDialIndex) {
             this.#sharedDial.autoRelease()
@@ -193,11 +179,18 @@ export class DeckRenderer implements PageNavigator {
     }
 
     currentName(): string {
-        return this.#pageNameAt(0)
+        return this.#currentPage()?.name ?? ''
     }
 
-    // The instant is recorded even while paused, so waking resumes an animation
-    // from where it froze instead of jumping the whole standby forward.
+    pageNumber(): number {
+        return this.#pageIndex + 1
+    }
+
+    pageCount(): number {
+        return this.layout.pages.length
+    }
+
+    // Recorded even while paused, so waking resumes an animation instead of jumping it forward.
     #keyDelta(index: number, at: number): number {
         const last = this.#lastKeyDrawAt.get(index)
         this.#lastKeyDrawAt.set(index, at)
@@ -212,15 +205,11 @@ export class DeckRenderer implements PageNavigator {
         return last === 0 ? 0 : at - last
     }
 
-    // Returns a thunk rather than pressing immediately so the deck's dispatch
-    // queue keeps presses in physical order.
+    // A thunk, so the deck's dispatch queue keeps presses in physical order.
     pressAt(index: number): (() => unknown) | undefined {
         const page = this.#currentPage()
         const tile = page ? tileAt(page.grid, index) : undefined
         if (!tile) return undefined
-        // While a key holds the shared dial, any other key's press is spent
-        // cancelling that claim, not on its own action; the owner's press
-        // through to confirm.
         if (this.#sharedDial?.pinned() && !(tile.holdsDial?.() ?? false)) {
             this.#sharedDial.autoRelease()
             return undefined
@@ -255,24 +244,12 @@ export class DeckRenderer implements PageNavigator {
     }
 
     #hostFor(index: number): TileHost {
-        return {
-            invalidate: () => this.#invalidateKey(index),
-            changePage: (delta) => this.changePage(delta),
-            pageName: (delta) => this.#pageNameAt(delta),
-        }
-    }
-
-    #pageNameAt(delta: number): string {
-        const count = this.layout.pages.length
-        if (count === 0) return ''
-        return this.layout.pages[(((this.#pageIndex + delta) % count) + count) % count]?.name ?? ''
+        return {invalidate: () => this.#invalidateKey(index)}
     }
 
     #unmountPage(): void {
         for (const tile of this.#mounted.values()) tile.unmount?.()
         this.#mounted.clear()
-        // The next page's keys start from a zero delta rather than the whole
-        // time this page was up.
         this.#lastKeyDrawAt.clear()
     }
 
@@ -286,26 +263,32 @@ export class DeckRenderer implements PageNavigator {
         void this.#drain()
     }
 
+    // setImmediate, not a direct call, so every detent of one encoder report lands before the pass reads state.
     schedule(): void {
-        if (this.#renderPending || this.#asleep) return
-        this.#renderPending = true
-        setTimeout(() => void this.render(), 50)
+        if (this.#asleep) return
+        if (this.#repaintThrottled) {
+            this.#repaintQueued = true
+            return
+        }
+        this.#repaintThrottled = true
+        setImmediate(() => void this.render())
+        setTimeout(() => {
+            this.#repaintThrottled = false
+            if (!this.#repaintQueued) return
+            this.#repaintQueued = false
+            this.schedule()
+        }, REPAINT_THROTTLE_MILLISECONDS)
     }
 
     async render(): Promise<void> {
-        this.#renderPending = false
         this.#allDirty = true
         await this.#drain()
     }
 
-    // One write is in flight at a time: a repaint asked for mid-write marks its
-    // surface dirty and is picked up by the same loop, so a burst of
-    // invalidations collapses into one repaint instead of queueing USB writes.
-    // The idle check must come before the pump is created: a loop that never
-    // awaits settles synchronously, its cleanup runs before the assignment, and
-    // the field would keep the settled promise forever — no paint ever again.
-    // Entering with work guarantees at least one await, so cleanup runs late
-    // enough; it must still guard against clobbering a successor pump.
+    // The idle check must precede creating the pump: a loop that never awaits
+    // runs its cleanup before the assignment, and the field would then hold a
+    // settled promise forever, so nothing would paint again. Cleanup must still
+    // not clobber a successor pump.
     #drain(): Promise<void> {
         if (!this.#deck || this.#asleep || !this.#hasWork()) return this.#pump ?? Promise.resolve()
         if (this.#pump) return this.#pump
@@ -345,13 +328,9 @@ export class DeckRenderer implements PageNavigator {
     async #writeAll(): Promise<void> {
         const at = this.#now()
         const page = this.#pageIndex
-        // The strip goes first: it is what the user is watching mid-turn, and
-        // writing it last would trail it behind eight key writes.
         await this.#writeStrip(at)
         // The deck retains its last image, so blank slots must be painted too.
         for (let index = 0; index < 8; index += 1) {
-            // A page switch mid-pass re-marks everything; stop rather than
-            // finish painting a mix of the two pages.
             if (this.#pageIndex !== page) return
             await this.#writeKey(index, at)
         }
@@ -379,8 +358,6 @@ export class DeckRenderer implements PageNavigator {
         const frame = this.#paintStrip(this.#stripDelta(at))
         const previous = this.#lastStripFrame
         if (previous?.equals(frame)) return
-        // A scrolling line or a flashing icon moves a band of the strip, so only
-        // that band is encoded and sent; the panel retains the rest.
         const region = previous ? changedRegion(previous, frame, STRIP_WIDTH, STRIP_HEIGHT) : null
         try {
             if (region) {

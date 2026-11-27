@@ -32,14 +32,15 @@ pressable, in a browser. See [playground](playground.md).
 The Stream Deck+ has an **8-key grid** (4 columns × 2 rows), **4 dials**, and an
 800×100 **touch strip** above the dials. Each dial binds three separate actions:
 `left` (counter-clockwise), `right` (clockwise), and `press`. Pressing the strip
-above a dial triggers that dial's `press` action — unless a notification is
-showing, in which case the tap acknowledges it (see [The touch
+above one of the first three dials triggers that dial's `press` action — unless
+a notification is showing, in which case the tap acknowledges it; the panel
+above the fourth, the volume, ignores taps (see [The touch
 strip](#the-touch-strip)).
 
 ## Pages
 
 The keys are paged; the dials are not. The **third dial pages the grid** — turn
-it to move between pages — so every one of the eight keys is free to carry a
+it to move between pages, press it to return to `HOME` — so every one of the eight keys is free to carry a
 page's tiles:
 
 ```text
@@ -47,24 +48,39 @@ page's tiles:
 [ 4 ][ 5 ][ 6 ][ 7 ]
 ```
 
+Three pages ship, plus `REMOTE` on a unit with remote tiles enabled:
+
+```text
+HOME      [ VOICE      ][ PLAYLIST ][ PC     ][ TIMER       ]
+          [ SCENE      ][ FAN      ][ BLINDS ][ LIGHTS      ]
+
+ROOM      [ HEAT       ][ DESK     ][        ][             ]
+          [            ][          ][        ][             ]
+
+SETTINGS  [ BRIGHTNESS ][ MIC      ][ ROUTE  ][ POWER       ]
+          [ SOURCE TRIM][ MUSIC    ][ VOICE  ][ AMP CEILING ]
+```
+
 A page is a 2×4 array laid out like the panel — the top row of four keys, then
 the bottom — so you read where each tile sits directly. The page dial reads out
-the name of the page you land on, and paging wraps around at either end. Because
+the name of the page you land on under its place among them (`PAGE 2 OF 3`),
+and paging wraps around at either end. A panel that switches off for an empty
+room comes back on `HOME`, so nobody walks in to a page of level keys. Because
 the dials keep their bindings on every page, volume and transport are always one
-turn away whichever page is showing — including the dial claimed on the ROOM
-page, which stays claimed while you look at something else. Tiles keep the same
+turn away whichever page is showing. Tiles keep the same
 grid positions across pages — adding a page never reshuffles the keys already
 placed. Any cell may be `null`; it renders blank.
 
-### The LEVELS page
+### The SETTINGS page
 
-Every gain between a player and the speakers, on one page, in the order sound
-crosses them. It exists to answer "why is this input louder than that one"
-without reading the status file over SSH:
+The top row is the amp itself: the panel's brightness, the microphone mute,
+the input routes, and power. The bottom row is every gain between a player and
+the speakers, in the order sound crosses them. It exists to answer "why is this
+input louder than that one" without reading the status file over SSH:
 
 ```text
-[ AMP CEILING ][ MUSIC ][ VOICE ][      ]
-[ SOURCE TRIM ][       ][       ][      ]
+[ BRIGHTNESS  ][ MIC   ][ ROUTE ][ POWER       ]
+[ SOURCE TRIM ][ MUSIC ][ VOICE ][ AMP CEILING ]
 ```
 
 `AMP CEILING` is the HiFiBerry's `Digital` control — the hardware ceiling
@@ -78,11 +94,11 @@ microphone array cancels against, so the AEC re-converges on the next thing it
 hears. Set it and leave it; make a change that should stick in `host_vars`.
 
 `MUSIC` and `VOICE` are the two levels the audio manager holds, the same
-numbers the volume dial and the `VOICE VOL` key move. `MUSIC` captions itself
+numbers the volume dial moves. `MUSIC` captions itself
 `MUSIC MUTED` while the volume mute is on, because the mute is a gain beside
 the level and the level itself still reads where the dial left it.
 
-The bottom-left key is every source's trim — the share of the music level that
+`SOURCE TRIM` is every source's trim — the share of the music level that
 source plays at, for balancing them so switching source does not change how loud
 the room is. It is one `SourceTrimTile` that walks the source list the audio
 manager publishes (`SENDSPIN`, `AUX`, `USB` on the office amp) — the manager
@@ -118,8 +134,8 @@ central dispatcher:
   action's catalog indicator (see below), so most keys need nothing more than
   `key('LABEL', '#colour', binding)` in the layout. A fourth argument gives it
   an icon above the caption — one name, or an `{on, off}` pair it swaps as the
-  indicator reads active, which is how MUTE strikes its microphone through:
-  `key('MUTE', '#7f0000', voice('mic_mute'), {on: 'micOff', off: 'mic'})`.
+  indicator reads active, which is how MIC strikes its microphone through:
+  `key('MIC', '#263238', voice('mic_mute'), {on: 'micOff', off: 'mic'})`.
   The glyph is tinted white while active, slate while not, and the unavailable
   grey when the unit has no such route.
 - A key that needs richer behaviour or stateful rendering is its own `Tile`
@@ -129,22 +145,21 @@ central dispatcher:
 
 | Tile               | What it is                                                                                                                                                                                                                                                                                                                                                     |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `MediaTile`        | Play/pause. Draws the play or pause glyph from the playback state, and the glyph breathes while playing.                                                                                                                                                                                                                                                       |
 | `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading HEARD YOU while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed OFFLINE face while LVA is unreachable. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
 | `BrightnessTile`   | The panel's own level, and what decides it (see [auto brightness](#auto-brightness)). It reads out the percent the panel is at, captioned `AUTO` while the room's light level is driving it. Press to arm the dynamic dial: turning it tunes `brightLux` — the lux this room counts as fully lit — and the panel answers each notch at once. A second press, key or knob, switches the following off; the caption reads `MANUAL`, the face dims, and the same dial now steps the panel itself in 5% notches, no lower than 5% so the deck never goes dark with no way back. Press again to hand it back to the sensor. A unit with no illuminance sensor configured is manual only. |
-| `LevelTile`        | One gain on the amp's path, as a percentage over a bar. Press to arm, turn the dynamic dial to step it live in 5% notches — clamped at 0 and 100, never wrapping — press again to finish. Shows the audio manager's reported level. While the manager is unreachable it captions itself `WAITING`, reads `?`, and the dial reads `WAITING FOR AUDIO` and refuses to move. Given no way to apply a change it is a readout instead: the same face in slate, and a press that does nothing, so a level the amp only reports never looks like one that failed to move. It is the `VOICE VOL` key on SETTINGS and the top row of [LEVELS](#the-levels-page). |
-| `SourceTrimTile`   | The same face and dial for every input's trim, walking the list of sources the audio services publish: press to arm, press again to step to the next source, press the knob to finish. Dots along the top say which of how many. The `SOURCE TRIM` key on [LEVELS](#the-levels-page). |
+| `LevelTile`        | One gain on the amp's path, as a percentage over a bar. Press to arm, turn the dynamic dial to step it live in 5% notches — clamped at 0 and 100, never wrapping — press again to finish. Shows the audio manager's reported level. While the manager is unreachable it captions itself `WAITING`, reads `?`, and the dial reads `WAITING FOR AUDIO` and refuses to move. Given no way to apply a change it is a readout instead: the same face in slate, and a press that does nothing, so a level the amp only reports never looks like one that failed to move. It is the `MUSIC`, `VOICE` and `AMP CEILING` keys on [SETTINGS](#the-settings-page). |
+| `SourceTrimTile`   | The same face and dial for every input's trim, walking the list of sources the audio services publish: press to arm, press again to step to the next source, press the knob to finish. Dots along the top say which of how many. The `SOURCE TRIM` key on [SETTINGS](#the-settings-page). |
 | `SourceRouteTile`  | Every switchable input on one key, walking the routes in that same list: press to arm, turn the dial to choose, press the key to switch the route showing, press the knob to finish. Green with ` ON` while on; dark and inert on a unit with nothing to switch. The `ROUTE` key on SETTINGS (see [audio routes](#audio-routes--type-audio-with-a-source)). |
 | `PlaylistTile`     | Picks and plays one of a short list of playlists. Press to arm (the key glows and claims the dynamic dial), turn the dynamic dial to choose, press again — the key or the knob — to confirm. A single playlist is just press-then-confirm. The armed state releases itself after 15s, or when any other dial or key is touched — that first touch only cancels the arm and does nothing else.        |
 | `SceneTile`        | Picks one of a short list of scenes. Press to arm, turn to choose, press again — key or knob — to apply. Scenes have no state to read back, so it stays dim until the first apply, then shows the one last applied.                                                                                                                                              |
-| `EntityToggleTile` | The general Home Assistant on/off key — lights, fan, blinds, PC. Its service comes from the entity's own domain, plus an icon and an optional `spin` (the fan turns while it runs) and `level` (how far the blinds are down), so the four are one class configured four ways. Its caption reads its own state rather than repeating the key's name: the icon says which device it is, so the room keys drop the label and show just `ON`/`OFF`, `OPEN`/`CLOSED`, or a percentage when part-way (fan speed, light brightness, blind position); `?` when unreachable. Given the dynamic dial, the first press arms it — glow, strip readout, 15s timeout — turning adjusts the level live and a second press toggles, so a double-press turns it on; a plain switch like PC has nothing to adjust and just toggles at once. |
+| `EntityToggleTile` | The general Home Assistant on/off key — lights, fan, blinds, PC. Its service comes from the entity's own domain, plus an icon and an optional `spin` (the fan turns while it runs) and `level` (how far the blinds are down), so the four are one class configured four ways. Its caption reads its own state rather than repeating the key's name: the icon says which device it is, so the room keys drop the label and show just `ON`/`OFF`, `OPEN`/`CLOSED`, or a percentage when part-way (fan speed, light brightness, blind position); `?` when unreachable. Given the dynamic dial, the first press arms it — glow, strip readout, 15s timeout — turning adjusts the level live and a second press toggles, so a double-press turns it on; a plain switch has nothing to adjust and just toggles at once. A key for something that reports a state but cannot be switched takes a `press` binding to run instead of the toggle: `PC` reads a device tracker and presses the wake-on-LAN button. |
+| `ClimateTile`      | A thermostat: the room temperature large, the mode and target in the caption (`HEAT 19.0°`, `AUTO 18.5°`, `OFF`), and a flame on a warmer face while the radiator is actually calling for heat. The first press arms the dynamic dial, which moves the target a step at a time (the thermostat's own, half a degree here) between its limits; the second press — key or knob — steps to the next mode the thermostat offers (off, auto, heat). An unreachable thermostat reads `--` over `HEAT ?`. The `HEAT` key on ROOM. |
+| `DeskTile`         | The standing desk: its height in centimetres, captioned with the preset it is resting at. Press to arm — it starts on the preset the desk is furthest from, so press-press swaps sitting and standing without a turn — turn to choose, press again to move. A desk in motion turns the face amber and captions it `STOP`, and a press then stops it at once, even while another key holds the dial. The `DESK` key on ROOM. |
 | `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is. Idle, press to arm the dynamic dial and set the length — it starts fresh at five minutes and the detent scales (a second under ten, five under a minute, then fifteen, thirty, a minute past ten minutes) — press again to start. While it runs the key cancels it, resumes it if a voice command paused it, and silences it while it rings. |
-| `TemperatureTile`  | A sensor reading, with the background banded by temperature. Read-only.                                                                                                                                                                                                                                                                                        |
 | `PowerTile`        | The one key that puts the amp down: sleep, shutdown, or reboot, in two presses. The first arms the key — a ring drains over five seconds beside the remaining count — and turning the dynamic dial picks between the three, each with its own colour and icon and each earning the whole window again. The second press within that window acts: sleep returns the key to idle, while `SHUTDOWN` and `REBOOT` leave the face on `HALTING` or `REBOOTING`. Letting the ring empty, leaving the page, or touching another dial disarms it and returns the choice to `SLEEP`, which leads so that a stray double-press only sleeps a room the amp wakes from by itself. |
-| `PageTile`         | Page navigation from a grid slot, for a page that wants a "next" key of its own in addition to the page dial.                                                                                                                                                                                                                                                  |
 
-The arm-then-confirm behaviour those keys share — playlist, scene, voice volume,
-power, and the room keys — is one helper,
+The arm-then-confirm behaviour those keys share — playlist, scene, the levels,
+power, heating, the desk, and the room keys — is one helper,
 `streamdeck/armed-control.mts`:
 the key composes an `ArmedControl` over the dynamic dial and the `Dial` it lends
 (a `SelectionDial` picker, a `LevelDial` clamped 5% stepper for the voice
@@ -190,13 +205,28 @@ A key that reads Home Assistant draws three states, not two: on, off, and *not
 knowing*. An unreachable instance must never look like a fan that is simply
 switched off, so unknown gets its own dim face.
 
+A key does not wait for Home Assistant before it moves. Toggling a light, fan,
+blind or switch, turning the dynamic dial, changing the radiator's mode, and
+the strip's play/pause, shuffle and repeat all draw the result at once — a
+prediction. A key marks its prediction with a small turning arc in its top-right
+corner; the strip stays plain and simply shows the predicted value. The arc
+stays until Home Assistant reports that entity back,
+whatever it reports, and that report is what the key then shows. One that never
+comes within ten seconds puts the key back on the last state Home Assistant did
+report, so a dropped command never leaves a key claiming something the house
+did not do. Predictions live in `home-assistant/predictions.mts`; what each
+command predicts is beside it in the catalog. A key that only sends something
+with no state to read back — a scene, the desk presets, wake-on-LAN — predicts
+nothing and shows no arc.
+
 Tiles have a lifecycle. `mount(host)` is called when a tile becomes visible on
 an attached deck and `unmount()` when its page navigates away or the deck
 disconnects. While mounted a tile may keep its own state, subscribe to the
 `ControlModel` (`state.mts`) or watch Home Assistant entities to react to
-changes, call `host.invalidate()` to repaint just its own key, and
-`host.changePage(delta)` to navigate. Ordinary repaints are event-driven — any model
-change schedules a full redraw, debounced at 50 ms — so an **animated** tile
+changes, and call `host.invalidate()` to repaint just its own key. Ordinary
+repaints are event-driven — a model change repaints at once, and any further
+changes within the next 50 ms are gathered into one pass behind it — so an
+**animated** tile
 runs its own timer between state changes: `VoiceTile` subscribes to the model,
 starts an animation timer while a voice pipeline is live, and accumulates the
 `deltaTime` its `draw(surface, deltaTime)` is handed into its animation phase.
@@ -372,6 +402,8 @@ in the layout.
 | `turn_on`         | Turn an entity on. A cover opens.                                 |
 | `turn_off`        | Turn an entity off. A cover closes.                               |
 | `activate`        | Activate a scene or run a script, which have no matching "off".   |
+| `press`           | Press a button entity: a desk preset, a wake-on-LAN button.       |
+| `climate_mode`    | Step a thermostat to the next mode it offers: off, auto, heat.    |
 | `play_media`      | Play a media id on a media player, such as a saved playlist.      |
 | `media_play_pause`| Play or pause a media player, from the state it reports.          |
 | `media_next`      | Skip a media player to the next track.                            |
@@ -394,9 +426,11 @@ behind the entity you pass, which the client resolves once from the entity
 registry and remembers. Pass the satellite (`assist_satellite.office_amp`), not a
 `timer` helper.
 
-A mistyped command is a compile error and a mistyped entity id fails `make test`,
-either from `describeActionProblem` or — for a tile holding several entities,
-such as the scene cycle — from the tile's own constructor.
+A mistyped command is a compile error. A malformed entity id throws from the
+tile's own constructor as the layout is built, which the deck bundle check in
+`make test` runs. An id that is well formed but does not exist in Home Assistant
+is caught by nothing: the key draws unknown, so check a new one against the
+instance.
 
 Entity ids are compiled into `layout.mts` alongside the keys that use them,
 gathered in the `HA` block at the top of the file. Which fan a key toggles is
@@ -404,12 +438,8 @@ part of what the key is; only the connection itself is inventory configuration.
 
 ## Nothing — `type: noop`
 
-Does nothing. Use the `none()` binding to blank a dial direction you do not
-want bound.
-
-```ts
-new ActionDial({ label: 'MONITOR', right: volume('up'), left: none(), readout: 'LEVEL' })
-```
+Does nothing, and is what a dial's own turn and press carry when their behaviour
+lives in the dial rather than the catalog.
 
 ## Key and dial feedback
 
@@ -419,14 +449,14 @@ configuration. Everything else keeps the label and colour you configured.
 
 | Bound action                        | While active                                                           |
 |-------------------------------------|------------------------------------------------------------------------|
-| `lva` / `mic_mute`                  | Label becomes `MIC OFF`, background red.                               |
+| `lva` / `mic_mute`                  | Label becomes `MIC OFF`, background red, on an otherwise neutral key.  |
 | `lva` / `start_listening`           | Background cyan while the pipeline is running.                         |
 | `lva` / `listen_toggle`             | Label becomes `CANCEL`, background cyan while the pipeline is running. |
 | `audio` route (`on`/`off`/`toggle`) | Label gains ` ON` or ` OFF`, background green when on.                 |
 
 ## Dials
 
-Each knob is a **`Dial`** — an interface in `streamdeck/dials/dial.mts`, with one
+Each knob is a **`Dial`** — an interface in `streamdeck/dial.mts`, with one
 implementing class per file in `streamdeck/dials/`. A dial is the rotary
 counterpart of a tile: it owns what turning and pressing it does *and* what it
 reads out, so reordering the dials in `layout.mts` keeps every readout correct
@@ -446,24 +476,20 @@ the content of that face:
 
 | Dial          | What it is                                                                                                                                           |
 |---------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ActionDial`  | The default: a fixed name, up to three bindings, and a readout it is told. Also how a knob is held open — bound to nothing and saying so.            |
 | `VolumeDial`  | The music level, read from the audio manager's reported state. While the manager is unreachable it reads `WAITING FOR AUDIO` and a turn or press does nothing. `MUTED` is its own reading, and an empty bar. While Assist is live (wake through TTS, or a ringing timer) it relabels to `VOICE` and steers the voice level instead, so a shout can be turned down as it happens without touching the music. |
 | `MediaDial`   | Transport through the Music Assistant player: skip with a turn, play or pause with a press, and read `PLAYING` / `PAUSED` from the player.           |
-| `PageDial`    | Pages the key grid — turn to move between pages — and reads out the page you land on. Takes over the job the bottom-corner keys used to do.          |
+| `PageDial`    | Pages the key grid — turn to move between pages — and reads out the page you land on, under `PAGE 2 OF 3`.                                           |
 | `BrightnessDial` | The panel's own knob, lent by the `BRIGHTNESS` key. It turns whichever number is deciding the level: `brightLux` while auto brightness is following the room (reading `FULL AT 500 LX`, stepping through notches that crowd near an unlit room and open out towards daylight), and the panel percent itself once auto is off. Pressing switches between the two. |
 | `DynamicDial` | The shared knob. A playlist key hands it a `Dial` to delegate to; a room key hands it the `Dial` its entity's domain builds (`entityDial`).           |
 
-Write a new `Dial` class when a knob needs a reading it has to work out for
-itself; use `ActionDial` when it can be told.
+The four dials as shipped, left to right:
 
-The four dials as shipped:
-
-| Dial      | Turn left / right                           | Press              |
-|-----------|---------------------------------------------|--------------------|
-| `VOLUME`  | Music level down / up; the voice level while Assist is live | Mute               |
-| `MEDIA`   | Previous / next track                       | Play/pause         |
-| `PAGE`    | Previous / next page of keys                | Back to `HOME`     |
-| *dynamic* | Whatever the last room key you pressed does | Toggle that entity |
+| Dial      | Turn left / right                           | Press              | Reads out on |
+|-----------|---------------------------------------------|--------------------|--------------|
+| *dynamic* | Whatever the key that is glowing lends it   | That key's second press | the stage |
+| `MEDIA`   | Previous / next track                       | Play/pause         | nothing (the now-playing face already shows it) |
+| `PAGE`    | Previous / next page of keys                | Back to `HOME`     | the stage |
+| `VOLUME`  | Music level down / up; the voice level while Assist is live | Mute               | the panel above it |
 
 All media transport — skip, shuffle, and play/pause alike — goes through the
 Music Assistant player rather than LVA: the LVA media player is the satellite's
@@ -473,17 +499,17 @@ the speakers are playing.
 ### The dynamic dial
 
 Three dials are fixed, because a knob you have to look at before turning is a
-knob you stop using. The fourth is the opposite bargain: it has no job of its
+knob you stop using. The first is the opposite bargain: it has no job of its
 own and controls whatever you last pressed, so one dial covers every dimmable,
 variable-speed, part-open thing in the room without the deck growing a dial per
 device.
 
-Pressing `LIGHTS`, `FAN`, or `BLINDS` on the ROOM page does two things: it flips
-the entity as it always did, and it hands that entity to the dial. The strip
-shows the new readout straight away, so the thing you just pressed is also the
-thing under your hand, and the key that holds the dial draws a cyan stripe along
-its top edge — the same colour as the dial's own bar — so you can see which of
-the three the knob will move without turning it to find out.
+Pressing `LIGHTS`, `FAN`, `BLINDS`, or `HEAT` hands that entity to the dial
+without changing it. The strip shows the readout straight away and the key
+glows cyan — the same colour as the dial's own bar — so you can see what the
+knob will move without turning it to find out. A second press, on the key or
+the knob, is what acts: it toggles the light, fan, or blinds, and steps the
+radiator to its next mode.
 
 What turning it does comes from the entity's own domain, which `DynamicDial`
 derives itself (`streamdeck/dials/dynamic-dial.mts`) exactly as the toggle
@@ -494,6 +520,7 @@ service does:
 | `light` | Brightness down / up      | Brightness, or `ON` / `OFF`        |
 | `fan`   | Speed down / up           | Speed, or `ON` / `OFF`             |
 | `cover` | Close / open by position  | How far open, or `OPEN` / `CLOSED` |
+| `climate` | Target temperature down / up, by the thermostat's own step | The target, `19.5°`, with ` OFF` after it while the thermostat is off |
 
 Each detent nudges the cached level so the strip and key move under your hand at
 once, but the device command is debounced (`EntityLevel` in
@@ -504,8 +531,7 @@ goes through `HomeAssistantService.patch`, which overwrites the cached state
 until Home Assistant echoes the real one back.
 
 A domain that is absent from that table has nothing worth turning, so a key for
-one — the desk PC switch — claims no dial when pressed and leaves the last claim
-in place. Give a key the dial by passing `dial: dynamic` to its
+one — the PC key — claims no dial and acts on the first press. Give a key the dial by passing `dial: dynamic` to its
 `EntityToggleTile` in the layout; a new domain becomes turnable by adding a row
 to `DIAL_DOMAINS` with how to read, step, set, and optimistically cache its
 level.
@@ -514,88 +540,115 @@ Before anything has been pressed the dial reads `CONTROL` / `PICK A KEY`, and an
 unreachable Home Assistant reads `--` rather than a light turned all the way
 down — the same rule the keys follow.
 
-A room key's claim is **sticky**: it stays under the knob while you page away, so
-you can adjust a light from any page until you claim something else. A
-`PlaylistTile`'s claim is **transient** — a modal "pick one now" (the key glows,
-`streamdeck/dials/selection-dial.mts`) — so it times out after 15 seconds of no
-turning, is dropped the instant a different dial is touched, and releases as soon
-as it is confirmed. The two are the same `claim(...)` call with one flag; a tile
-that wants the same pick-then-confirm hands the shared dial a `SelectionDial` and
-draws `drawActiveGlow` while it holds it.
+Every claim is **transient**: it times out after 15 seconds without a turn, is
+dropped the instant a different dial or key is touched (that touch does nothing
+else), and is released when its key's page is left. A picker — playlist, scene,
+desk — also releases as soon as it is confirmed, while a live adjuster — a
+light, the radiator, a level — stays armed so the knob keeps working. A tile
+that wants the pick-then-confirm hands the shared dial a `SelectionDial`
+(`streamdeck/selection-dial.mts`) and draws `drawActiveGlow` while it holds it.
 
 ## The touch strip
 
-The strip is one full-width display rather than four dial labels. Which of its
-**screens** is showing is decided by `apps/controller/src/streamdeck/strip.mts`,
-in this order:
+The strip is two faces side by side. The right quarter is the **panel**, which
+never changes what it is for; the left three quarters are the **stage**, which
+shows whatever matters now.
 
-| Showing      | When                                               | What it looks like                                                  |
-|--------------|----------------------------------------------------|---------------------------------------------------------------------|
-| Dial readout | For 2.5 s after a dial was last turned or pressed, or the whole time a key is mid-pick on the shared dial | The dial's name, its readout, and a bar for a dial with a level     |
-| Notification | While a message pushed from Home Assistant is live | Its heading and message on its own colour, with a draining time bar |
-| Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
-| Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
-| Now playing  | A track is playing or paused                       | A play/pause button at the left edge, the track title and credit (scrolling only when too long, tap to reveal shuffle/repeat/back), a clock at the right edge, and a position bar |
-| Idle clock   | The player is stopped (nothing playing)            | The time centred, with the current outdoor conditions beside it |
+```text
+[ stage: 600 px — now playing, weather, notifications, dial readouts ][ panel: 200 px ]
+```
 
-While `make provision` runs, none of the above shows: the controller is
-restarted into provisioning mode, which darkens every key and gives the whole
+### The panel
+
+The panel always shows the time and date, a column of status icons, and a
+volume bar down its right edge, filled from the bottom to the music level. It
+belongs to the volume knob, the fourth dial, which sits beneath it: turning
+that knob swaps the time for `VOLUME 45%` (or `VOICE 60%` while Assist is
+live, `MUTED`, or `WAITING FOR AUDIO`), lights the bar cyan, and puts the time
+back 2.5 s after the last detent. Nothing else on the strip moves, so turning
+the volume never hides a notification or what is playing. **Tapping the panel
+does nothing**: it is a readout, not a button. The time reads 24- or 12-hour
+from `CLOCK_FORMAT` in `layout.mts`.
+
+The panel is `screens/clock-panel.mts`, and the strip draws it into its own
+200×100 surface beside the stage's 600×100 one. While `make provision` runs the
+strip has no panel: provisioning mode darkens every key and gives the whole
 strip to **UPDATING** (a turning amber arrow over a sweeping bar), or to a red
 **UPDATE FAILED** once a task has failed. Keys and dials do nothing until the
 run restarts it back into the app.
 
-A hand on a knob wins over a live notification — feedback you cannot see while
-turning is no feedback — and the notification comes back when the hold expires.
-
 ### Status icons
 
-The idle clock carries a row of system-health icons at its left edge: network
-(wifi), Home Assistant (home), the microphone (mic), and audio (volume). The
-audio icon is the audio manager's control socket, the one audio service the
-controller talks to. A cyan usb icon joins the row only while a computer is
-actively streaming audio to the USB-C gadget port, and disappears when playback
-stops or the cable is pulled: it is the manager's `sources.usb.available`,
-which is true exactly while the inputs app has a USB stream on the bus,
-switched on or not. It cannot mean merely "plugged in": the VBUS-blocked port
-never reports an unplug, so an idle connection and a missing one are
-indistinguishable. Healthy icons sit dim. A failed subsystem turns its icon red
-and pulses it, and the loss also posts a strip banner ("HOME ASSISTANT LOST");
-recovery is silent, the icon simply stops flashing. A mute is red too but
-steady, since it is deliberate rather than a failure: the mic and volume icons
-are drawn crossed out while the microphone or the volume is muted. The
-now-playing face has no room for the full row and shows only the red icons,
-tucked under the clock. A deployment without Home Assistant configured keeps
-that icon healthy rather than flagging an integration that was never set up.
+The column, top to bottom:
+
+| Icon | Means |
+|------|-------|
+| Connection (wifi) | Red and pulsing while the network or Home Assistant is lost |
+| Mic | Red and crossed out while the microphone is muted |
+| Output (speaker) | Red and crossed out while the volume is muted; red and pulsing while the audio manager is unreachable |
+| Source | What is feeding the speakers: `usb` while a computer is streaming to the USB-C gadget port, `cable` while aux is switched on, otherwise the house (Music Assistant through Home Assistant) |
+
+Healthy icons sit dim; an outside input shows cyan. A loss also posts a stage
+banner ("HOME ASSISTANT LOST"); recovery is silent, the icon simply stops
+pulsing. A mute is red but steady, since it is deliberate rather than a failure.
+USB counts only while audio is actually streaming: the VBUS-blocked port never
+reports an unplug, so an idle connection and a missing one are
+indistinguishable. During boot, while the stage still shows STARTING UP, the
+column does not pulse: the start-up face is already saying what is pending. A
+deployment without Home Assistant configured keeps the connection icon healthy
+rather than flagging an integration that was never set up.
 
 While the audio manager is unreachable, usually for the few seconds a deploy
 or provision restarts it, the deck refuses every audio change rather than
-queuing it. The audio icon turns red and the `AUDIO LOST` banner shows the
+queuing it. The output icon turns red and the `AUDIO LOST` banner shows the
 moment the socket drops, not at the next health sample. Every audio key and
 dial says it is waiting, and none of them moves. A press made then is lost, so
-press again once the icon stops flashing. On reconnect the deck adopts the
+press again once the icon stops pulsing. On reconnect the deck adopts the
 levels the manager restored, which is what lets a provisioned default win.
 
+### The stage
+
+Which of its **screens** the stage shows is decided by
+`apps/controller/src/streamdeck/strip.mts`, in this order:
+
+| Showing      | When                                               | What it looks like                                                  |
+|--------------|----------------------------------------------------|---------------------------------------------------------------------|
+| Dial readout | For 2.5 s after dial 1, 2 or 3 was last turned or pressed, or the whole time a key is mid-pick on the shared dial | The dial's name, its readout, and a bar for a dial with a level |
+| Notification | While a message pushed from Home Assistant is live | Its heading and message on its own colour, with a draining time bar |
+| Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
+| Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
+| Now playing  | A track is playing or paused                       | A play/pause button at the left edge, the track title and credit (scrolling only when too long, tap to reveal shuffle/repeat/back), and a position bar |
+| Weather      | The player is stopped (nothing playing)            | The outdoor conditions: icon, temperature and a word, centred |
+
+A hand on a knob wins over a live notification — feedback you cannot see while
+turning is no feedback — and the notification comes back when the hold expires.
+The volume knob is the exception, because its readout is the panel's.
+
+A tap on the stage presses the dial beneath it (dials 1–3), unless the face
+showing owns that spot — the now-playing buttons, the stopped-media pill — or a
+notification is showing, in which case the tap acknowledges it.
+
 Each screen is a class in `streamdeck/screens/`, the strip's equivalent of a
-tile: it paints the whole 800×100 face and may run the same `mount`/`unmount`
-lifecycle, watching an entity and asking for animation frames. The resting face
-is three screens rather than one — `StartingScreen` while the stack is still
-coming up, `NowPlayingScreen` while a track is playing or paused, and
-`IdleScreen` (the clock) once the player is stopped. The controller now starts
+tile: it paints its whole surface — the 600×100 stage — and may run the same
+`mount`/`unmount` lifecycle, watching an entity and asking for animation frames.
+The resting face is three screens rather than one — `StartingScreen` while the
+stack is still coming up, `NowPlayingScreen` while a track is playing or paused,
+and `IdleScreen` (the weather) once the player is stopped. The controller starts
 well before the audio manager and voice assistant are ready, so without the
-first of those the panel's opening face would be a row of red fault icons,
-which reads as broken rather than busy; it latches off for good once everything
-has connected once, so a later outage is reported as the fault it is. The strip
-is handed all three and shows the first whose `applies()` returns true; all stay mounted, so
-the one not showing keeps watching its entity and swaps the strip over the moment
-a track starts or stops. `AnnouncementScreen` sits above the resting faces as an
-alert: it applies while the LVA media player reports itself playing, which is the
-same event that ducks the music, and steps aside for a dial hold or a
-notification exactly as the resting faces do. `NowPlayingScreen` watches the media player entity
-itself, so the strip keeps working on pages where no key happens to watch it. Its
-title and credit are left-aligned; a title too wide for the text region is drawn
-smaller, and scrolls once even the smallest size will not fit; a playing track
-repaints once a second so its position bar creeps forward, since Music Assistant
-reports a position once and then says nothing.
+first of those the opening face would read as broken rather than busy; it
+latches off for good once everything has connected once, so a later outage is
+reported as the fault it is. The strip is handed all three and shows the first
+whose `applies()` returns true; all stay mounted, so the one not showing keeps
+watching its entity and swaps the stage over the moment a track starts or
+stops. `AnnouncementScreen` sits above the resting faces as an alert: it
+applies while the LVA media player reports itself playing, which is the same
+event that ducks the music, and steps aside for a dial hold or a notification
+exactly as the resting faces do. `NowPlayingScreen` watches the media player
+entity itself, so the stage keeps working on pages where no key happens to watch
+it. Its title and credit are left-aligned; a title too wide for the text region
+is drawn smaller, and scrolls once even the smallest size will not fit; a
+playing track repaints once a second so its position bar creeps forward, since
+Music Assistant reports a position once and then says nothing.
 
 The left edge of the now-playing face carries the play/pause button — the glyph
 is lit while playing — and tapping it runs on the Music Assistant player, exactly
@@ -604,20 +657,15 @@ transport extras: a back button on the left that just dismisses the row, then
 shuffle and repeat (off, then all, then one — its glyph lit whenever it is not
 off, with a `1` while it repeats one). Shuffle and repeat reflect and set their
 state the same way; the row also fades back to the title a few idle seconds after
-the last tap. The right edge carries a clock, so a glance at the strip always
-tells the time; a tap on the clock falls through to the dial in that zone.
+the last tap.
 
-`IdleScreen` is the resting face when the player is stopped: the time centred,
-with the current outdoor conditions beside it — read from the `weather.` entity
-it is given — rather than a "nothing playing" placeholder. The clock needs
-nothing but its own wall clock, so it still works with no Home Assistant
-configured; the weather simply stays away then. It reads 24- or 12-hour from the
-`clockFormat` the layout hands both strip faces — `12h` adding a small AM/PM
-riding against the top of the time — so the two clocks always agree. Paused
-counts as playing here —
-it keeps its track, so the strip stays on the now-playing face — and only a
-genuinely stopped player falls through to the clock. There is nothing to act on
-then, so a tap anywhere falls through to the dial beneath.
+`IdleScreen` is the resting face when the player is stopped: the current outdoor
+conditions, read from the `weather.` entity it is given, rather than a "nothing
+playing" placeholder. With no weather entity or no Home Assistant the stage is
+simply dark, since the panel already has the time. Paused counts as playing
+here — it keeps its track, so the stage stays on the now-playing face — and only
+a genuinely stopped player falls through to the weather. If the player still
+holds a track, a note pill at the left edge brings the now-playing face back.
 
 A tapped button flashes — it lights and fades over about a fifth of a second —
 so a press is acknowledged rather than only its result. This is as close to a
@@ -663,7 +711,7 @@ missed rather than delivered late, which is the right behaviour for a doorbell.
 Nothing needs configuring on the Pi: the event name is compiled in
 (`apps/controller/src/home-assistant/notifications.mts`) and the existing
 Home Assistant connection carries it. To try one without a Pi, run
-`make playground` and use the notification buttons in the Home Assistant panel.
+`make playground` and use its notification buttons.
 
 ## Standby and sleep
 
@@ -729,8 +777,8 @@ export const SLEEP = {
 The policy itself is `streamdeck/sleep.mts`; the renderer follows `state.panel`
 exactly as it follows a deck being unplugged, and `control-surface.mts` maps the
 same field onto the USB power switch. To
-watch it without a Pi, run `make playground` and use the **leave room** and
-**enter room** buttons in the Home Assistant panel.
+watch the standby half without a Pi, run `make playground`: it dims after
+thirty idle seconds, draws the deck dimmed, and logs the touch that wakes it.
 
 ## Auto brightness
 
@@ -868,6 +916,6 @@ page dial reads out.
 2. For a voice or Home Assistant action, declare its `run` behaviour in the
    catalog entry itself. The compiler requires this — a catalogued action with
    no behaviour fails the build.
-3. Document it in the table above; a test fails if it is missing here.
+3. Document it in the table above.
 4. Bind it in `apps/controller/src/streamdeck/layout.mts`.
 5. Run `make test`.

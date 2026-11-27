@@ -13,13 +13,25 @@ const KEY_COUNT = 8
 const KEY_SIZE = 120
 const LCD_WIDTH = 800
 const LCD_HEIGHT = 100
+const BYTES_PER_PIXEL = 4
 /** Coalesces the eight per-key writes of one render into a single push. */
 const FLUSH_MILLISECONDS = 20
 
 export const DECK_GEOMETRY = {keyCount: KEY_COUNT, keySize: KEY_SIZE, lcdWidth: LCD_WIDTH, lcdHeight: LCD_HEIGHT}
 
+/**
+ * The members of the device the controller drives. Naming them is what makes
+ * the compiler hold the fake to the library's own signatures: a write the
+ * renderer starts using has to be added here before the fake can stand in for
+ * it, rather than failing as "not a function" on a running playground.
+ */
+type DrivenDeck = Pick<
+    StreamDeck,
+    'PRODUCT_NAME' | 'setBrightness' | 'fillKeyBuffer' | 'fillLcd' | 'fillLcdRegion' | 'resetToLogo' | 'close'
+>
+
 /** The fake device handed to the deck loop, one per "plug in". */
-class FakeStreamDeck extends EventEmitter {
+class FakeStreamDeck extends EventEmitter implements DrivenDeck {
     readonly PRODUCT_NAME = 'Stream Deck + (playground)'
     closed = false
 
@@ -31,12 +43,20 @@ class FakeStreamDeck extends EventEmitter {
         this.owner.setBrightness(percent)
     }
 
-    async fillKeyBuffer(index: number, buffer: Buffer, _options?: unknown): Promise<void> {
-        this.owner.writeKey(index, buffer)
+    async fillKeyBuffer(index: number, buffer: Uint8Array): Promise<void> {
+        this.owner.writeKey(index, Buffer.from(buffer))
     }
 
-    async fillLcd(_x: number, buffer: Buffer, _options?: unknown): Promise<void> {
-        this.owner.writeLcd(buffer)
+    async fillLcd(_lcdIndex: number, buffer: Uint8Array): Promise<void> {
+        this.owner.writeLcd(Buffer.from(buffer))
+    }
+
+    async fillLcdRegion(_lcdIndex: number, x: number, y: number, buffer: Uint8Array, size: {width: number; height: number}): Promise<void> {
+        this.owner.writeLcdRegion(x, y, buffer, size.width, size.height)
+    }
+
+    async resetToLogo(): Promise<void> {
+        this.owner.blank()
     }
 
     async close(): Promise<void> {
@@ -104,13 +124,33 @@ export class FakeDeckHardware {
         this.scheduleFlush()
     }
 
+    /**
+     * A band of the strip, written over what the panel retains — the renderer
+     * sends only the rows and columns that changed between two frames.
+     */
+    writeLcdRegion(x: number, y: number, buffer: Uint8Array, width: number, height: number): void {
+        const lcd = Buffer.from(this.lcd ?? Buffer.alloc(LCD_WIDTH * LCD_HEIGHT * BYTES_PER_PIXEL))
+        for (let row = 0; row < height; row += 1) {
+            const from = row * width * BYTES_PER_PIXEL
+            lcd.set(buffer.subarray(from, from + width * BYTES_PER_PIXEL), ((y + row) * LCD_WIDTH + x) * BYTES_PER_PIXEL)
+        }
+        this.lcd = lcd
+        this.lcdDirty = true
+        this.scheduleFlush()
+    }
+
+    /** The firmware logo a released panel falls back to, which here is nothing. */
+    blank(): void {
+        this.keys.clear()
+        this.lcd = null
+        this.bus.clearFrame()
+    }
+
     detach(device: FakeStreamDeck): void {
         if (this.device !== device) return
         this.device = null
         this.attached = false
-        this.keys.clear()
-        this.lcd = null
-        this.bus.clearFrame()
+        this.blank()
         this.bus.log('deck', 'note', 'deck detached')
     }
 
@@ -129,7 +169,7 @@ export class FakeDeckHardware {
     }
 
     rotateDial(index: number, amount: number): void {
-        this.bus.log('deck', 'in', `dial ${index} turned ${amount > 0 ? 'right' : 'left'}`)
+        this.bus.log('deck', 'in', `dial ${index} turned ${amount > 0 ? 'right' : 'left'}${Math.abs(amount) > 1 ? ` x${Math.abs(amount)}` : ''}`)
         this.device?.emit('rotate', {type: 'encoder', index}, amount)
     }
 

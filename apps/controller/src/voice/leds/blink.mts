@@ -5,7 +5,6 @@ import {LED_COUNT} from '../../types.mjs'
 
 const PERIOD_MILLISECONDS = 800
 
-/** The whole ring flashing on and off, for something that wants answering. */
 export class Blink implements LedAnimation {
     readonly color: number
     readonly periodMs: number

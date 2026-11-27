@@ -15,8 +15,13 @@
             --accent: #4fd1e5;
             --ok: #34d399;
             --bad: #f87171;
-            /* Replaced at startup with 1 / devicePixelRatio. */
+            --warn: #fbbf24;
+            /* Set by fitDeck(): the size picked in the header, shrunk when the
+               window is narrower than the deck. */
             --deck-scale: 1;
+            /* How bright the panel is drawn, from the brightness the controller set. */
+            --panel-light: 1;
+            color-scheme: dark;
         }
 
         * {
@@ -81,49 +86,115 @@
             box-shadow: 0 0 8px var(--ok);
         }
 
-        /* The left column is sized by the deck, which is drawn at a fixed pixel size
-           and so cannot be narrowed. */
+        /* The one control that decides whether a click reaches the real house. */
+        .pill.house {
+            cursor: pointer;
+            color: var(--text);
+        }
+
+        .pill.house .dot {
+            background: var(--ok);
+        }
+
+        .pill.house.live {
+            border-color: var(--warn);
+            color: var(--warn);
+        }
+
+        .pill.house.live .dot {
+            background: var(--warn);
+            box-shadow: 0 0 8px var(--warn);
+        }
+
+        header button {
+            background: none;
+            color: var(--dim);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 3px 10px;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        header button:hover {
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+
+        /* Two columns while the window has room for the deck beside the controls,
+           one otherwise; fitDeck() decides and sets `stacked` on the body, because
+           the deck's width is a number of device pixels and not something a media
+           query can know. */
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
         main {
-            display: grid;
-            grid-template-columns: min-content minmax(360px, 1fr);
+            display: flex;
             gap: 18px;
             padding: 18px 20px;
-            align-items: start;
+            align-items: flex-start;
         }
 
-        @media (max-width: 1100px) {
-            main {
-                grid-template-columns: 1fr;
-            }
+        main > div {
+            min-width: 0;
         }
 
-        /* On a wide screen the two columns fill the window and scroll on their own,
-           so the log always ends at the bottom edge instead of running off it. */
-        @media (min-width: 1101px) {
-            main {
-                height: calc(100vh - 58px);
-            }
+        main > .controls {
+            flex: 1;
+        }
 
-            main > div {
-                height: 100%;
-                min-height: 0;
-            }
+        /* Side by side, the columns fill the window and scroll on their own, so
+           the log always ends at the bottom edge instead of running off it. */
+        body:not(.stacked) {
+            height: 100vh;
+        }
 
-            main > div:first-child {
-                overflow-y: auto;
-            }
+        body:not(.stacked) main {
+            flex: 1;
+            min-height: 0;
+            align-items: stretch;
+        }
 
-            main > div:last-child {
-                display: flex;
-                flex-direction: column;
-            }
+        body:not(.stacked) main > div {
+            overflow-y: auto;
+        }
 
-            main > div:last-child > section:last-child {
-                flex: 1;
-                min-height: 0;
-                display: flex;
-                flex-direction: column;
-            }
+        body:not(.stacked) main > .controls {
+            display: flex;
+            flex-direction: column;
+        }
+
+        body:not(.stacked) main > .controls > section:last-child {
+            flex: 1;
+            min-height: 260px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Stacked, the deck stays pinned to the top of the window: every control
+           below it exists to change what the deck shows. */
+        body.stacked main {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 12px;
+        }
+
+        body.stacked .deck-section {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, .5);
+        }
+
+        body.stacked .deck {
+            margin: 0 auto;
+        }
+
+        body.stacked #log {
+            max-height: 50vh;
         }
 
         section {
@@ -163,7 +234,8 @@
         /* An asleep panel: the deck is still attached and still listening, its
            display is simply switched off because the room is empty. */
         .deck .keys, .deck .lcd {
-            transition: opacity 200ms ease;
+            transition: opacity 200ms ease, filter 200ms ease;
+            filter: brightness(var(--panel-light));
         }
 
         .deck.asleep .keys, .deck.asleep .lcd {
@@ -260,6 +332,10 @@
         .dial button:hover {
             border-color: var(--accent);
             color: var(--accent);
+        }
+
+        .key:focus-visible, .dial button:focus-visible {
+            outline: 2px solid var(--accent);
         }
 
         .unplugged {
@@ -396,7 +472,7 @@
 
         .line {
             display: grid;
-            grid-template-columns: 8ch 7ch 1ch 1fr;
+            grid-template-columns: 8ch 6ch 1ch 1fr;
             gap: 8px;
             padding: 1px 0;
             white-space: pre-wrap;
@@ -404,7 +480,7 @@
         }
 
         .line .t {
-            color: #3f4d5f;
+            color: #6b7c93;
             white-space: nowrap;
         }
 
@@ -453,6 +529,14 @@
         .c-duck {
             color: #fb923c;
         }
+
+        .c-home-assistant {
+            color: #fbbf24;
+        }
+
+        .c-remote {
+            color: #f9a8d4;
+        }
     </style>
 </head>
 <body>
@@ -460,6 +544,9 @@
     <h1>Pimus controller playground</h1>
     <span style="color:var(--dim)">fake hardware &middot; real controller</span>
     <div class="pills">
+        <button id="size" title="draw the deck at one deck pixel per screen pixel, or doubled"></button>
+        <span class="pill house" id="pill-house" role="button" tabindex="0"
+              title="whether a key press reaches the real Home Assistant"><span class="dot"></span><span></span></span>
         <span class="pill" id="pill-deck"><span class="dot"></span>deck</span>
         <span class="pill" id="pill-lva"><span class="dot"></span>voice</span>
         <span class="pill" id="pill-audio"><span class="dot"></span>audio</span>
@@ -468,17 +555,15 @@
 
 <main>
     <div>
-        <section>
-            <h2>Stream Deck +</h2>
+        <section class="deck-section">
+            <h2>Stream Deck + <span id="panel" style="float:right;letter-spacing:.04em"></span></h2>
             <div class="deck">
                 <div class="keys" id="keys"></div>
                 <div class="lcd" id="lcd">
                     <canvas width="800" height="100"></canvas>
                 </div>
                 <div class="dials" id="dials"></div>
-                <div class="unplugged" id="hint">click a key to press it &middot; keys 1-8 on your keyboard &middot;
-                    scroll a dial to turn it
-                </div>
+                <div class="unplugged" id="hint"></div>
             </div>
         </section>
 
@@ -492,7 +577,7 @@
         </section>
     </div>
 
-    <div>
+    <div class="controls">
         <section>
             <h2>Inject</h2>
             <div class="row" id="inject"></div>
@@ -507,6 +592,9 @@
 
             <h2 style="margin-top:14px">Notifications</h2>
             <div class="row" id="notify"></div>
+
+            <h2 style="margin-top:14px">Show an entity as</h2>
+            <div class="row" id="entities"></div>
         </section>
 
         <section>
@@ -523,6 +611,9 @@
 <script>
     const KEY_SIZE = 120
     const LCD = {w: 800, h: 100}
+    const FLICK_DETENTS = 5
+    const WHEEL_GATHER_MILLISECONDS = 60
+    const HINT = 'click a key or press 1-8 · scroll a dial to turn it, shift-click an arrow to flick it · click the strip to tap it'
     // Mirrors LED_COUNT in the controller's types.mts: the ReSpeaker ring has
     // exactly twelve LEDs.
     const LED_COUNT = 12
@@ -581,13 +672,14 @@
     for (let index = 0; index < 8; index += 1) {
         const button = document.createElement('button')
         button.className = 'key'
-        button.title = `key ${index}`
+        button.dataset.key = index
+        button.title = `key ${index + 1}`
         const canvas = document.createElement('canvas')
         canvas.width = KEY_SIZE
         canvas.height = KEY_SIZE
         const badge = document.createElement('span')
         badge.className = 'idx'
-        badge.textContent = index
+        badge.textContent = index + 1
         button.append(canvas, badge)
         button.addEventListener('click', () => post({kind: 'key', index}))
         keysEl.append(button)
@@ -605,22 +697,33 @@
     for (let index = 0; index < 4; index += 1) {
         const cell = document.createElement('div')
         cell.className = 'dial'
-        cell.innerHTML = `<button data-turn="left">&#9664;</button>`
-            + `<button class="knob" data-turn="press" title="press dial ${index}"></button>`
-            + `<button data-turn="right">&#9654;</button>`
+        cell.dataset.dial = index
+        cell.innerHTML = `<button data-turn="left" title="turn dial ${index + 1} left" aria-label="turn dial ${index + 1} left">&#9664;</button>`
+            + `<button class="knob" data-turn="press" title="press dial ${index + 1}" aria-label="press dial ${index + 1}"></button>`
+            + `<button data-turn="right" title="turn dial ${index + 1} right" aria-label="turn dial ${index + 1} right">&#9654;</button>`
         cell.addEventListener('click', (event) => {
             const direction = event.target.dataset.turn
-            if (direction) post({kind: 'dial', index, direction})
+            if (direction) post({kind: 'dial', index, direction, amount: event.shiftKey ? FLICK_DETENTS : 1})
         })
+        // The device reports a spin as one event carrying several detents, so a
+        // swipe is gathered into one rather than sent as dozens of single steps.
+        let wheel = 0
+        let wheelTimer = null
         cell.addEventListener('wheel', (event) => {
             event.preventDefault()
-            post({kind: 'dial', index, direction: event.deltaY > 0 ? 'right' : 'left'})
+            wheel += Math.sign(event.deltaY)
+            if (wheelTimer) return
+            wheelTimer = setTimeout(() => {
+                wheelTimer = null
+                if (wheel !== 0) post({kind: 'dial', index, direction: wheel > 0 ? 'right' : 'left', amount: Math.abs(wheel)})
+                wheel = 0
+            }, WHEEL_GATHER_MILLISECONDS)
         }, {passive: false})
         dialsEl.append(cell)
     }
 
     document.addEventListener('keydown', (event) => {
-        if (event.target.tagName === 'INPUT') return
+        if (event.target.tagName === 'INPUT' || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
         const index = '12345678'.indexOf(event.key)
         if (index >= 0) post({kind: 'key', index})
     })
@@ -681,6 +784,7 @@
     for (const [label, payload] of INJECT) {
         const button = document.createElement('button')
         button.textContent = label
+        button.dataset.inject = label
         button.addEventListener('click', () => post({kind: 'event', ...payload}))
         injectEl.append(button)
     }
@@ -721,6 +825,68 @@
         notifyEl.append(button)
     }
 
+    // --- entities ----------------------------------------------------------------
+    // Each button shows one entity in a state the house is not in, so a key's
+    // other faces can be looked at without changing the thing itself. It lasts
+    // until the real entity next reports, which puts the truth back.
+    const ENTITIES = [
+        ['radiator heating', 'climate.office_radiator', 'heat', {hvac_action: 'heating', current_temperature: 17.4, temperature: 20}],
+        ['radiator at target', 'climate.office_radiator', 'heat', {hvac_action: 'idle', current_temperature: 20.1, temperature: 20}],
+        ['radiator auto', 'climate.office_radiator', 'auto', {hvac_action: 'idle', current_temperature: 19.2, temperature: 18.5}],
+        ['radiator off', 'climate.office_radiator', 'off', {hvac_action: 'off', current_temperature: 16.8}],
+        ['radiator gone', 'climate.office_radiator', 'unavailable', {}],
+        ['desk moving', 'sensor.standing_desk_desk_status', 'Moving', {}],
+        ['desk idle', 'sensor.standing_desk_desk_status', 'Idle', {}],
+        ['desk standing', 'sensor.standing_desk_desk_height', '114.9', {}],
+        ['desk sitting', 'sensor.standing_desk_desk_height', '74.1', {}],
+        ['pc on', 'device_tracker.techmatt_pc', 'home', {}],
+        ['pc off', 'device_tracker.techmatt_pc', 'not_home', {}],
+    ]
+    const entitiesEl = document.getElementById('entities')
+    for (const [label, entity, state, attributes] of ENTITIES) {
+        const button = document.createElement('button')
+        button.textContent = label
+        button.dataset.entity = label
+        button.addEventListener('click', () => post({kind: 'entity', entity, state, attributes}))
+        entitiesEl.append(button)
+    }
+
+    // --- deck size ---------------------------------------------------------------
+    // 1x draws one deck pixel per CSS pixel; on a high-density display that is
+    // twice life size, and "device pixels" puts one deck pixel on one physical
+    // pixel instead. Either is shrunk to fit a window narrower than the deck.
+    const DECK_CHROME = 28 + 30 + 40
+    const CONTROLS_MIN = 380
+    const sizeEl = document.getElementById('size')
+    let devicePixels = localStorage.getItem('deck-size') === 'device'
+
+    function fitDeck() {
+        const wanted = devicePixels ? 1 / window.devicePixelRatio : 1
+        const sideBySide = window.innerWidth >= LCD.w * wanted + DECK_CHROME + CONTROLS_MIN + 18
+        document.body.classList.toggle('stacked', !sideBySide)
+        const room = (window.innerWidth - DECK_CHROME + (sideBySide ? 0 : 16)) / LCD.w
+        document.documentElement.style.setProperty('--deck-scale', Math.min(wanted, room).toFixed(4))
+        sizeEl.textContent = devicePixels ? 'deck: device pixels' : 'deck: 1x'
+    }
+
+    sizeEl.addEventListener('click', () => {
+        devicePixels = !devicePixels
+        localStorage.setItem('deck-size', devicePixels ? 'device' : '1x')
+        fitDeck()
+    })
+    window.addEventListener('resize', fitDeck)
+    fitDeck()
+
+    // --- the house ---------------------------------------------------------------
+
+    const houseEl = document.getElementById('pill-house')
+    let dryRun = false
+    const toggleHouse = () => post({kind: 'dry-run', enabled: !dryRun})
+    houseEl.addEventListener('click', toggleHouse)
+    houseEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') toggleHouse()
+    })
+
     // --- state panel -------------------------------------------------------------
 
     const stateEl = document.getElementById('state')
@@ -735,6 +901,17 @@
         wasAttached = Boolean(state.deckAttached)
         // Brightness 0 is a panel that has gone to sleep, not one that lost its deck.
         document.querySelector('.deck').classList.toggle('asleep', Boolean(state.deckAttached) && state.deckBrightness === 0)
+        // A dimmed panel has to look dimmed here, or the touch it spends on
+        // waking reads as a key that did nothing. Not linear: the page would be
+        // unreadable at the 15% an unlit room really sets.
+        const light = state.deckBrightness > 0 ? 0.3 + 0.7 * (state.deckBrightness / 100) : 1
+        document.documentElement.style.setProperty('--panel-light', light.toFixed(2))
+        document.getElementById('panel').textContent = state.deckAttached
+            ? `${state.page} · panel ${state.panel} ${state.deckBrightness}%`
+            : 'unplugged'
+        dryRun = Boolean(state.dryRun)
+        houseEl.classList.toggle('live', !dryRun)
+        houseEl.lastElementChild.textContent = dryRun ? 'house: dry run' : 'house: live'
         for (const [id, live] of [['deck', state.deckAttached], ['lva', state.lvaConnected], ['audio', state.audioConnected]]) {
             document.getElementById(`pill-${id}`).classList.toggle('on', Boolean(live))
         }
@@ -750,6 +927,8 @@
     <div class="cell"><div class="k">media</div>${flag(state.media)}</div>
     <div class="cell"><div class="k">ducked</div>${flag(state.ducked)}</div>
     <div class="cell"><div class="k">home assistant</div>${flag(state.homeAssistant)}</div>
+    <div class="cell"><div class="k">page</div><div class="v">${state.page}</div></div>
+    <div class="cell"><div class="k">panel</div><div class="v">${state.panel} ${state.deckBrightness}%</div></div>
     ${sources}`
     }
 
@@ -758,6 +937,7 @@
     const logEl = document.getElementById('log')
     const filterEl = document.getElementById('filter')
     const ARROW = {out: '→', in: '←', note: '·'}
+    const SHORT_CATEGORY = {'home-assistant': 'house', system: 'sys'}
     let entries = []
 
     function matches(entry) {
@@ -770,7 +950,7 @@
         const time = new Date(entry.time).toTimeString().slice(0, 8)
         const detail = entry.detail ? ` <span class="detail">${escapeHtml(entry.detail)}</span>` : ''
         return `<div class="line"><span class="t">${time}</span>`
-            + `<span class="c c-${entry.category}">${entry.category}</span>`
+            + `<span class="c c-${entry.category}">${SHORT_CATEGORY[entry.category] || entry.category}</span>`
             + `<span class="a">${ARROW[entry.direction] || ''}</span>`
             + `<span class="m">${escapeHtml(entry.message)}${detail}</span></div>`
     }
@@ -810,6 +990,7 @@
         if (payload.type === 'hello') {
             if (bootId && bootId !== payload.bootId) location.reload()
             bootId = payload.bootId
+            document.getElementById('hint').textContent = HINT
         } else if (payload.type === 'reload') location.reload()
         else if (payload.type === 'log') appendLog(payload.entry)
         else if (payload.type === 'state') renderState(payload.state)

@@ -28,7 +28,6 @@ export interface ControlSurfaceServices {
     postNotification(data: Record<string, unknown>): void
     shutdown(): void
     reboot(): void
-    /** Hand a ReSpeaker back that lost its USB power while the panel was off. */
     reattachRespeaker(): void
     sleep?: SleepDeployment
     remote?: RemoteConfig
@@ -41,14 +40,6 @@ export interface ControlSurface {
     run(): Promise<never>
 }
 
-/**
- * Everything the Stream Deck brings with it: the layout and its renderer, the
- * panel's standby and sleep behaviour, the power button that toggles it, and
- * the remote-tile listener that paints into it. This is the whole of what
- * `index.mts` imports for a deck, and it is imported only when one is
- * configured — the deck libraries and the canvas the faces are drawn on are
- * optional dependencies a deck-less unit never installs.
- */
 export function createControlSurface({
     model,
     clock,
@@ -121,8 +112,6 @@ export function createControlSurface({
             remote?.start()
             sleep.start()
             brightness.start()
-            // Sleep (off) cuts USB power, and leaving it hands a rebooted
-            // ReSpeaker back to the controller.
             let lastPanel = model.state.panel
             model.subscribe(() => {
                 const panel = model.state.panel
@@ -137,7 +126,6 @@ export function createControlSurface({
     }
 }
 
-/** The deck in the controller's provisioning mode: no sleep, no power button, no remote tiles. */
 export function createProvisioningSurface(status: ProvisioningStatus): ProvisioningSurface {
     const layout = createProvisioningLayout(status)
     const renderer = new DeckRenderer({layout, model: new ControlModel(createState())})

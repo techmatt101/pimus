@@ -7,32 +7,25 @@ import {DurationDial} from '../duration-dial.mjs'
 import {type Surface, drawText} from '../surface.mjs'
 import {drawActiveGlow, drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
 import type {ControlModel, Unsubscribe} from '../../state.mjs'
-import type {Action, HomeAssistantService, LvaSender, TimerState} from '../../types.mjs'
+import type {HomeAssistantService, LvaSender, TimerState} from '../../types.mjs'
 
 const TICK_MILLISECONDS = 500
 
 const RING_RADIUS = 40
 const RING_WIDTH = 5
 
-// One height for every reading, condensed to the ring rather than resized per
-// digit count, so the countdown does not jump between "5:00" and "10:00".
 const READING_SIZE = 30
 const READING_WIDTH = RING_RADIUS * 2 - 12
 
 export interface TimerTileConfig {
-    /** The satellite whose assistant timers this key owns. */
     satellite: string
     label?: string
-    /** How long a press starts the timer for, as seconds. */
+    /** Seconds. */
     duration?: number
 }
 
-/**
- * The amp's assistant timer, however it was set: "set a timer for five minutes"
- * and this key produce the same timer on the same device. The countdown comes
- * from the voice socket, which reports a reading rather than ticking, so the
- * tile derives the rest against the injected clock and runs its own repaint.
- */
+// The voice socket reports a timer's reading rather than ticking, so the
+// countdown runs against the injected clock.
 export class TimerTile implements Tile {
     readonly #model: ControlModel
     readonly #clock: () => number
@@ -73,18 +66,13 @@ export class TimerTile implements Tile {
         this.#armed = new ArmedControl(dial, this.#setDial, () => this.#startTimer(this.#setDial.seconds))
     }
 
-    action(): Action {
-        return {type: 'ha', command: 'timer_start', entity: this.#device}
-    }
-
     press(): void {
         // A live timer always wins the press, even over a dial armed to set a
         // new one, because it can arrive by voice while the knob is out.
         const timer = this.#timer()
         if (timer) {
             this.#armed.release()
-            // Ringing is silenced here rather than through Home Assistant, so
-            // the room goes quiet on the press and not a round trip later.
+            // Silenced over LVA, not Home Assistant, so the room goes quiet without a round trip.
             if (timer.ringing) this.#lva.send('stop_timer_ringing')
             else if (timer.active) this.#cancel.run()
             else this.#resume.run()
@@ -150,8 +138,6 @@ export class TimerTile implements Tile {
     draw(surface: Surface): void {
         const x = surface.width / 2
 
-        // Armed: no timer is running and the dial is picking a length; show that
-        // instead of the countdown, with the accent ring full to read as "ready".
         if (this.#armed.armed) {
             drawBackground(surface, '#3e2000')
             drawRing(surface, x, 1, '#4e342e')
@@ -198,7 +184,6 @@ function timerSlots(seconds: number): Record<string, number> {
     return remainder ? {minutes, seconds: remainder} : {minutes}
 }
 
-/** The countdown ring, drawn clockwise from twelve o'clock. */
 function drawRing(surface: Surface, x: number, fraction: number, color: string): void {
     if (fraction <= 0) return
     const {ctx} = surface

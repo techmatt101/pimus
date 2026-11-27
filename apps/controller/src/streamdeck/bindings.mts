@@ -10,11 +10,6 @@ import {
 import type {ControlModel} from '../state.mjs'
 import type {Action, AudioControls, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
 
-/**
- * One executable control binding: the declarative action it stands for — kept
- * for catalog indicators, dial readouts, and layout validation — paired with
- * the behaviour that closes over the one service it needs.
- */
 export interface Binding {
     action: Action
 

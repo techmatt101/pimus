@@ -59,7 +59,6 @@ export class VolumeDial implements Dial {
         return reading === undefined ? '?' : percent(reading / 100)
     }
 
-    /** A muted bar reads as empty, which is what muted sounds like. */
     level(): number | undefined {
         if (!this.#model.audio.connected) return undefined
         if (!this.#voiceHolds() && this.#model.state.volMuted) return 0

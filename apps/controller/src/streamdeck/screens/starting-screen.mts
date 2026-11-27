@@ -1,12 +1,11 @@
 import {drawIcon, drawText, measureText, type Surface} from '../surface.mjs'
-import {type Screen, STRIP_WIDTH} from './screen.mjs'
+import type {Screen} from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {HealthState} from '../../types.mjs'
 
-// Long enough to cover PipeWire, the audio graph reconcile, and the voice
-// assistant's own wait for it. After this a subsystem that is still down is a
-// fault, and the ordinary faces say so with a red status icon.
+// Covers PipeWire, the graph reconcile, and the voice assistant's own wait for
+// it; after this a subsystem still down is a fault.
 const BOOT_GRACE_MILLISECONDS = 90_000
 
 const FRAME_MILLISECONDS = 250
@@ -19,7 +18,7 @@ const TITLE_Y = 32
 const ROW_Y = 74
 const LABEL_SIZE = 20
 const ICON_SIZE = 22
-const SLOT_WIDTH = 200
+const SLOT_WIDTH = 180
 const ICON_GAP = 14
 
 const BACKDROP = '#000000'
@@ -33,14 +32,7 @@ const SUBSYSTEMS: ReadonlyArray<{ key: keyof HealthState; label: string; icon: I
     {key: 'ha', label: 'HOME', icon: 'home'},
 ]
 
-/**
- * The face the strip rests on while the stack is still coming up. It exists
- * because the controller now paints long before the audio manager, voice
- * assistant, and Home Assistant have connected: without it the first thing the
- * panel shows is a row of red fault icons, which reads as broken rather than
- * busy. It stops applying the moment everything is up, and latches off for good
- * so a later outage is reported as the fault it is.
- */
+// Latches off once everything is up, so a later outage is reported as a fault.
 export class StartingScreen implements Screen {
     readonly #model: ControlModel
     readonly #clock: () => number
@@ -75,12 +67,12 @@ export class StartingScreen implements Screen {
 
     draw(surface: Surface, deltaTime: number): void {
         surface.fill(BACKDROP)
-        drawText(surface, TITLE, {x: STRIP_WIDTH / 2, y: TITLE_Y, size: TITLE_SIZE, color: TITLE_COLOR})
+        drawText(surface, TITLE, {x: surface.width / 2, y: TITLE_Y, size: TITLE_SIZE, color: TITLE_COLOR})
 
         this.#phase += deltaTime
         const step = (this.#phase % PENDING_PERIOD_MILLISECONDS) / PENDING_PERIOD_MILLISECONDS
         const breath = 0.35 + 0.65 * (0.5 - Math.cos(step * 2 * Math.PI) / 2)
-        const left = (STRIP_WIDTH - SUBSYSTEMS.length * SLOT_WIDTH) / 2
+        const left = (surface.width - SUBSYSTEMS.length * SLOT_WIDTH) / 2
 
         SUBSYSTEMS.forEach(({key, label, icon}, slot) => {
             const ready = this.#model.state.health[key]

@@ -4,10 +4,9 @@ import type {BrightnessControls, HomeAssistantService, PanelState} from '../type
 
 export const DEFAULT_SETTLE_MILLISECONDS = 60_000
 
-/** The panel's own levels are coarse, so every reading lands on a 5% notch. */
+// The panel's own levels are coarse.
 const LEVEL_STEP = 5
 
-/** A hand-set panel stops here rather than at nothing, which reads as a broken deck. */
 const MIN_MANUAL_PERCENT = 5
 
 export interface AutoBrightnessOptions {
@@ -15,34 +14,14 @@ export interface AutoBrightnessOptions {
     ha: HomeAssistantService
     /** Empty leaves the panel on the brightness it starts with. */
     illuminanceEntity: string
-    /** Panel percent in an unlit room. */
     minPercent?: number
-    /** Panel percent once the room reaches `brightLux`. */
     maxPercent?: number
-    /** Where the key's dial starts; tuning it from the deck does not outlive a restart. */
     brightLux?: number
-    /** A change this big is the room's lights going on or off, and lands at once. */
     jumpPercent?: number
-    /** The shortest spell between the smaller changes, which the sensor makes constantly. */
     settleMilliseconds?: number
     clock?: () => number
 }
 
-/**
- * Follows a Home Assistant illuminance sensor with the Stream Deck's panel
- * brightness. An office sensor moves all day and reports every step of it, so a
- * small change is rate-limited to one every `settleMilliseconds` while a jump —
- * the room's lights going on or off — lands immediately. A dark panel writes
- * nothing at all and takes the newest reading whole when it wakes, which is the
- * lights-on moment: both happen as somebody walks in.
- *
- * It fails towards leaving the panel be: an unreachable Home Assistant or a
- * sensor that has never reported means the brightness simply stops moving.
- *
- * The SETTINGS key switches the whole thing off — leaving the level to the
- * dial — and tunes `brightLux`, the one number that says what "a bright room"
- * means here, since the same lamps read differently in every room.
- */
 export class AutoBrightness implements BrightnessControls {
     readonly #model: ControlModel
     readonly #ha: HomeAssistantService
@@ -108,7 +87,6 @@ export class AutoBrightness implements BrightnessControls {
         const next = Math.max(1, Math.round(lux))
         if (next === this.#brightLux) return
         this.#brightLux = next
-        // Land the new curve at once: tuning it is watching the panel answer.
         this.#read(true)
         this.#model.notify()
     }
@@ -147,11 +125,7 @@ export class AutoBrightness implements BrightnessControls {
         if (woke) this.#read(true)
     }
 
-    /**
-     * The eye reads light logarithmically, so the notch between an unlit room
-     * and a lamp is worth as much of the panel's range as the one between that
-     * lamp and full daylight.
-     */
+    // The eye reads light logarithmically.
     #levelFor(lux: number): number {
         const scale = Math.log10(Math.max(0, lux) + 1) / Math.log10(this.#brightLux + 1)
         const percent = this.#minPercent
@@ -167,8 +141,7 @@ export class AutoBrightness implements BrightnessControls {
         if (delta === 0) return
         const wait = this.#settleMilliseconds - (this.#now() - this.#appliedAt)
         if (immediate || delta >= this.#jumpPercent || wait <= 0) return this.#apply(target)
-        // Re-reading on the timer rather than writing this level then means a
-        // burst of readings collapses into one write of the last of them.
+        // Re-settle rather than write this level later, so a burst of readings collapses into one write.
         this.#timer = setTimeout(() => {
             this.#timer = null
             this.#settle(false)

@@ -1,7 +1,7 @@
 import {DialScreen} from './screens/dial-screen.mjs'
 import {NotificationScreen} from './screens/notification-screen.mjs'
-import {minuteTick, type Screen, type ScreenHost} from './screens/screen.mjs'
-import type {Surface} from './surface.mjs'
+import {minuteTick, PANEL_WIDTH, type Screen, type ScreenHost, STAGE_WIDTH, STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
+import {Surface} from './surface.mjs'
 import type {Dial} from './dial.mjs'
 import type {Notification, NotificationFeed} from '../types.mjs'
 
@@ -9,25 +9,30 @@ export const DIAL_HOLD_MILLISECONDS = 2500
 
 const ZONE_WIDTH = 200
 
+// The fixed right-hand face: it belongs to one dial, whose turns it shows in
+// place of the clock; every other face shares the stage to its left.
+export interface StripPanel extends Screen {
+    readonly dial: Dial
+
+    showReading(reading: boolean): void
+}
+
 export interface TouchStripOptions {
-    /** Candidate resting screens in priority order; the first whose `applies()` returns true shows. */
     resting: readonly Screen[]
-    /** Screens that take the strip whenever they apply, behind a notification and ahead of the resting face. */
     alerts?: readonly Screen[]
+    panel?: StripPanel
     dials: readonly Dial[]
     notifications?: NotificationFeed
     dialHoldMilliseconds?: number
     clock?: () => number
 }
 
-/**
- * The strip shows one screen at a time: the dial being turned (for a short hold
- * after the last movement), then a live notification, then an alert that
- * applies, then the resting face.
- */
 export class TouchStrip {
     readonly #resting: readonly Screen[]
     readonly #alerts: readonly Screen[]
+    readonly #panel: StripPanel | undefined
+    readonly #stage: Surface
+    readonly #panelSurface: Surface
     readonly #dials: readonly Dial[]
     readonly #notifications: NotificationFeed | undefined
     readonly #dialHoldMilliseconds: number
@@ -38,6 +43,7 @@ export class TouchStrip {
     #preferred: Screen | null = null
     #dialIndex = -1
     #dialUntil = 0
+    #panelUntil = 0
     #frames: NodeJS.Timeout | null = null
     #frameRate = 0
     #wake: NodeJS.Timeout | null = null
@@ -45,6 +51,7 @@ export class TouchStrip {
     constructor({
                     resting,
                     alerts = [],
+                    panel,
                     dials,
                     notifications,
                     dialHoldMilliseconds = DIAL_HOLD_MILLISECONDS,
@@ -52,6 +59,9 @@ export class TouchStrip {
                 }: TouchStripOptions) {
         this.#resting = resting
         this.#alerts = alerts
+        this.#panel = panel
+        this.#stage = new Surface(panel ? STAGE_WIDTH : STRIP_WIDTH, STRIP_HEIGHT)
+        this.#panelSurface = new Surface(PANEL_WIDTH, STRIP_HEIGHT)
         this.#dials = dials
         this.#notifications = notifications
         this.#dialHoldMilliseconds = dialHoldMilliseconds
@@ -61,24 +71,20 @@ export class TouchStrip {
     }
 
     get #screens(): Screen[] {
-        return [...this.#resting, ...this.#alerts, this.#dialScreen, this.#notificationScreen]
+        const screens = [...this.#resting, ...this.#alerts, this.#dialScreen, this.#notificationScreen]
+        return this.#panel ? [...screens, this.#panel] : screens
     }
 
     #faceScreen(): Screen {
         return this.#alerts.find((screen) => screen.applies?.() ?? false) ?? this.#restingScreen()
     }
 
-    // All candidates stay mounted, so the one not showing keeps watching its
-    // entity and repaints the strip when the pick should change.
     #restingScreen(): Screen {
         const candidates = this.#resting.filter((screen) => screen.applies?.() ?? true)
-        // A choice only means something while there is something else to show,
-        // so it lapses rather than outliving the face it was made against.
         if (this.#preferred && (candidates.length < 2 || !candidates.includes(this.#preferred))) this.#preferred = null
         return this.#preferred ?? candidates[0] ?? this.#resting[this.#resting.length - 1] ?? this.#dialScreen
     }
 
-    /** Rest on `screen` in place of the highest-priority candidate that applies. */
     showResting(screen: Screen): void {
         if (!this.#resting.includes(screen)) return
         this.#preferred = screen
@@ -100,32 +106,34 @@ export class TouchStrip {
         this.#host = null
     }
 
-    /** Called for every rotation step; each call extends the hold. */
     showDial(index: number, now = this.#clock()): void {
-        if (index < 0 || index >= this.#dials.length) return
-        if (this.#dials[index]?.silent) return
+        const dial = this.#dials[index]
+        if (!dial || dial.silent) return
+        if (dial === this.#panel?.dial) {
+            this.#panelUntil = now + this.#dialHoldMilliseconds
+            this.#host?.invalidate()
+            return
+        }
         this.#dialIndex = index
         this.#dialUntil = now + this.#dialHoldMilliseconds
         this.#host?.invalidate()
     }
 
-    // Returns a thunk rather than acting, so the deck's dispatch queue keeps
-    // presses in physical order. Undefined means the press was consumed (a
-    // notification acknowledged) or landed on an unbound dial.
+    // A thunk, so the deck's dispatch queue keeps presses in physical order.
     pressAt(x: number, now = this.#clock()): (() => unknown) | undefined {
+        if (this.#panel && x >= STAGE_WIDTH) return undefined
         if (this.#showingNotification(now)) {
             this.#notifications?.dismiss()
             this.#host?.invalidate()
             return undefined
         }
         const pinned = this.#pinnedDial()
-        // The resting screen's own controls claim the tap before the dial beneath.
         if (!pinned && now >= this.#dialUntil) {
             const hit = this.#faceScreen().pressAt?.(x)
             if (hit) return hit
         }
         const index = Math.max(0, Math.min(this.#dials.length - 1, Math.floor(x / ZONE_WIDTH)))
-        // A tap on any zone but the armed dial's is spent cancelling its claim.
+        if (this.#dials[index] === this.#panel?.dial) return undefined
         if (pinned && this.#dials[index] !== pinned) {
             pinned.autoRelease?.()
             return undefined
@@ -140,16 +148,26 @@ export class TouchStrip {
         const pinned = this.#pinnedDial()
         const held = now < this.#dialUntil ? this.#dials[this.#dialIndex] : undefined
         const dial = pinned ?? held
-        // The queue is not consulted while a dial shows: a notification's time
-        // starts when it reaches the strip, so one arriving mid-turn waits its
-        // full length rather than expiring behind the readout.
+        // Not consulted under a dial: a notification's time starts when it reaches the strip.
         const notification = dial ? undefined : this.#notifications?.current(now)
         const screen = this.#select(dial, notification)
-        screen.draw(surface, deltaTime)
-        // Only the short hold gets a wake-up: a pinned dial repaints when its
-        // claim releases, and arming a wake at its already-passed hold would spin
-        // the strip at 16ms.
-        if (this.#host) this.#arm(screen, pinned ? undefined : held)
+        this.#stage.reset()
+        screen.draw(this.#stage, deltaTime)
+        surface.ctx.drawImage(this.#stage.canvas, 0, 0)
+
+        const panel = this.#panel
+        const reading = now < this.#panelUntil
+        if (panel) {
+            panel.showReading(reading)
+            this.#panelSurface.reset()
+            panel.draw(this.#panelSurface, deltaTime)
+            surface.ctx.drawImage(this.#panelSurface.canvas, STAGE_WIDTH, 0)
+        }
+
+        // Never wake for a pinned dial: its hold has passed, so it would spin at 16ms.
+        const holds = [held && !pinned ? this.#dialUntil : undefined, panel && reading ? this.#panelUntil : undefined]
+            .filter((until) => until !== undefined)
+        if (this.#host) this.#arm(panel ? [screen, panel] : [screen], holds.length ? Math.min(...holds) : undefined)
     }
 
     #pinnedDial(): Dial | undefined {
@@ -174,11 +192,11 @@ export class TouchStrip {
         return now >= this.#dialUntil && this.#notifications?.current(now) !== undefined
     }
 
-    #arm(screen: Screen, dial: Dial | undefined): void {
-        // A dimmed panel animates nothing, but its clock still has to be honest,
-        // so the frame timer drops to the minute rather than stopping outright.
+    #arm(screens: readonly Screen[], wakeAt: number | undefined): void {
+        // A dimmed panel still ticks each minute, so its clock stays honest.
         const animating = this.#host?.animating() ?? true
-        const rate = animating ? screen.animationMilliseconds?.() : minuteTick(this.#clock())
+        const rates = screens.map((screen) => screen.animationMilliseconds?.()).filter((rate) => rate !== undefined)
+        const rate = animating ? (rates.length ? Math.min(...rates) : undefined) : minuteTick(this.#clock())
         if (rate !== this.#frameRate) {
             this.#stopFrames()
             this.#frameRate = rate ?? 0
@@ -189,8 +207,8 @@ export class TouchStrip {
         }
 
         this.#stopWake()
-        if (dial) {
-            this.#wake = setTimeout(() => this.#host?.invalidate(), Math.max(16, this.#dialUntil - this.#clock()))
+        if (wakeAt !== undefined) {
+            this.#wake = setTimeout(() => this.#host?.invalidate(), Math.max(16, wakeAt - this.#clock()))
             this.#wake.unref()
         }
     }

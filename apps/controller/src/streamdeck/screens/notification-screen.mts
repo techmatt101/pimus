@@ -1,15 +1,14 @@
 import {fittingSize, lighten, type Surface, verticalGradient} from '../surface.mjs'
-import {drawStripBar, drawStripLine, type Screen, STRIP_MARGIN, STRIP_WIDTH,} from './screen.mjs'
+import {drawStripBar, drawStripLine, type Screen, STRIP_MARGIN} from './screen.mjs'
 import type {Notification} from '../../types.mjs'
 
 const MESSAGE_SIZES = [56, 46, 36]
-// A title takes the top row, so the message shrinks to sit clear beneath it.
 const TITLED_MESSAGE_SIZES = [40, 34, 28]
 const TITLE_SIZE = 24
 const TITLE_COLOR = '#eceff1'
 const DRAIN_FRAME_MILLISECONDS = 250
 
-/** The banner for a pushed notification; the strip calls `show` before drawing. */
+/** The strip calls `show` before drawing. */
 export class NotificationScreen implements Screen {
     #notification: Notification | undefined
     #phase = 0
@@ -44,7 +43,7 @@ export class NotificationScreen implements Screen {
         }
         drawStripLine(surface, message, {
             centerY: title ? 62 : 46,
-            size: fittingSize(message, title ? TITLED_MESSAGE_SIZES : MESSAGE_SIZES, STRIP_WIDTH - STRIP_MARGIN * 2),
+            size: fittingSize(message, title ? TITLED_MESSAGE_SIZES : MESSAGE_SIZES, surface.width - STRIP_MARGIN * 2),
             phase: this.#phase,
         })
 

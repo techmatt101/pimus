@@ -2,7 +2,7 @@ import {type Binding, voiceBinding} from '../bindings.mjs'
 import {drawIcon, type Surface, withAlpha} from '../surface.mjs'
 import {drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
 import type {ControlModel, Unsubscribe} from '../../state.mjs'
-import type {Action, LvaSender} from '../../types.mjs'
+import type {LvaSender} from '../../types.mjs'
 
 const FRAME_MILLISECONDS = 120
 const RIPPLE_PERIOD_MILLISECONDS = 1600
@@ -27,8 +27,7 @@ const IDLE_FACE: VoiceFace = {
     caption: 'VOICE',
 }
 
-// Colours track the ReSpeaker ring in voice/led-states.mts, so the key and the
-// LEDs read as one device.
+// Colours track the ReSpeaker ring in voice/led-states.mts.
 const VOICE_FACES: ReadonlyMap<string, VoiceFace> = new Map(Object.entries({
     WAKE_WORD_DETECTED: {
         background: '#004d56',
@@ -93,10 +92,6 @@ export class VoiceTile implements Tile {
         this.#toggle = voiceBinding(lva, model, 'listen_toggle')
     }
 
-    action(): Action {
-        return this.#toggle.action
-    }
-
     press(): void {
         this.#toggle.run()
     }
@@ -157,8 +152,6 @@ export class VoiceTile implements Tile {
     }
 
     #drawRipple(surface: Surface, x: number, accent: string): void {
-        // Two rings a half-cycle apart, each fading as it grows, so the
-        // sweep reads as continuous rather than restarting.
         const {ctx} = surface
         const phase = (this.#phase % RIPPLE_PERIOD_MILLISECONDS) / RIPPLE_PERIOD_MILLISECONDS
         ctx.save()

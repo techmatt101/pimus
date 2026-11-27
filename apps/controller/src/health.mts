@@ -44,13 +44,6 @@ export interface HealthMonitorOptions {
     intervalMilliseconds?: number
 }
 
-/**
- * Samples each subsystem, keeps `state.health` current for the strip's status
- * icons, and turns a loss into a strip banner. The first sample sets the icons
- * silently: a subsystem that is down at boot shows red rather than greeting
- * every start with a burst of "lost" banners. A recovery gets no banner — the
- * icon stopping its red flash is the whole message.
- */
 export class HealthMonitor {
     readonly #model: ControlModel
     readonly #sources: HealthSources

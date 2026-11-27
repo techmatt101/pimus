@@ -4,13 +4,12 @@ import {drawBackground, drawCaption, FACE_CENTER, type Tile} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ControlModel} from '../../state.mjs'
-import type {Action, AudioState, ControlState} from '../../types.mjs'
+import type {AudioState, ControlState} from '../../types.mjs'
 
 export interface KeyAppearance {
     label: string
     background: string
     active: boolean
-    /** False when the hardware has no such thing to control; the key is inert. */
     available: boolean
 }
 
@@ -18,12 +17,9 @@ export interface ActionTileConfig {
     label: string
     color: string
     binding?: Binding
-    /** One glyph, or the pair a key swaps between as its action reads active. */
     icon?: IconName | {on: IconName, off: IconName}
 }
 
-// The palette a key wears when what it controls is not on this unit, matching
-// the offline face VoiceTile draws for an unreachable pipeline.
 const UNAVAILABLE_BACKGROUND = '#131a1d'
 const UNAVAILABLE_LABEL = '#546e7a'
 
@@ -52,10 +48,6 @@ export function actionAppearance(
     }
 }
 
-/**
- * A fixed labelled key that runs one binding, with active-state feedback from
- * the bound action's catalog indicator.
- */
 export class ActionTile implements Tile {
     readonly #model: ControlModel
     readonly #config: ActionTileConfig
@@ -63,10 +55,6 @@ export class ActionTile implements Tile {
     constructor(model: ControlModel, config: ActionTileConfig) {
         this.#model = model
         this.#config = config
-    }
-
-    action(): Action | undefined {
-        return this.#config.binding?.action
     }
 
     press(): void {

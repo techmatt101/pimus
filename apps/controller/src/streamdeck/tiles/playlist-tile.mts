@@ -21,14 +21,10 @@ export interface PlaylistChoice extends SelectionOption {
     }
 }
 
-const TITLE = 'MUSIC'
+const TITLE = 'PLAYLIST'
 const COLOR = '#00695c'
 const DOTS_Y = 80
 
-/**
- * Press to arm: the shared dial steps through the playlists. Press again — the
- * key or the knob — to confirm and play.
- */
 export class PlaylistTile implements Tile {
     readonly #ha: HomeAssistantService
     readonly #dial: DynamicDial
@@ -92,7 +88,7 @@ export class PlaylistTile implements Tile {
         const label = active ? this.#selection.detail() : this.#playlists[shown]?.label ?? TITLE
 
         drawLabelFace(surface, lit ? COLOR : '#0d2622', label)
-        drawIcon(surface, 'note', {
+        drawIcon(surface, 'playlist', {
             x: surface.width / 2,
             y: FACE_CENTER,
             size: 54,
@@ -106,8 +102,7 @@ export class PlaylistTile implements Tile {
         if (active) drawActiveGlow(surface)
     }
 
-    // Best effort: only lights up when the integration reports the
-    // media_content_id back, rather than guessing from bare playback.
+    // Lights only when the integration reports media_content_id back.
     #playingIndex(): number {
         const player: HomeAssistantEntity | undefined = this.#ha.entity(this.#player)
         if (player?.state !== 'playing') return -1

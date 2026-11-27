@@ -9,8 +9,7 @@ import {Xvf3800Device} from './voice/xvf3800-device.mjs'
 
 const log = logger('provisioning')
 
-// Written by tasks/main.yml, which restarts the controller each time it changes;
-// on a tmpfs, so a reboot is the end of it too.
+// Written by tasks/main.yml, which restarts the controller each time it changes; on a tmpfs, so a reboot clears it.
 export const PROVISIONING_FLAG = '/run/smartamp-provisioning'
 
 export function readProvisioning(path = PROVISIONING_FLAG): ProvisioningStatus | null {
@@ -27,10 +26,6 @@ export interface ProvisioningSurface {
     run(): Promise<never>
 }
 
-/**
- * The controller's other mode, run instead of the app while a provision holds
- * the flag: the ring and the strip say so, and nothing else is started.
- */
 export function runProvisioning(config: ControllerConfig, status: ProvisioningStatus, surface: ProvisioningSurface | null): Promise<never> {
     log.info(`provisioning mode: ${status}`)
     const ring = config.respeaker?.enabled

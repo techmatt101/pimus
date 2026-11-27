@@ -10,22 +10,19 @@ const BAR_Y = 84
 const BAR_HEIGHT = 4
 const BAR_INSET = 12
 
-/** A level this amp only reports draws in slate, so it never invites a press. */
 const READONLY_INK = '#b0bec5'
 
 export interface LevelTileConfig {
     label: string
     icon: IconName
     color: string
-    /** The level to show, or undefined while whatever holds it is unreachable. */
+    /** Undefined while whatever holds it is unreachable. */
     read: () => number | undefined
     /** Omit for a level this amp reports but nothing here may change. */
     apply?: (percent: number) => void
-    /** The lowest the dial may take it, for a level that is a ceiling rather than a gain. */
     floor?: number
-    /** A second line under the reading, for what the level is a share of. */
     caption?: () => string
-    /** What the dial reads out while `read` answers undefined; "?" when omitted. */
+    /** The dial's readout while `read` answers undefined; "?" when omitted. */
     unknown?: () => string
 }
 
@@ -39,13 +36,11 @@ export interface LevelFace {
     armed: boolean
 }
 
-/** The face every level key shares: icon, reading, bar, and caption. */
 export function drawLevelFace(surface: Surface, {label, icon, color, level, floor = 0, adjustable, armed}: LevelFace): void {
     const x = surface.width / 2
     const ink = adjustable ? '#ffffff' : READONLY_INK
     drawBackground(surface, color)
     drawIcon(surface, icon, {x, y: 28, size: 30, color: ink})
-    // An unreachable audio manager reads as unknown, never as a level of zero.
     const value = level === undefined ? '?' : `${level}%`
     drawText(surface, value, {
         x,
@@ -72,13 +67,6 @@ function drawLevelBar(surface: Surface, level: number | undefined, floor: number
     ctx.restore()
 }
 
-/**
- * One gain on the amp's path, shown as a percentage and adjusted in place.
- * Press to arm: the shared dial steps it live in 5% notches, clamped at the
- * ends; press again — the key or the knob — to finish. A tile with no `apply`
- * is a readout: it draws the same face dimmed and its press does nothing, so a
- * level the amp only reports never looks like one that failed to move.
- */
 export class LevelTile implements Tile {
     readonly #config: LevelTileConfig
     readonly #armed: ArmedControl | null

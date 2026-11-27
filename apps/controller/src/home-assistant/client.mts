@@ -1,6 +1,7 @@
 import WebSocket, {type RawData} from 'ws'
 
 import {decodeAdded, decodeChanged, decodeRemoved} from './compressed.mjs'
+import {Predictions} from './predictions.mjs'
 import {EntityStore} from './store.mjs'
 import {logger} from '../log.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../types.mjs'
@@ -29,7 +30,6 @@ function sameIds(wanted: readonly string[], subscribed: ReadonlySet<string>): bo
 }
 
 export interface HomeAssistantClientOptions {
-    /** Base URL of the instance, e.g. `http://homeassistant.local:8123`. */
     url: string
     token: string
     onStateChange?: () => void
@@ -37,6 +37,7 @@ export interface HomeAssistantClientOptions {
     WebSocketImpl?: typeof WebSocket
     fetchImpl?: typeof fetch
     logger?: Pick<Console, 'log' | 'error'>
+    predictionTimeoutMilliseconds?: number
 }
 
 function baseUrl(url: string): string {
@@ -59,6 +60,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     readonly #pending = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>()
     readonly #devices = new Map<string, Promise<string | undefined>>()
     readonly #store = new EntityStore()
+    readonly #predictions: Predictions
     readonly #onStateChange: () => void
     readonly #reconnectMilliseconds: number
     readonly #WebSocketImpl: typeof WebSocket
@@ -66,14 +68,11 @@ export class HomeAssistantClient implements HomeAssistantService {
     #socket: WebSocket | null = null
     #reconnectTimer: NodeJS.Timeout | null = null
     #authenticated = false
-    // Kept across reconnects: the subscriptions belong to the socket, the
-    // listeners do not.
+    // Kept across reconnects: the subscriptions belong to the socket, the listeners do not.
     readonly #eventListeners = new Map<string, Set<(data: Record<string, unknown>) => void>>()
     // Home Assistant requires strictly increasing ids on an authenticated socket.
     #nextId = 1
-    // The deck watches a handful of entities out of a whole house, so the socket
-    // carries those and nothing else. The subscription's id list is fixed, so a
-    // page that mounts different tiles replaces it rather than amending it.
+    // A subscription's id list is fixed, so a new set replaces it rather than amending it.
     #entitiesSubscriptionId = 0
     #subscribedIds: ReadonlySet<string> = new Set()
     #entitiesQueued = false
@@ -88,7 +87,9 @@ export class HomeAssistantClient implements HomeAssistantService {
                     WebSocketImpl = WebSocket,
                     fetchImpl = fetch,
                     logger = console,
+                    predictionTimeoutMilliseconds,
                 }: HomeAssistantClientOptions) {
+        this.#predictions = new Predictions(predictionTimeoutMilliseconds)
         this.url = websocketUrl(url)
         this.#restUrl = baseUrl(url)
         this.#token = token
@@ -109,10 +110,8 @@ export class HomeAssistantClient implements HomeAssistantService {
 
     watch(entityIds: readonly string[], listener: () => void): () => void {
         const unwatch = this.#store.watch(entityIds, listener)
-        // Re-subscribing hands back the full state of the new set, so a tile
-        // mounted long after the last one still draws immediately rather than
-        // waiting for its entity to change — minutes for a temperature sensor,
-        // never for a scene.
+        // Re-subscribing hands back the new set's full state, so a newly mounted
+        // tile draws at once rather than waiting for its entity to change.
         this.#queueEntities()
         return () => {
             unwatch()
@@ -120,8 +119,7 @@ export class HomeAssistantClient implements HomeAssistantService {
         }
     }
 
-    // Subscribed once per type and re-made after every reconnect; an event fired
-    // while the socket is down is missed rather than arriving late.
+    // An event fired while the socket is down is missed, not delivered late.
     listen(eventType: string, listener: (data: Record<string, unknown>) => void): () => void {
         const listeners = this.#eventListeners.get(eventType)
         if (listeners) {
@@ -146,8 +144,7 @@ export class HomeAssistantClient implements HomeAssistantService {
         })
     }
 
-    // Intents are the one part of Home Assistant with no WebSocket command:
-    // they are posted to the REST API the same token authenticates.
+    // Intents have no WebSocket command; they go to the REST API on the same token.
     intent(name: string, data: Record<string, unknown>, deviceEntity: string): void {
         log.debug('intent', name, JSON.stringify(data), deviceEntity)
         void this.#postIntent(name, data, deviceEntity).catch((error: unknown) => {
@@ -166,11 +163,8 @@ export class HomeAssistantClient implements HomeAssistantService {
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
     }
 
-    /**
-     * An assistant timer belongs to a device, not an entity, and only the
-     * registry joins the two. Cached per entity, and a failed lookup is dropped
-     * so the next press tries again rather than inheriting an outage.
-     */
+    // Only the entity registry joins an entity to its device. A failed lookup is
+    // dropped from the cache so the next press retries.
     #deviceIdFor(entityId: string): Promise<string | undefined> {
         const known = this.#devices.get(entityId)
         if (known) return known
@@ -186,9 +180,29 @@ export class HomeAssistantClient implements HomeAssistantService {
     patch(entityId: string, state: string, attributes: Record<string, unknown>): void {
         const current = this.#store.get(entityId)
         if (!current) return
-        if (this.#store.set({entity_id: entityId, state, attributes: {...current.attributes, ...attributes}})) {
-            this.#onStateChange()
-        }
+        if (!this.#store.set({entity_id: entityId, state, attributes: {...current.attributes, ...attributes}})) return
+        this.#predictions.hold(current, () => this.#rollBack(entityId))
+        this.#onStateChange()
+    }
+
+    pending(entityId: string): boolean {
+        return this.#predictions.has(entityId)
+    }
+
+    #rollBack(entityId: string): void {
+        const confirmed = this.#predictions.settle(entityId)
+        if (!confirmed) return
+        this.#logger.log(`Home Assistant did not report ${entityId} back; showing its last reported state`)
+        if (!this.#store.set(confirmed)) this.#store.refresh(entityId)
+        this.#onStateChange()
+    }
+
+    // Any report answers a prediction, even one matching it that changes nothing in the cache.
+    #adopt(entity: HomeAssistantEntity): boolean {
+        const settled = this.#predictions.settle(entity.entity_id) !== undefined
+        const changed = this.#store.set(entity)
+        if (settled && !changed) this.#store.refresh(entity.entity_id)
+        return changed || settled
     }
 
     connect(): void {
@@ -201,12 +215,12 @@ export class HomeAssistantClient implements HomeAssistantService {
             this.#authenticated = false
             this.#forgetSubscription()
             this.#failPending(new Error('the Home Assistant connection closed'))
+            this.#predictions.clear()
             this.#store.clear()
             this.#onStateChange()
             this.scheduleReconnect()
         })
-        // A refused connection arrives as an error then a close; the close
-        // handler owns the retry, so this only stops 'error' from throwing.
+        // A refused connection is an error then a close; this only stops 'error' from throwing.
         socket.on('error', () => {
         })
     }
@@ -260,7 +274,7 @@ export class HomeAssistantClient implements HomeAssistantService {
             const eventType = message.event?.event_type
             const listeners = eventType ? this.#eventListeners.get(eventType) : undefined
             if (!listeners) return
-            // Copy first so a listener that unsubscribes mid-notification is safe.
+            // Copied so a listener may unsubscribe mid-notification.
             for (const listener of [...listeners]) listener(message.event?.data ?? {})
         }
     }
@@ -298,22 +312,21 @@ export class HomeAssistantClient implements HomeAssistantService {
         let changed = false
         if (feed.a !== undefined) {
             const added = decodeAdded(feed.a)
-            // The first block of a subscription is the whole set, so it replaces
-            // the cache rather than merging into what the last one left.
+            // A subscription's first block is the whole set, so it replaces the cache.
             if (this.#primed) {
-                for (const entity of added) changed = this.#store.set(entity) || changed
+                for (const entity of added) changed = this.#adopt(entity) || changed
             } else {
+                this.#predictions.clear()
                 this.#store.replace(added)
                 this.#primed = true
                 changed = true
             }
         }
-        for (const entity of decodeChanged(feed.c, (id) => this.#store.get(id))) {
-            changed = this.#store.set(entity) || changed
-        }
+        // A diff is against what Home Assistant last said, not against a prediction.
+        const reported = (id: string) => this.#predictions.confirmed(id) ?? this.#store.get(id)
+        for (const entity of decodeChanged(feed.c, reported)) changed = this.#adopt(entity) || changed
         for (const entityId of decodeRemoved(feed.r)) changed = this.#store.remove(entityId) || changed
-        // Music Assistant re-reports a playing track constantly; a diff that
-        // moves nothing a key draws must not cost a repaint.
+        // Music Assistant re-reports a playing track constantly; an empty diff must not repaint.
         if (changed) this.#onStateChange()
     }
 
@@ -349,9 +362,7 @@ export class HomeAssistantClient implements HomeAssistantService {
         this.#subscribedIds = new Set(wanted)
     }
 
-    // Coalesces the churn a page change produces: unmounting six tiles and
-    // mounting six more should replace the subscription once, with the set the
-    // new page actually settled on.
+    // A page change unmounts and mounts many tiles; replace the subscription once, with the settled set.
     #queueEntities(): void {
         if (this.#entitiesQueued || !this.#authenticated) return
         this.#entitiesQueued = true
@@ -373,6 +384,7 @@ export function createOfflineHomeAssistant(
         },
         patch: () => {
         },
+        pending: () => false,
         watch: () => () => {
         },
         listen: () => () => {

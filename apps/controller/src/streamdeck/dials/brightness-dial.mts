@@ -3,9 +3,6 @@ import type {Dial} from '../dial.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {BrightnessControls} from '../../types.mjs'
 
-// Lux is read logarithmically, so the notches crowd around an unlit room and
-// open out towards daylight rather than stepping evenly to a number nobody
-// would pick.
 const LUX_NOTCHES = [20, 50, 100, 150, 200, 300, 400, 500, 650, 800, 1000, 1250, 1500, 2000]
 
 const PERCENT_STEP = 5
@@ -22,12 +19,6 @@ function nearestNotch(lux: number): number {
     return nearest
 }
 
-/**
- * The panel's own knob, which turns whichever number is deciding the level:
- * `brightLux` — how bright this room reads when it is fully lit — while auto
- * brightness is following the sensor, and the panel percent itself once it is
- * switched off. Pressing switches between the two.
- */
 export class BrightnessDial implements Dial {
     readonly label: string
     readonly left: Binding

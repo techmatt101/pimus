@@ -6,10 +6,8 @@ import type {ControlState, LvaMessage, LvaSender} from '../types.mjs'
 
 const log = logger('voice')
 
-// mpv holds 0.8s of output buffer, so a reply keeps playing out of the voice
-// bus for about 0.6s after LVA reports it finished (measured on this device).
-// Applying the event then ends the speaking ring, the voice key, and the duck
-// mid-word, so it is held back to land with the audio instead.
+// mpv's 0.8s output buffer keeps a reply audible ~0.6s after LVA reports it
+// finished (measured), so the event is held back to land with the audio.
 const PLAYOUT_MILLISECONDS = 1000
 
 export interface LvaClientOptions {
@@ -92,8 +90,6 @@ export class LvaClient implements LvaSender {
     receive(raw: RawData): void {
         const message = this.#parse(raw)
         if (!message) return
-        // A pipeline that has moved on abandons the ending it was holding;
-        // the socket's other traffic is unrelated and passes it by.
         if (changesPipeline(message.event)) this.#dropHeldEvent()
         if (this.#awaitsPlayout(message)) this.#holdForPlayout(message)
         else this.#apply(message)
@@ -108,14 +104,8 @@ export class LvaClient implements LvaSender {
         }
     }
 
-    /**
-     * Whether the sound of a reply outlives the event that ended it, which it
-     * does whenever mpv ran the reply out: LVA answers as soon as the file
-     * ends, an output buffer before the last of it is heard. A cancelled
-     * ending - the cancel key, or the stop word shouted over the reply - is
-     * exempt, because stopping the player discards that buffer with it; the
-     * launcher adapter is what marks those.
-     */
+    // A cancelled ending (marked by the launcher adapter) is not held: stopping
+    // mpv discards its buffer.
     #awaitsPlayout(message: LvaMessage): boolean {
         if (message.event !== 'tts_finished' && message.event !== 'idle') return false
         return this.state.assist === 'TTS_SPEAKING' && !message.data?.cancelled

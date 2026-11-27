@@ -1,8 +1,7 @@
 import type {AudioState, ControlState, LvaEventData, LvaMessage, TimerState} from './types.mjs'
 
-// Pipeline states shown on the assist dial. The LVA socket also carries
-// non-pipeline traffic (light_command, zeroconf, media and volume updates)
-// that must not clobber the displayed state.
+// The LVA socket also carries non-pipeline traffic (light_command, zeroconf,
+// media and volume updates) that must not clobber the assist state.
 const ASSIST_EVENTS = new Set([
     'wake_word_detected',
     'listening',
@@ -13,8 +12,6 @@ const ASSIST_EVENTS = new Set([
     'pipeline_error',
 ])
 
-// A live pipeline also wakes a sleeping panel (streamdeck/sleep.mts); derived
-// from ASSIST_EVENTS so the two cannot drift apart.
 export const LIVE_ASSIST_STATES: ReadonlySet<string> = new Set(
     [...ASSIST_EVENTS].map((event) => event.toUpperCase()),
 )
@@ -29,7 +26,6 @@ const PIPELINE_EVENTS: ReadonlySet<string> = new Set([
     'timer_updated',
 ])
 
-/** Whether an event moves the pipeline on, as opposed to the socket's other traffic. */
 export function changesPipeline(event: string | undefined): boolean {
     return event !== undefined && PIPELINE_EVENTS.has(event)
 }
@@ -46,8 +42,7 @@ export function createState(overrides: Partial<ControlState> = {}): ControlState
         media: false,
         panel: 'lit',
         brightness: DEFAULT_BRIGHTNESS,
-        // Optimistic until the health monitor's first sample, so boot does not
-        // open with every icon red and a burst of "lost" banners.
+        // Optimistic until the first health sample, so boot does not open with every icon red.
         health: {network: true, ha: true, audio: true, usbPlayback: false},
         ...overrides,
     }
@@ -55,11 +50,6 @@ export function createState(overrides: Partial<ControlState> = {}): ControlState
 
 export type Unsubscribe = () => void
 
-/**
- * The observable control-surface model: whoever mutates `state` calls
- * `notify()`; the renderer repaints from it, and a mounted tile may subscribe
- * directly.
- */
 export class ControlModel {
     readonly #listeners = new Set<() => void>()
     readonly state: ControlState
@@ -85,7 +75,7 @@ export class ControlModel {
     }
 
     notify(): void {
-        // Copy first so a listener that unsubscribes mid-notification is safe.
+        // Copied so a listener may unsubscribe mid-notification.
         for (const listener of [...this.#listeners]) listener()
     }
 }
@@ -94,8 +84,7 @@ const TIMER_EVENTS = new Set(['timer_ticking', 'timer_updated', 'timer_ringing']
 
 function readTimer(data: LvaEventData, now: number, ringing: boolean): TimerState {
     const secondsLeft = Math.max(0, Number(data.seconds_left ?? 0))
-    // The reading was taken when LVA emitted it, which is not when it arrived:
-    // a reconnecting controller is replayed the state cached mid-timer.
+    // LVA replays a reconnecting controller the reading it cached mid-timer.
     const takenAt = data.emitted_at === undefined ? now : data.emitted_at * 1000
     return {
         id: String(data.id ?? ''),
@@ -115,11 +104,9 @@ export function applyLvaEvent(state: ControlState, message: LvaMessage, now = Da
     } else if (
         message.event === 'timer_cancelled'
         || message.event === 'disconnected'
-        // A live timer is replayed straight after the snapshot, so starting a
-        // connection with none is what says the last one is gone.
+        // LVA replays a live timer straight after the snapshot.
         || message.event === 'snapshot'
-        // A ticking timer outlives the idle that ends an unrelated voice
-        // pipeline; only the one that was ringing is finished with.
+        // A ticking timer outlives the idle that ends an unrelated pipeline.
         || (message.event === 'idle' && state.timer?.ringing)
     ) {
         state.timer = null
@@ -132,7 +119,6 @@ export function applyLvaEvent(state: ControlState, message: LvaMessage, now = Da
     } else if (message.event === 'muted') {
         state.micMuted = Boolean(data.muted)
     } else if (message.event === 'volume_changed') {
-        // A malformed payload must not put NaN on the volume dial.
         const volume = Number(data.volume)
         if (Number.isFinite(volume)) state.volume = volume
     } else if (message.event === 'media_player_playing') {

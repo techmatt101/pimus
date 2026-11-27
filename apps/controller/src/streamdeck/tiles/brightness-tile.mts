@@ -11,13 +11,6 @@ const DIAL_LABEL = 'BRIGHTNESS'
 const AUTO_COLOR = '#37474f'
 const MANUAL_COLOR = '#1b2429'
 
-/**
- * The panel's brightness key. It reads out the level the room's light is
- * driving (`streamdeck/auto-brightness.mts`); the first press arms the shared
- * dial, which tunes the lux the panel counts as a fully lit room, and a second
- * press — the key or the knob — switches that following off and leaves the
- * level to the dial by hand.
- */
 export class BrightnessTile implements Tile {
     readonly #model: ControlModel
     readonly #controls: BrightnessControls

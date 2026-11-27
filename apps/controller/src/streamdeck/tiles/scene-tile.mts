@@ -20,11 +20,7 @@ export interface SceneTileConfig {
 
 const RESTING_COLOR = '#1c1a10'
 
-/**
- * Press to arm: the shared dial steps through the scenes. Press again — the key
- * or the knob — to apply the one showing. Scenes have no state to read back, so
- * the key remembers which it last applied and stays dim until the first apply.
- */
+// Home Assistant scenes have no state to read back, so the key remembers the last one applied.
 export class SceneTile implements Tile {
     readonly #dial: DynamicDial
     readonly #scenes: readonly SceneChoice[]
@@ -40,7 +36,6 @@ export class SceneTile implements Tile {
         this.#dial = dial
         this.#scenes = scenes
         this.#label = label
-        // Built up front so every entity id is checked while the layout is built.
         this.#bindings = scenes.map((scene) => haBinding(ha, 'activate', requireEntity(scene.entity, `${scene.label} scene`)))
         this.#selection = new SelectionDial(label, scenes, {
             onConfirm: () => this.#confirm(),
@@ -50,8 +45,6 @@ export class SceneTile implements Tile {
     }
 
     press(): void {
-        // Start the picker where it left off, so turning continues from the
-        // scene now applied rather than jumping back to the first.
         if (!this.#armed.armed) this.#selection.index = Math.max(0, this.#applied)
         this.#armed.press()
     }

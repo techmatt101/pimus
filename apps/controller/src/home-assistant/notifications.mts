@@ -1,13 +1,3 @@
-// An automation reaches the strip with:
-//
-//     action:
-//       - event: smartamp_notify
-//         event_data:
-//           title: FRONT DOOR
-//           message: SOMEONE IS AT THE DOOR
-//           color: '#b71c1c'
-//           seconds: 10
-
 import type {HomeAssistantService, Notification, NotificationFeed} from '../types.mjs'
 
 export const NOTIFY_EVENT = 'smartamp_notify'
@@ -28,16 +18,10 @@ interface PendingNotification {
 export interface NotificationCenterOptions {
     ha: HomeAssistantService
     eventType?: string
-    /** Called when a message arrives, so the deck repaints without waiting. */
     onChange?: () => void
     logger?: Pick<Console, 'log'>
 }
 
-/**
- * The queue of notifications waiting for the strip. Messages queue rather than
- * overwrite, and expiry is measured from when a message first became visible,
- * so nothing is shown for less than its time.
- */
 export class NotificationCenter implements NotificationFeed {
     readonly #ha: HomeAssistantService
     readonly #eventType: string
@@ -85,8 +69,7 @@ export class NotificationCenter implements NotificationFeed {
         }
         const seconds = Number(data.seconds)
         this.#pending.push({
-            // With only one of title/message given, that text is the message and
-            // the banner has no heading.
+            // With only one of title/message given, that text is the message.
             title: text(data.message) ? text(data.title) : '',
             message,
             color: text(data.color) || DEFAULT_COLOR,
@@ -96,8 +79,7 @@ export class NotificationCenter implements NotificationFeed {
         return message
     }
 
-    // Retiring an expired banner and starting the next one's clock happen here,
-    // on repaint, rather than on a timer.
+    // A banner's clock starts when it is first drawn, so none shows for less than its time.
     current(now: number): Notification | undefined {
         if (this.#showing && now >= this.#showing.expiresAt) this.#showing = null
         if (!this.#showing) {

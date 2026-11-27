@@ -43,16 +43,11 @@ export interface AudioClientOptions {
     logger?: Pick<Console, 'log' | 'error'>
 }
 
-/**
- * Mirrors one audio service's state over its Unix control socket. The
- * cache updates optimistically so the Stream Deck reacts instantly, and keeps
- * its last reading while the manager restarts. A change asked for while
- * disconnected is refused rather than queued, so the deck never shows a level
- * nothing applied; the manager restores its own levels, which a reconnect adopts.
- */
+const VOLUME_STEP = 5
+
 export class AudioClient {
     state: AudioState = {sources: {}, routesKnown: false, connected: false}
-    /** The metered voice-playback level, 0..1, and zero unless metering is on. */
+    /** 0..1; zero unless metering is on. */
     voiceLevel = 0
 
     #duckActive = false
@@ -104,19 +99,15 @@ export class AudioClient {
             this.#pendingVoice = null
             this.#pendingCeiling = null
             this.#pendingTrims.clear()
-            // The manager restores its clean-exit snapshot, under any default a
-            // provision has since moved, so its state wins over this cache.
+            // The manager restores its own snapshot on restart, so its state wins over this cache.
             this.#write({command: 'get-state'})
-            // The manager ties a duck request, and a meter request, to the
-            // connection that made it, so a reconnect during a conversation has
-            // to ask again.
+            // The manager ties duck and meter requests to the connection that made them.
             if (this.#duckActive) this.#write({command: 'set-duck', active: true})
             if (this.#voiceMeterActive) this.#write({command: 'set-voice-meter', active: true})
             this.#onStateChange()
         })
         socket.on('data', (chunk) => this.#receive(String(chunk)))
-        // The once-per-second retry loop would flood the journal with the same
-        // refusal: log only when the failure changes.
+        // The retry loop would otherwise flood the journal with the same refusal.
         socket.on('error', (error: Error) => {
             if (error.message !== this.#lastErrorMessage) {
                 this.#lastErrorMessage = error.message
@@ -138,12 +129,8 @@ export class AudioClient {
         })
     }
 
-    /**
-     * Applies on/off/toggle to the local cache and forwards the resolved
-     * absolute state, so a lost or replayed message can never invert a toggle.
-     * Before the first authoritative state arrives the raw command is forwarded
-     * for the manager to resolve against its own live state.
-     */
+    // Forwards the resolved state so a replayed message cannot invert a toggle;
+    // before the first state event the manager resolves the raw command itself.
     setSourceState(name: string, command: string): void {
         if (!this.connected) return
         if (!this.state.routesKnown) {
@@ -170,7 +157,7 @@ export class AudioClient {
         this.#writeLevel('voice', {command: 'set-voice-volume', percent: level})
     }
 
-    /** Forwards the resolved absolute state, so a replayed message cannot invert a toggle. */
+    // Forwards the resolved state so a replayed message cannot invert a toggle.
     setMusicMute(muted: boolean): void {
         if (!this.connected) return
         if (this.state.volMuted !== muted) {
@@ -178,6 +165,14 @@ export class AudioClient {
             this.#onStateChange()
         }
         this.#write({command: 'set-music-mute', muted})
+    }
+
+    // The output sink stays pinned at 100%; loudness lives on the music and voice gains.
+    setVolume(command: string): void {
+        if (command === 'vol_mute') return this.setMusicMute(this.state.volMuted !== true)
+        const current = this.state.musicVolume
+        if (current === undefined) return
+        this.setMusicVolume(current + (command === 'up' ? VOLUME_STEP : -VOLUME_STEP))
     }
 
     setMusicVolume(percent: number): void {
@@ -191,10 +186,7 @@ export class AudioClient {
         this.#writeLevel('music', {command: 'set-music-volume', percent: level})
     }
 
-    /**
-     * Moves the hardware ceiling under every gain. The card keeps it across a
-     * manager restart, and the next boot puts the inventory value back.
-     */
+    // The card keeps the ceiling across a manager restart; the next boot restores the inventory value.
     setAmpCeiling(percent: number): void {
         if (!this.connected) return
         const level = Math.round(Math.max(AMP_CEILING_FLOOR, Math.min(100, percent)))
@@ -206,7 +198,6 @@ export class AudioClient {
         this.#writeLevel('ceiling', {command: 'set-output-ceiling', percent: level})
     }
 
-    /** Balances one input against the others, as a share of the music level. */
     setSourceTrim(name: string, percent: number): void {
         if (!this.connected) return
         const level = Math.round(Math.max(0, Math.min(100, percent)))
@@ -219,25 +210,16 @@ export class AudioClient {
         this.#writeLevel(`trim:${name}`, {command: 'set-source-trim', name, percent: level})
     }
 
-    /**
-     * The manager releases a duck request by itself if this socket closes, so a
-     * crash cannot leave the music bus stuck at the duck level.
-     */
     setDuck(active: boolean): void {
         if (this.#duckActive === active) return
         this.#duckActive = active
         this.#write({command: 'set-duck', active})
     }
 
-    /**
-     * Asks the manager to meter voice playback. It is held against this socket
-     * exactly as a duck request is, so a crash cannot leave the capture running.
-     */
     setVoiceMeter(active: boolean): void {
         if (this.#voiceMeterActive === active) return
         this.#voiceMeterActive = active
-        // A level left standing would freeze the ring at whatever the last
-        // syllable measured.
+        // A level left standing would freeze the ring at the last syllable measured.
         if (!active) this.voiceLevel = 0
         this.#write({command: 'set-voice-meter', active})
     }
@@ -253,10 +235,8 @@ export class AudioClient {
         this.#socket?.destroy()
     }
 
-    // The manager's own reconciles broadcast state while later volume commands
-    // are still in flight, so a reported level walking the readout backwards is
-    // ignored until it matches the pending target or the hold lapses; a real
-    // host-slider move still wins once the hold has passed.
+    // The manager's reconciles broadcast state while later commands are in flight,
+    // so a stale level is ignored until it matches the target or the hold lapses.
     #settleLevel(
         pending: PendingLevel | null,
         reported: unknown,
@@ -270,11 +250,6 @@ export class AudioClient {
         return {level: reported, pending: null}
     }
 
-    /**
-     * The service's sources, each trim held at what was just asked for until
-     * its own echo comes back, so a dial turn is not dragged backwards by a
-     * state event that was already in flight.
-     */
     #settleSources(reported: Record<string, unknown>): AudioState['sources'] {
         const sources: AudioState['sources'] = {}
         for (const [name, value] of Object.entries(reported)) {
@@ -292,11 +267,8 @@ export class AudioClient {
         return sources
     }
 
-    // The manager applies each level with a run of pactl calls and answers
-    // each command in turn, so a dial turned faster than that would queue every
-    // detent and walk the level through them seconds behind the hand. One
-    // level command per kind is in flight at a time; the newest asked for
-    // meanwhile goes as soon as the manager answers, or the wait lapses.
+    // The manager answers each level command in turn after a run of pactl calls,
+    // so a fast dial would queue every detent; only the newest waits to be sent.
     #writeLevel(kind: string, message: Record<string, unknown>): void {
         const flight = this.#flights.get(kind)
         if (flight && this.#clock() < flight.until) {

@@ -9,21 +9,10 @@ export interface SleepControllerOptions {
     ha: HomeAssistantService
     /** Empty turns standby and sleep off entirely and the panel stays lit. */
     presenceEntity: string
-    /** How long without a touch or a live pipeline before the panel dims. */
     standbyMilliseconds?: number
-    /** How long the room must read empty before the panel switches off. */
     sleepMilliseconds?: number
 }
 
-/**
- * Standby dims the panel after a spell without interaction — music can still
- * be playing — and sleep switches it off once the room has read empty long
- * enough, or at once when forced from the POWER key or the power button.
- * Whoever watches `panel` acts on the same states: the renderer dims and
- * darkens, and off also cuts USB power. Only sleep needs the presence sensor, and
- * it fails open: an unreachable Home Assistant or an unknown reading means
- * the panel never switches off, though it still dims.
- */
 export class SleepController {
     readonly #model: ControlModel
     readonly #ha: HomeAssistantService
@@ -57,8 +46,7 @@ export class SleepController {
         this.#running = true
         this.#interactedAt = Date.now()
         this.#subscriptions.push(this.#ha.watch([this.#presenceEntity], () => this.#evaluate()))
-        // Writing `panel` back into the model re-enters here; it terminates
-        // because `evaluate` only notifies when the value actually changed.
+        // Re-entrant: terminates only because `evaluate` notifies on an actual change.
         this.#subscriptions.push(this.#model.subscribe(() => this.#evaluate()))
         this.#evaluate()
     }
@@ -69,31 +57,22 @@ export class SleepController {
         this.#clearTimer()
     }
 
-    /**
-     * Report a key press, dial turn, or strip tap. Returns true when the input
-     * was spent waking the panel, so the caller must not also run the key under
-     * the finger. A dark or dimmed panel is one whose faces cannot be read at a
-     * glance, so the first input only brings the light back and the second acts.
-     */
+    /** True when the input was spent waking the panel and must not also run. */
     touch(now = Date.now()): boolean {
         const woke = this.#model.state.panel !== 'lit'
         this.#forced = false
         this.#interactedAt = now
-        // A touch is proof the room is not empty, whatever the sensor says;
-        // evaluate re-seeds the empty-room clock if it still reads off.
         this.#absentSince = null
         this.#evaluate(now)
         return woke
     }
 
-    /** The POWER key's sleep choice: off at once, until presence returns or the button wakes it. */
     forceSleep(): void {
         if (!this.#running) return
         this.#forced = true
         this.#evaluate()
     }
 
-    /** The Pi's power button: wakes a sleeping panel, and forces sleep otherwise. */
     pressPowerButton(now = Date.now()): void {
         if (!this.#running) return
         if (this.#model.state.panel === 'off') this.touch(now)
@@ -126,9 +105,6 @@ export class SleepController {
             return
         }
         if (reading) {
-            // Walking back in is the arrival edge: it relights the panel and
-            // releases a forced sleep, so the room is ready before anything
-            // is pressed or said.
             if (this.#present === false) {
                 this.#forced = false
                 this.#interactedAt = now

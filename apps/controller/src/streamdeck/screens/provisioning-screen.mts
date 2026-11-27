@@ -1,5 +1,5 @@
 import {drawIcon, drawText, measureText, type Surface} from '../surface.mjs'
-import {type Screen, STRIP_HEIGHT, STRIP_WIDTH} from './screen.mjs'
+import type {Screen} from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ProvisioningStatus} from '../../types.mjs'
 
@@ -36,7 +36,6 @@ const FACES: Readonly<Record<ProvisioningStatus, { title: string; caption: strin
     },
 }
 
-/** The whole strip while the controller is in provisioning mode. */
 export class ProvisioningScreen implements Screen {
     readonly #status: ProvisioningStatus
     #phase = 0
@@ -56,7 +55,7 @@ export class ProvisioningScreen implements Screen {
         surface.fill('#000000')
 
         const width = ICON_SIZE + ICON_GAP + measureText(title, TITLE_SIZE)
-        const start = (STRIP_WIDTH - width) / 2
+        const start = (surface.width - width) / 2
         drawIcon(surface, icon, {
             x: start + ICON_SIZE / 2,
             y: TITLE_Y,
@@ -65,14 +64,14 @@ export class ProvisioningScreen implements Screen {
             rotate: moving ? (this.#phase % TURN_MILLISECONDS) / TURN_MILLISECONDS : 0,
         })
         drawText(surface, title, {x: start + ICON_SIZE + ICON_GAP, y: TITLE_Y, size: TITLE_SIZE, align: 'left'})
-        drawText(surface, caption, {x: STRIP_WIDTH / 2, y: CAPTION_Y, size: CAPTION_SIZE, color: CAPTION_COLOR})
+        drawText(surface, caption, {x: surface.width / 2, y: CAPTION_Y, size: CAPTION_SIZE, color: CAPTION_COLOR})
 
         const {ctx} = surface
-        const top = STRIP_HEIGHT - BAR_HEIGHT
+        const top = surface.height - BAR_HEIGHT
         ctx.fillStyle = moving ? track : color
-        ctx.fillRect(0, top, STRIP_WIDTH, BAR_HEIGHT)
+        ctx.fillRect(0, top, surface.width, BAR_HEIGHT)
         if (!moving) return
-        const left = ((this.#phase % SWEEP_MILLISECONDS) / SWEEP_MILLISECONDS) * (STRIP_WIDTH + BAR_SEGMENT) - BAR_SEGMENT
+        const left = ((this.#phase % SWEEP_MILLISECONDS) / SWEEP_MILLISECONDS) * (surface.width + BAR_SEGMENT) - BAR_SEGMENT
         ctx.fillStyle = color
         ctx.fillRect(left, top, BAR_SEGMENT, BAR_HEIGHT)
     }

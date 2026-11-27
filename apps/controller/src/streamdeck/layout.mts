@@ -1,5 +1,5 @@
 import {isEntityOn, numericAttribute} from '../home-assistant/entity.mjs'
-import {type Binding, voiceBinding} from './bindings.mjs'
+import {type Binding, haBinding, voiceBinding} from './bindings.mjs'
 import {AUDIO_WAITING, type Dial} from './dial.mjs'
 import {DynamicDial} from './dials/dynamic-dial.mjs'
 import {MediaDial} from './dials/media-dial.mjs'
@@ -7,6 +7,7 @@ import {PageDial} from './dials/page-dial.mjs'
 import {VolumeDial} from './dials/volume-dial.mjs'
 import type {PageGrid, PageRow, StreamDeckLayout, StreamDeckPage} from './grid.mjs'
 import {AnnouncementScreen} from './screens/announcement-screen.mjs'
+import {ClockPanel} from './screens/clock-panel.mjs'
 import {IdleScreen} from './screens/idle-screen.mjs'
 import {NowPlayingScreen} from './screens/now-playing-screen.mjs'
 import {ProvisioningScreen} from './screens/provisioning-screen.mjs'
@@ -15,6 +16,8 @@ import type {ClockFormat} from './screens/screen.mjs'
 import {TouchStrip} from './strip.mjs'
 import {ActionTile, type ActionTileConfig} from './tiles/action-tile.mjs'
 import {BrightnessTile} from './tiles/brightness-tile.mjs'
+import {ClimateTile} from './tiles/climate-tile.mjs'
+import {DeskTile} from './tiles/desk-tile.mjs'
 import {EntityToggleTile} from './tiles/entity-toggle-tile.mjs'
 import {LevelTile} from './tiles/level-tile.mjs'
 import {PlaylistTile} from './tiles/playlist-tile.mjs'
@@ -24,7 +27,6 @@ import {SceneTile} from './tiles/scene-tile.mjs'
 import {SourceRouteTile} from './tiles/source-route-tile.mjs'
 import {SourceTrimTile} from './tiles/source-trim-tile.mjs'
 import type {SourceFaces} from './source-face.mjs'
-import {TemperatureTile} from './tiles/temperature-tile.mjs'
 import {TimerTile} from './tiles/timer-tile.mjs'
 import {AUDIO_WAITING_CAPTION, type Tile} from './tile.mjs'
 import {VoiceTile} from './tiles/voice-tile.mjs'
@@ -47,17 +49,25 @@ const HA = {
     fan: 'fan.office_ceiling_fan',
     blinds: 'cover.office_blinds',
     pc: 'device_tracker.techmatt_pc',
-    satellite: 'assist_satellite.office_amp',
+    wakePc: 'button.wake_on_lan_10_ff_e0_6c_3a_f3',
+    satellite: 'assist_satellite.office_amp_voice_assist_satellite',
     presence: 'binary_sensor.office_presence',
-    temperature: 'sensor.office_temperature',
+    radiator: 'climate.office_radiator',
     illuminance: 'sensor.office_sensor_illuminance',
     weather: 'weather.met_office_stafford',
     scenes: [
-        {label: 'BRIGHT', entity: 'scene.office_bright', color: '#f9a825'},
-        {label: 'WORK', entity: 'scene.office_work', color: '#0277bd'},
-        {label: 'WARM', entity: 'scene.office_warm', color: '#bf360c'},
-        {label: 'OFF', entity: 'scene.office_off', color: '#37474f'},
+        {label: 'DAY', entity: 'scene.office_bright', color: '#f9a825'},
+        {label: 'TRON', entity: 'scene.office_tron', color: '#0277bd'},
     ],
+    desk: {
+        height: 'sensor.standing_desk_desk_height',
+        status: 'sensor.standing_desk_desk_status',
+        stop: 'button.standing_desk_desk_stop',
+        presets: [
+            {label: 'SIT', button: 'button.standing_desk_desk_m2', height: 'sensor.standing_desk_desk_m2_height'},
+            {label: 'STAND', button: 'button.standing_desk_desk_m3', height: 'sensor.standing_desk_desk_m3_height'},
+        ],
+    },
     playlists: [
         {label: 'MELLOW', media: {media_content_id: 'library://playlist/1', media_content_type: 'playlist'}},
         {label: 'ROCK', media: {media_content_id: 'library://playlist/2', media_content_type: 'playlist'}},
@@ -65,25 +75,12 @@ const HA = {
     ],
 } as const
 
-/**
- * The gains on the amp's path, in the order sound crosses them: the hardware
- * ceiling the manager only reads, then the two levels the dials move. Each
- * input's trim — the share of the music level it plays at, for balancing the
- * inputs so switching between them does not change how loud the room is —
- * follows on the LEVELS page, on one key that walks the sources the audio
- * services list.
- */
 const LEVELS = {
     music: {label: 'MUSIC', icon: 'note', color: '#004d40'},
     voice: {label: 'VOICE', icon: 'voice', color: '#00565e'},
     ceiling: {label: 'AMP CEILING', icon: 'volume', color: '#263238'},
 } as const
 
-/**
- * How each source the audio services can publish is drawn, keyed by the name
- * they give it (inventory names the players' source in `audio.json`). A
- * source missing here still comes up, in the plain face with its name.
- */
 const SOURCE_FACES: SourceFaces = {
     sendspin: {icon: 'playlist', color: '#311b92'},
     aux: {icon: 'cable', color: '#4a148c'},
@@ -96,30 +93,18 @@ const CLOCK_FORMAT: ClockFormat = '12h'
 
 export const SLEEP = {
     presence: HA.presence,
-    /** How long without a touch or a live pipeline before the panel dims. */
-    standbyMilliseconds: 3 * 60_000,
-    /** How long the room must read empty before the panel and USB power switch off. */
-    sleepMilliseconds: 5 * 60_000,
-    /** Panel brightness while dimmed, as a percentage of the lit level. */
-    dimPercent: 25,
+    standbyMilliseconds: 3 * 60_000, // idle time before the panel dims
+    sleepMilliseconds: 5 * 60_000, // empty-room time before the panel and USB power switch off
+    dimPercent: 25, // dimmed brightness, as a percentage of the lit level
 } as const
 
 export const BRIGHTNESS = {
-    /** Clear this to leave the panel on the brightness it starts with. */
-    illuminance: HA.illuminance,
-    /** Panel percent in an unlit room, and once it reaches `brightLux`. */
-    minPercent: 15,
-    maxPercent: 100,
-    /**
-     * The lux the panel is fully lit at; the room's lamps read a few hundred.
-     * The BRIGHTNESS key's dial tunes it live, so settle on a number there and
-     * bring it back here — nothing on the Pi remembers it across a restart.
-     */
-    brightLux: 500,
-    /** A change this big is the lights going on or off, and lands at once. */
-    jumpPercent: 20,
-    /** The shortest spell between smaller changes, which the sensor makes constantly. */
-    settleMilliseconds: 60_000,
+    illuminance: HA.illuminance, // clear to keep the brightness the panel starts with
+    minPercent: 15, // panel percent in an unlit room
+    maxPercent: 100, // panel percent from brightLux up
+    brightLux: 500, // lux at which the panel is fully lit; tuned live on the BRIGHTNESS dial, not persisted
+    jumpPercent: 20, // a change this big (lights on or off) lands at once
+    settleMilliseconds: 60_000, // shortest spell between smaller changes
 } as const
 
 export interface ControllerServices {
@@ -137,6 +122,7 @@ export interface ControllerServices {
 export function createLayout(services: ControllerServices): StreamDeckLayout {
     const {model, clock, lva, audio, ha, power, brightness, notifications, remote} = services
     const voice = (command: string): Binding => voiceBinding(lva, model, command)
+    const press = (entity: string): Binding => haBinding(ha, 'press', entity)
     const key = (label: string, color: string, binding: Binding, icon?: ActionTileConfig['icon']): Tile =>
         new ActionTile(model, {label, color, binding, ...(icon ? {icon} : {})})
 
@@ -152,6 +138,8 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
                 icon: 'computer',
                 onColor: '#283593',
                 offColor: '#151a30',
+                // A device tracker cannot be switched; the press sends the wake-on-LAN packet.
+                press: press(HA.wakePc),
             }),
             new TimerTile(model, ha, lva, clock, dynamic, {satellite: HA.satellite, duration: TIMER_SECONDS}),
         ],
@@ -208,57 +196,33 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
         ],
     ]
 
-    const infoGrid: PageGrid = [
+    const roomGrid: PageGrid = [
         [
-            new TemperatureTile(ha, {label: 'OFFICE', entity: HA.temperature}),
-            null,
-            null,
-            null
-        ],
-        [
-            null,
-            null,
-            null,
-            null
-        ],
-    ]
-
-    const settingsGrid: PageGrid = [
-        [
-            new BrightnessTile(model, brightness, dynamic),
-            null,
-            null,
-            new PowerTile(power, dynamic, clock)
-        ],
-        [
-            key('MUTE', '#7f0000', voice('mic_mute'), {on: 'micOff', off: 'mic'}),
-            null,
+            new ClimateTile(ha, dynamic, {label: 'HEAT', entity: HA.radiator}),
+            new DeskTile(ha, dynamic, {label: 'DESK', ...HA.desk}),
             null,
             null,
         ],
+        [null, null, null, null],
     ]
 
     const audioLevel = (read: () => number | undefined) => () => (model.audio.connected ? read() : undefined)
     const audioCaption = (caption: () => string) => () => (model.audio.connected ? caption() : AUDIO_WAITING_CAPTION)
     const audioUnknown = (): string => (model.audio.connected ? '?' : AUDIO_WAITING)
 
-    const levelsGrid: PageGrid = [
+    const settingsGrid: PageGrid = [
         [
-            new LevelTile({
-                ...LEVELS.ceiling,
-                read: audioLevel(() => model.audio.ampCeiling),
-                apply: (percent) => audio.setAmpCeiling(percent),
-                floor: AMP_CEILING_FLOOR,
-                caption: audioCaption(() => LEVELS.ceiling.label),
-                unknown: audioUnknown,
-            }, dynamic),
+            new BrightnessTile(model, brightness, dynamic),
+            key('MIC', '#263238', voice('mic_mute'), {on: 'micOff', off: 'mic'}),
+            new SourceRouteTile(model, audio, dynamic, {faces: SOURCE_FACES}),
+            new PowerTile(power, dynamic, clock),
+        ],
+        [
+            new SourceTrimTile(model, audio, dynamic, {faces: SOURCE_FACES}),
             new LevelTile({
                 ...LEVELS.music,
                 read: audioLevel(() => model.audio.musicVolume),
                 apply: (percent) => audio.setMusicVolume(percent),
-                // The mute is a gain beside the level, so the level itself
-                // still reads where the dial left it while everything is
-                // silent; say which of the two is showing.
                 caption: audioCaption(() => (model.audio.volMuted === true ? 'MUSIC MUTED' : LEVELS.music.label)),
                 unknown: audioUnknown,
             }, dynamic),
@@ -269,12 +233,15 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
                 caption: audioCaption(() => LEVELS.voice.label),
                 unknown: audioUnknown,
             }, dynamic),
-            null,
+            new LevelTile({
+                ...LEVELS.ceiling,
+                read: audioLevel(() => model.audio.ampCeiling),
+                apply: (percent) => audio.setAmpCeiling(percent),
+                floor: AMP_CEILING_FLOOR,
+                caption: audioCaption(() => LEVELS.ceiling.label),
+                unknown: audioUnknown,
+            }, dynamic),
         ],
-        [
-            new SourceTrimTile(model, audio, dynamic, {faces: SOURCE_FACES}), 
-            new SourceRouteTile(model, audio, dynamic, {faces: SOURCE_FACES}),
-            null, null],
     ]
 
     const remoteGrid: PageGrid | null = remote
@@ -288,47 +255,46 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
             [
                 new RemoteTile(remote, {slot: 4}),
                 new RemoteTile(remote, {slot: 5}),
-                new RemoteTile(remote, {slot: 6}),
-                new RemoteTile(remote, {slot: 7}),
+                null,
+                null,
             ],
         ]
         : null
 
     const pages: StreamDeckPage[] = [
         {name: 'HOME', grid: mainGrid},
-        {name: 'INFO', grid: infoGrid},
+        {name: 'ROOM', grid: roomGrid},
         {name: 'SETTINGS', grid: settingsGrid},
-        {name: 'LEVELS', grid: levelsGrid},
         ...(remoteGrid ? [{name: 'REMOTE', grid: remoteGrid}] : []),
     ]
 
+    const volume = new VolumeDial(audio, model)
     const dials: Dial[] = [
-        new VolumeDial(audio, model),
+        dynamic,
         new MediaDial(ha, {player: HA.player}),
         new PageDial(clock),
-        dynamic,
+        volume,
     ]
 
     const starting = new StartingScreen(model, clock)
-    const nowPlaying = new NowPlayingScreen(ha, model, clock, {player: HA.player, clockFormat: CLOCK_FORMAT})
-    const idle = new IdleScreen(ha, model, clock, {player: HA.player, weatherEntityId: HA.weather, clockFormat: CLOCK_FORMAT})
+    const nowPlaying = new NowPlayingScreen(ha, clock, {player: HA.player})
+    const idle = new IdleScreen(ha, {player: HA.player, weatherEntityId: HA.weather})
 
     const strip = new TouchStrip({
         resting: [starting, nowPlaying, idle],
         alerts: [new AnnouncementScreen(model)],
+        panel: new ClockPanel(volume, model, clock, {clockFormat: CLOCK_FORMAT, quiet: () => starting.applies()}),
         dials,
         clock,
         ...(notifications ? {notifications} : {}),
     })
 
     idle.showNowPlayingOn(() => strip.showResting(nowPlaying))
-    nowPlaying.showIdleOn(() => strip.showResting(idle))
     dynamic.revealOn(() => strip.showDial(dials.indexOf(dynamic)))
 
     return {pages, dials, strip}
 }
 
-/** Dark keys, no dials, and the strip saying a provision is running or has failed. */
 export function createProvisioningLayout(status: ProvisioningStatus): StreamDeckLayout {
     const dark: PageRow = [null, null, null, null]
     return {

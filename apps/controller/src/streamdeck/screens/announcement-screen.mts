@@ -1,5 +1,5 @@
 import {drawIcon, drawText, lighten, measureText, type Surface, verticalGradient} from '../surface.mjs'
-import {type Screen, type ScreenHost, STRIP_WIDTH} from './screen.mjs'
+import {type Screen, type ScreenHost} from './screen.mjs'
 import type {ControlModel} from '../../state.mjs'
 
 const FRAME_MILLISECONDS = 80
@@ -14,10 +14,6 @@ const ROW_Y = 50
 const COLOR = '#00838f'
 const TEXT_COLOR = '#ffffff'
 
-/**
- * The face the strip takes while the assistant's own media player is
- * playing: a clip Home Assistant sends it, which is what ducks the music.
- */
 export class AnnouncementScreen implements Screen {
     readonly #model: ControlModel
     #unsubscribe: (() => void) | null = null
@@ -28,7 +24,12 @@ export class AnnouncementScreen implements Screen {
     }
 
     mount(host: ScreenHost): void {
-        this.#unsubscribe = this.#model.subscribe(() => host.invalidate())
+        let announcing = this.applies()
+        this.#unsubscribe = this.#model.subscribe(() => {
+            if (this.applies() === announcing) return
+            announcing = !announcing
+            host.invalidate()
+        })
     }
 
     unmount(): void {
@@ -53,7 +54,7 @@ export class AnnouncementScreen implements Screen {
         surface.fill(verticalGradient(surface, lighten(COLOR, 0.22), COLOR))
 
         const width = ICON_SIZE + ICON_GAP + measureText(TITLE, TITLE_SIZE)
-        const start = (STRIP_WIDTH - width) / 2
+        const start = (surface.width - width) / 2
         drawIcon(surface, 'megaphone', {x: start + ICON_SIZE / 2, y: ROW_Y, size: ICON_SIZE, color: TEXT_COLOR, opacity: pulse})
         drawText(surface, TITLE, {x: start + ICON_SIZE + ICON_GAP, y: ROW_Y, size: TITLE_SIZE, color: TEXT_COLOR, align: 'left'})
     }

@@ -21,10 +21,7 @@ export interface SystemPowerOptions {
     errors?: Pick<Console, 'error'>
 }
 
-// The unit runs as the service account under NoNewPrivileges, so nothing here
-// escalates: systemctl hands the request to logind over D-Bus and the polkit
-// rule Ansible deploys is what allows it. A refused or failed request unlatches
-// so the key can be pressed again.
+// Runs under NoNewPrivileges: systemctl asks logind over D-Bus, and Ansible's polkit rule allows it.
 export class SystemPower {
     #ending = false
     readonly #run: Run
@@ -43,8 +40,6 @@ export class SystemPower {
         this.#end('reboot', 'rebooting the system')
     }
 
-    // One latch for both: whichever ends the session first, the second request
-    // would only race a board that is already on its way down.
     #end(command: string, message: string): void {
         if (this.#ending) return
         this.#ending = true

@@ -13,22 +13,14 @@ export interface LedRendererOptions {
     logger?: Pick<Console, 'warn'>
 }
 
-/** How often a static face is re-checked so USB failures retry. */
 const RETRY_MILLISECONDS = 500
 
-// An array whose power has just come back enumerates before its firmware has
-// finished starting, and a frame written into that window is accepted over USB
-// and then lost to the firmware's own direction-of-arrival default. Nothing
-// errors, so one successful write is no proof the face took: the whole frame is
-// rewritten on a slow tick until the device has been answering for this long.
+// A re-powered array enumerates before its firmware has started, and a frame
+// written then is accepted over USB but silently lost to the firmware's default
+// effect, so the frame is rewritten until the device has answered this long.
 const SETTLE_MILLISECONDS = 20_000
 const SETTLE_TICK_MILLISECONDS = 1000
 
-/**
- * Streams LED frames to a device. A face that never changes is written once and
- * re-verified on a slow watchdog tick so an unplugged ReSpeaker recovers; an
- * animated one ticks at the rate it asks for, drawing itself from the clock.
- */
 export class LedRenderer {
     readonly device: LedDevice
     readonly #brightness: number
@@ -82,7 +74,6 @@ export class LedRenderer {
         this.#stopSettling()
     }
 
-    /** The device re-enumerated: rewrite the current face from scratch. */
     reattach(): Promise<void> {
         this.#settle()
         return this.#rewrite()
@@ -99,11 +90,8 @@ export class LedRenderer {
                 this.#lastWarningSignature = ''
                 this.#lastWarningAt = Number.NEGATIVE_INFINITY
             } catch (error) {
-                // The next tick retries with a fresh device handle; repeat
-                // failures are logged once per interval rather than per tick.
                 this.#lastSignature = ''
-                // A device still coming back has not started settling yet, so
-                // the window is counted from the first write it answers.
+                // A device still coming back settles from the first write it answers.
                 if (this.#settleTimer) this.#settleUntil = this.#now() + SETTLE_MILLISECONDS
                 const warningSignature = String(error)
                 const now = this.#now()

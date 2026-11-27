@@ -33,6 +33,12 @@ export interface PlaygroundSnapshot {
     deckAttached: boolean
     /** Panel brightness, 0 while the deck is asleep because the room is empty. */
     deckBrightness: number
+    /** The sleep policy's own word for the panel: lit, dim, or off. */
+    panel: string
+    /** The page of keys showing, and where it sits among them. */
+    page: string
+    /** Whether Home Assistant calls are being logged instead of sent. */
+    dryRun: boolean
     lvaConnected: boolean
     audioConnected: boolean
     assist: string
@@ -135,6 +141,11 @@ export class PlaygroundBus extends EventEmitter {
     state(snapshot: PlaygroundSnapshot): void {
         this.snapshot = snapshot
         this.publish({type: 'state', state: snapshot})
+    }
+
+    /** The last state published, for a driver that asks rather than listens. */
+    current(): PlaygroundSnapshot | null {
+        return this.snapshot
     }
 
     ledFrame(led: LedSnapshot): void {

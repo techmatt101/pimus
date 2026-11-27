@@ -8,9 +8,7 @@ import {MicSensor, silentSensor} from './mic-sensor.mjs'
 import {Xvf3800Device} from './xvf3800-device.mjs'
 import type {LedDevice, LedSignals, LvaMessage, ReSpeakerConfig, VoiceSensor} from '../types.mjs'
 
-// The controller now starts well before Linux Voice Assistant finishes waiting
-// for the audio graph, so a first connection that has not happened yet is a wait
-// rather than a loss. After this the ring stops making excuses and shows red.
+// LVA first connects long after the controller starts, once the audio graph is up.
 const BOOT_GRACE_MILLISECONDS = 90_000
 
 export interface ReSpeakerControllerOptions {
@@ -18,9 +16,7 @@ export interface ReSpeakerControllerOptions {
     device?: LedDevice
     sensor?: VoiceSensor
     voiceEnabled?: boolean
-    /** How loudly the assistant is speaking, 0..1, metered by the audio manager. */
     speechLevel?: () => number
-    /** Asked for that metering only while a state is painting from it. */
     onSpeechMeter?: (active: boolean) => void
     now?: () => number
     warningIntervalMilliseconds?: number
@@ -56,14 +52,11 @@ export class ReSpeakerController {
         this.config = config
         this.#onSpeechMeter = onSpeechMeter
         this.#now = now ?? Date.now
-        // Constructing the device opens nothing: it finds its handle on the
-        // first transfer, so an injected LED surface or sensor still stands in.
         const hardware = new Xvf3800Device({
             vendorId: Number(config.vendor_id),
             productId: Number(config.product_id),
         })
-        // The array and the ring are one device: a caller that replaced the ring
-        // has replaced the hardware, and must be given no sensing it did not.
+        // The array and the ring are one device: replacing the ring replaces the sensor too.
         this.#mic = new MicSensor({
             sensor: sensor ?? (device ? silentSensor : hardware),
             now,
@@ -82,8 +75,6 @@ export class ReSpeakerController {
             warningIntervalMilliseconds,
             logger,
         })
-        // An LED-only installation has no LVA socket to ever leave the
-        // disconnected state, so begin at idle.
         if (!voiceEnabled) this.#assistState = 'idle'
     }
 
@@ -121,7 +112,6 @@ export class ReSpeakerController {
         this.#renderer.stop()
     }
 
-    /** Darkens the ring so a stopped controller does not leave a state showing. */
     async release(): Promise<void> {
         this.#clearBootTimer()
         this.#endFlash()
@@ -143,11 +133,7 @@ export class ReSpeakerController {
         return this.render()
     }
 
-    /**
-     * Waking from sleep restores USB power to a freshly booted array showing
-     * its firmware default effect; the face is rewritten until the device has
-     * re-enumerated and stopped starting up over the top of it.
-     */
+    // After sleep the array boots afresh into its firmware default effect.
     reattach(): Promise<void> {
         return this.#renderer.reattach()
     }
@@ -175,7 +161,6 @@ export class ReSpeakerController {
     }
 
     async handleEvent(message: LvaMessage | undefined): Promise<void> {
-        // Any event at all proves the socket came up, so boot is over.
         this.#clearBootTimer()
         const event = message?.event
         const data = message?.data || {}
@@ -196,10 +181,8 @@ export class ReSpeakerController {
         } else if (event === 'timer_updated') {
             this.#assistState = 'timer_ticking'
         }
-        // A conversation LVA means to follow up answers with listening instead,
-        // so reaching idle from a reply is what says it is over. A cancelled
-        // pipeline is over from whatever phase it was in, and signing off is
-        // the only answer someone who shouted over it gets.
+        // LVA follows a reply it will continue with listening, not idle, so idle
+        // after a reply ends the conversation; a cancelled pipeline ends from any phase.
         const ended = wasSpeaking || Boolean(data.cancelled)
         if (ended && this.#assistState === 'idle') this.#startFlash()
         await this.render()

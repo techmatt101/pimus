@@ -10,12 +10,6 @@ export interface SelectionHandlers<T extends SelectionOption> {
     onChange(): void
 }
 
-/**
- * A "pick one from a list, then confirm" knob: turning steps through the
- * choices without acting, pressing commits the one showing. The owning tile
- * says what a choice is and what confirming does; the timeout and
- * "another dial cancels" belong to the shared dial.
- */
 export class SelectionDial<T extends SelectionOption> implements Dial {
     readonly label: string
     readonly left: Binding

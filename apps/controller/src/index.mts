@@ -13,8 +13,7 @@ import {ReSpeakerController} from './voice/respeaker.mjs'
 
 const log = logger('main')
 
-// A crash must reach the journal and hand the process back to systemd rather
-// than leave a half-alive daemon holding the deck's last image.
+// Exit rather than leave a half-alive daemon holding the deck's last image.
 process.on('uncaughtException', (error) => {
     log.error('uncaught exception', error)
     process.exit(1)
@@ -26,8 +25,6 @@ process.on('unhandledRejection', (reason) => {
 
 const config = loadConfig()
 
-// A provision restarts the controller into this mode and back out of it, so
-// nothing below has to know one is running.
 const provisioning = readProvisioning()
 if (provisioning) {
     const deck = config.streamdeck?.enabled ? await import('./streamdeck/control-surface.mjs') : null
@@ -40,8 +37,7 @@ const audio = new AudioClient({
     socketPath: config.audio_socket,
     onStateChange: () => {
         state.volMuted = audio.state.volMuted === true
-        // The deck refuses audio changes while the manager is away, so the
-        // status icon has to say so now, not at the next five-second sample.
+        // The deck refuses audio changes while the manager is away; say so now, not at the next sample.
         if (audio.connected !== state.health.audio) health.sample()
         model.notify()
     },
@@ -49,8 +45,7 @@ const audio = new AudioClient({
 
 const model = new ControlModel(state, () => audio.state)
 
-// No exit handler releases the duck: the manager holds the request against this
-// socket, so the kernel closing it on exit or crash restores the music.
+// No exit handler releases the duck: the manager ties it to this socket, so closing it restores the music.
 const ducker = config.ducking?.enabled
     ? new VoiceDucker({setDuck: (active) => audio.setDuck(active)})
     : null
@@ -93,39 +88,13 @@ const lva = new LvaClient({
 
 const systemPower = new SystemPower()
 
-// The Stream Deck is an addon: its layout, renderer, panel sleep, and the deck
-// libraries and canvas they need all live behind this import, so a unit built
-// without one never loads them and never has them installed.
+// Dynamic: a unit without a deck is never sent the packages this module needs.
 const surface = config.streamdeck?.enabled
     ? (await import('./streamdeck/control-surface.mjs')).createControlSurface({
         model,
         clock: Date.now,
         lva,
-        audio: {
-            setSourceState: (name, command) => {
-                audio.setSourceState(name, command)
-            },
-            // The output sink stays pinned at 100%: loudness lives on the audio
-            // manager's music and voice gains, and the mute beside the music one.
-            setVolume: (command) => {
-                if (command === 'vol_mute') return audio.setMusicMute(audio.state.volMuted !== true)
-                const current = audio.state.musicVolume
-                if (current === undefined) return
-                return audio.setMusicVolume(current + (command === 'up' ? 5 : -5))
-            },
-            setVoiceVolume: (percent) => {
-                audio.setVoiceVolume(percent)
-            },
-            setMusicVolume: (percent) => {
-                audio.setMusicVolume(percent)
-            },
-            setSourceTrim: (name, percent) => {
-                audio.setSourceTrim(name, percent)
-            },
-            setAmpCeiling: (percent) => {
-                audio.setAmpCeiling(percent)
-            },
-        },
+        audio,
         ha: homeAssistant,
         notifications,
         postNotification: (data) => notifications.post(data),
@@ -137,9 +106,7 @@ const surface = config.streamdeck?.enabled
     })
     : null
 
-// A bare SIGTERM would kill the process with our last face still lit and the
-// ring still coloured, which reads as a controller that is running. Hand both
-// surfaces back, but never let a stuck USB write hold up the stop.
+// The deck and ring keep their last image, so blank both, but never let a stuck USB write hold up the stop.
 const shutdown = (): void => {
     void Promise.race([
         Promise.all([surface?.releasePanel(), respeaker?.release()]),
@@ -154,8 +121,6 @@ const health = new HealthMonitor({
     notifications,
     sources: {
         network: () => defaultRouteExists(),
-        // A deployment without Home Assistant keeps its icon healthy rather
-        // than flagging an integration that was never configured.
         ha: config.home_assistant?.enabled ? () => homeAssistant.connected : () => true,
         audio: () => audio.connected,
         usbPlayback: () => audio.state.sources.usb?.available === true,
@@ -169,7 +134,6 @@ health.start()
 if (homeAssistant instanceof HomeAssistantClient) homeAssistant.connect()
 if (config.voice_enabled) lva.connect()
 
-// Without a deck the ReSpeaker watch timer and the LVA socket do the work, so
-// this wait is what keeps the process a daemon.
+// Without a deck, this wait is what keeps the process alive.
 await (surface ? surface.run() : new Promise(() => {
 }))
