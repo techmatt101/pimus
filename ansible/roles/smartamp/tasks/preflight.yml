@@ -341,6 +341,45 @@
       confident, an echo-canceller delay outside -64..256 samples or a gain of
       zero, or an invalid Home Assistant or Sendspin server URL.
 
+# The deck builds its keys from these blocks, and the controller refuses to
+# start on a field it does not know or a value that is not an entity id. The
+# same check here names the mistake at provision time instead of leaving the
+# controller restarting. Empty values are allowed: the template drops them.
+- name: Validate the house and room entity blocks
+  vars:
+    smartamp_house_fields: [speakers, weather, playlists]
+    smartamp_room_fields:
+      [lights, scenes, radiator, fan, blinds, desk, pc, satellite, presence, illuminance]
+    smartamp_room_desk: "{{ room.desk | default({}) }}"
+    smartamp_room_pc: "{{ room.pc | default({}) }}"
+    smartamp_room_entities: >-
+      {{ ((house | dict2items | selectattr('key', 'in', ['speakers', 'weather']) | map(attribute='value') | list)
+          + (room | dict2items | selectattr('key', 'in',
+              ['lights', 'radiator', 'fan', 'blinds', 'satellite', 'presence', 'illuminance'])
+              | map(attribute='value') | list))
+         | reject('in', ['', none]) | list
+         + (room.scenes | default([]) | map(attribute='entity') | list)
+         + ([smartamp_room_desk.height, smartamp_room_desk.status, smartamp_room_desk.stop]
+            if smartamp_room_desk else [])
+         + (smartamp_room_desk.presets | default([]) | map(attribute='button') | list)
+         + (smartamp_room_desk.presets | default([]) | map(attribute='height') | list)
+         + ([smartamp_room_pc.tracker, smartamp_room_pc.wake] if smartamp_room_pc else []) }}
+    smartamp_room_not_entities: >-
+      {{ smartamp_room_entities | reject('match', '^[a-z][a-z0-9_]*[.][a-z0-9_]+$') | list }}
+  ansible.builtin.assert:
+    that:
+      - house is mapping
+      - room is mapping
+      - house.keys() | difference(smartamp_house_fields) | length == 0
+      - room.keys() | difference(smartamp_room_fields) | length == 0
+      - smartamp_room_not_entities | length == 0
+    fail_msg: >-
+      The house or room block is wrong. Unknown house fields:
+      {{ house.keys() | difference(smartamp_house_fields) | list }}; unknown room
+      fields: {{ room.keys() | difference(smartamp_room_fields) | list }}; values
+      that are not entity ids: {{ smartamp_room_not_entities }}.
+      group_vars/all.yml lists every field.
+
 # Tokens are typed on the Pi itself, in a file this repository never writes and
 # never reads the values of, so provisioning has to confirm they are actually
 # there. Which ones are needed follows from the features that are switched on:

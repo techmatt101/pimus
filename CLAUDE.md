@@ -183,7 +183,8 @@ tests inside the app that owns them.
 - User configuration lives in `ansible/inventory/group_vars/all.yml`, which
   holds the conservative shared answer, and `ansible/inventory/host_vars/`,
   where each unit declares only what differs — its HiFiBerry board, its
-  microphone array, whether a deck is attached, its names, its power flags. Do
+  microphone array, whether a deck is attached, its names, its power flags,
+  the Home Assistant entities in its room (`room`). Do
   not copy a whole settings
   file per unit, and do not push a room's specifics into `all.yml`. A setting
   every amp shares gets a default and a comment in `all.yml`; a unit that
@@ -274,9 +275,15 @@ runtime validation, and relevant documentation together.
   `createOfflineHomeAssistant()` so the layout never branches on whether the
   integration exists. A key that reads Home Assistant must draw three states —
   on, off, and unknown — so an unreachable instance never looks like a device
-  that is simply switched off. Entity ids belong in `streamdeck/layout.mts`
-  beside the keys that use them, not in inventory; the URL is the only inventory
-  setting.
+  that is simply switched off. Entity ids are inventory, not code: a unit's
+  `room` block in its host_vars lists what its room has, and `house` in
+  `all.yml` the entities every deck shares (the speaker group, the weather, the
+  playlists). Both reach the controller through `controller.json`, are checked
+  by preflight and narrowed by `config.mts`, and mirror `RoomConfig` and
+  `HouseConfig` in `types.mts`. The layout builds a feature only when the room
+  lists it; one it does not is a blank key on `HOME` in its usual position, and
+  its folder does not exist. Never name a room's entity in `layout.mts`, and
+  never branch on which unit is running: what differs is the room block.
 - Secrets are never stored in this repository and never templated. The Home
   Assistant and remote-tile tokens are hand-written on the Pi in
   `/etc/smartamp/secrets.env`, which the controller's systemd unit loads into
@@ -324,8 +331,9 @@ runtime validation, and relevant documentation together.
   implementing class per file in `streamdeck/dials/`, exactly as tiles are
   arranged. A dial owns what turning and pressing it does and what it reads out;
   `detail()` is required, so no code outside a dial ever infers a readout
-  from what the dial happens to be bound to. Dials do not paint: the four share
-  one face drawn by `screens/dial-screen.mts`.
+  from what the dial happens to be bound to. Dials do not paint: the stage's
+  three are drawn by `screens/controls-screen.mts` (or the resting face that
+  supplies them), and the volume dial by the clock panel.
 - The first three dials are `StageDial`s (`dials/stage-dial.mts`) and are
   exactly what the stage shows above them: each asks
   `TouchStrip.controlAt(index)`, which answers from the open folder's
@@ -353,7 +361,9 @@ runtime validation, and relevant documentation together.
   frames; keep strip rendering there rather than in the renderer, exactly as
   for keys.
 - The Stream Deck layout is compiled in at `streamdeck/layout.mts` as
-  `createLayout(services)`, not in inventory. Each page is a fixed named
+  `createLayout(services)`, not in inventory; only the entities it binds come
+  from the room. Each `HOME` feature is a function returning its key and its
+  folder pages, or `null` when the room lacks it. Each page is a fixed named
   `PageGrid` (`streamdeck/grid.mts`) of tiles, and pages are folders: `HOME`
   holds `StatusTile`s given a `page`, which open it by name through `TileHost.openPage`,
   and each folder's first key is a `BackTile`. There is no page scrolling and

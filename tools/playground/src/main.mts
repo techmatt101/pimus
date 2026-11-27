@@ -37,6 +37,7 @@ import {type PlaygroundInput, PlaygroundServer} from './server.mjs'
 import {VoiceDucker} from '../../../apps/controller/src/audio/ducking.mjs'
 import {AudioClient} from '../../../apps/controller/src/audio/client.mjs'
 import {loadConfig} from '../../../apps/controller/src/config.mjs'
+import {OFFICE_HOUSE, OFFICE_ROOM} from './office.mjs'
 import {HomeAssistantClient} from '../../../apps/controller/src/home-assistant/client.mjs'
 import {NotificationCenter} from '../../../apps/controller/src/home-assistant/notifications.mjs'
 import {RemoteTileServer} from '../../../apps/controller/src/remote/server.mjs'
@@ -124,6 +125,8 @@ await fs.promises.writeFile(configPath, JSON.stringify({
     home_assistant: {
         enabled: true,
         url: haUrl,
+        house: OFFICE_HOUSE,
+        room: OFFICE_ROOM,
     },
     streamdeck: {enabled: true},
     remote: {enabled: true, port: 8470},
@@ -137,6 +140,7 @@ await fs.promises.writeFile(configPath, JSON.stringify({
 // On the Pi systemd loads these from /etc/smartamp/secrets.env; here they stand
 // in for that file, so the playground exercises the same two-source loader.
 const config = loadConfig(configPath, {REMOTE_TILES_TOKEN: 'playground', HOME_ASSISTANT_TOKEN: haToken})
+const room = config.home_assistant?.room ?? {}
 
 // --- the same wiring as apps/controller/src/index.mts ------------------------
 
@@ -229,7 +233,7 @@ const remote = config.remote?.enabled
 const sleep = new SleepController({
     model,
     ha: homeAssistant,
-    presenceEntity: SLEEP.presence,
+    presenceEntity: room.presence ?? '',
     standbyMilliseconds: standbySeconds * 1000,
     sleepMilliseconds: standbySeconds * 1000 + 5000,
 })
@@ -239,7 +243,7 @@ const sleep = new SleepController({
 const brightness = new AutoBrightness({
     model,
     ha: homeAssistant,
-    illuminanceEntity: BRIGHTNESS.illuminance,
+    illuminanceEntity: room.illuminance ?? '',
     minPercent: BRIGHTNESS.minPercent,
     maxPercent: BRIGHTNESS.maxPercent,
     brightLux: BRIGHTNESS.brightLux,
@@ -248,6 +252,10 @@ const brightness = new AutoBrightness({
 })
 
 const layout = createLayout({
+    // The playground stands in for the office amp, so its own player is that amp's.
+    unit: 'office-amp',
+    house: config.home_assistant?.house ?? {},
+    room,
     model,
     clock: Date.now,
     lva,

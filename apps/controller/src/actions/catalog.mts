@@ -179,7 +179,7 @@ interface HaActionSpec extends ActionSpec {
 // An entity's domain is also its services': `fan.office_ceiling` is turned off by `fan.turn_off`.
 export const entityDomain = (entityId: string): string => entityId.split('.')[0] ?? ''
 
-const ENTITY_ID = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/
+export const ENTITY_ID = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/
 
 export function requireEntity(entityId: string, where: string): string {
     if (!ENTITY_ID.test(entityId)) {

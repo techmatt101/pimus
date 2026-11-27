@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 
+import {ENTITY_ID} from './actions/catalog.mjs'
 import type {ControllerConfig} from './types.mjs'
 
 export const DEFAULT_CONFIG_PATH = '/etc/smartamp/controller.json'
@@ -17,6 +18,63 @@ function applySecrets(value: Record<string, unknown>, env: Record<string, string
     // Always overwrite, so a token pasted into controller.json cannot become a stale second source.
     if (isRecord(value.home_assistant)) value.home_assistant.token = env[HOME_ASSISTANT_TOKEN] ?? ''
     if (isRecord(value.remote)) value.remote.token = env[REMOTE_TILES_TOKEN] ?? ''
+}
+
+// A field's rule: an entity id, a label, a colour, a nested device, or a list of entries.
+type Rule = 'entity' | 'text' | 'color' | {readonly shape: Shape} | {readonly list: Shape}
+
+interface Shape {
+    readonly [field: string]: Rule
+}
+
+const SCENE: Shape = {label: 'text', entity: 'entity', color: 'color'}
+const PLAYLIST: Shape = {label: 'text', media_content_id: 'text', media_content_type: 'text'}
+const DESK_PRESET: Shape = {label: 'text', button: 'entity', height: 'entity'}
+const HOUSE: Shape = {speakers: 'entity', weather: 'entity', playlists: {list: PLAYLIST}}
+const ROOM: Shape = {
+    lights: 'entity',
+    scenes: {list: SCENE},
+    radiator: 'entity',
+    fan: 'entity',
+    blinds: 'entity',
+    desk: {shape: {height: 'entity', status: 'entity', stop: 'entity', presets: {list: DESK_PRESET}}},
+    pc: {shape: {tracker: 'entity', wake: 'entity'}},
+    satellite: 'entity',
+    presence: 'entity',
+    illuminance: 'entity',
+}
+
+// At the top of a block every field is optional, since a missing one is a
+// feature the unit lacks; inside a list entry or a device everything is
+// required but a colour.
+function checkShape(value: unknown, shape: Shape, path: string, top: boolean): void {
+    if (!isRecord(value)) throw new Error(`${path} must be an object`)
+    for (const key of Object.keys(value)) {
+        if (!(key in shape)) throw new Error(`${path}.${key} is not something the controller knows`)
+    }
+    for (const [key, rule] of Object.entries(shape)) {
+        const field = value[key]
+        if (field === undefined) {
+            if (top || key === 'color') continue
+            throw new Error(`${path}.${key} is required`)
+        }
+        checkRule(field, rule, `${path}.${key}`)
+    }
+}
+
+function checkRule(value: unknown, rule: Rule, path: string): void {
+    if (rule === 'entity') {
+        if (typeof value !== 'string' || !ENTITY_ID.test(value)) throw new Error(`${path} must be a Home Assistant entity id such as "light.office"`)
+    } else if (rule === 'text') {
+        if (typeof value !== 'string' || value.length === 0) throw new Error(`${path} must be a non-empty string`)
+    } else if (rule === 'color') {
+        if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`${path} must be a colour such as "#f9a825"`)
+    } else if ('list' in rule) {
+        if (!Array.isArray(value)) throw new Error(`${path} must be a list`)
+        value.forEach((item, index) => checkShape(item, rule.list, `${path}[${index}]`, false))
+    } else {
+        checkShape(value, rule.shape, path, false)
+    }
 }
 
 function validateControllerConfig(value: unknown, configPath: string): asserts value is ControllerConfig {
@@ -40,6 +98,16 @@ function validateControllerConfig(value: unknown, configPath: string): asserts v
             throw new Error(
                 `Home Assistant is enabled in ${configPath}, so ${SECRETS_PATH} must set a non-empty ${HOME_ASSISTANT_TOKEN}`,
             )
+        }
+    }
+
+    if (isRecord(value.home_assistant)) {
+        const {house, room} = value.home_assistant
+        try {
+            if (house !== undefined) checkShape(house, HOUSE, 'home_assistant.house', true)
+            if (room !== undefined) checkShape(room, ROOM, 'home_assistant.room', true)
+        } catch (error) {
+            throw new Error(`Controller configuration at ${configPath}: ${error instanceof Error ? error.message : String(error)}`)
         }
     }
 

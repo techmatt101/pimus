@@ -103,6 +103,8 @@ const surface = config.streamdeck?.enabled
         reattachRespeaker: () => void respeaker?.reattach(),
         ...(config.sleep ? {sleep: config.sleep} : {}),
         ...(config.remote ? {remote: config.remote} : {}),
+        ...(config.home_assistant?.house ? {house: config.home_assistant.house} : {}),
+        ...(config.home_assistant?.room ? {room: config.home_assistant.room} : {}),
     })
     : null
 

@@ -1,4 +1,3 @@
-import {requireEntity} from '../../actions/catalog.mjs'
 import {mediaElapsedSeconds, numericAttribute} from '../../home-assistant/entity.mjs'
 import {fittingSize, REGULAR, type Surface} from '../surface.mjs'
 import {
@@ -12,6 +11,7 @@ import {
 } from './screen.mjs'
 import {FLASH_FRAME_MILLISECONDS, Transport, TRANSPORT_WIDTH} from './transport.mjs'
 import type {Dial} from '../dial.mjs'
+import type {PlayerChoice} from '../player-choice.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 
 const TITLE_SIZES = [56, 46, 36]
@@ -29,7 +29,7 @@ const SECONDARY = '#80deea'
 const PLAYING_BAR = '#26c6da'
 
 export interface NowPlayingOptions {
-    player: string
+    player: PlayerChoice
     /** The knob control this face puts over the first dial while it shows. */
     media: Dial
 }
@@ -55,7 +55,7 @@ export function hasMedia(ha: HomeAssistantService, player: string): boolean {
 export class NowPlayingScreen implements Screen {
     readonly #ha: HomeAssistantService
     readonly #clock: () => number
-    readonly #player: string
+    readonly #player: PlayerChoice
     readonly #transport: Transport
     readonly #media: Dial
     #host: ScreenHost | null = null
@@ -65,7 +65,7 @@ export class NowPlayingScreen implements Screen {
     constructor(ha: HomeAssistantService, clock: () => number, {player, media}: NowPlayingOptions) {
         this.#ha = ha
         this.#clock = clock
-        this.#player = requireEntity(player, 'now playing screen')
+        this.#player = player
         this.#transport = new Transport(ha, clock, this.#player)
         this.#media = media
     }
@@ -76,11 +76,11 @@ export class NowPlayingScreen implements Screen {
 
     mount(host: ScreenHost): void {
         this.#host = host
-        this.#unwatch = this.#ha.watch([this.#player], () => host.invalidate())
+        this.#unwatch = this.#ha.watch(this.#player.entities, () => host.invalidate())
     }
 
     applies(): boolean {
-        return hasMedia(this.#ha, this.#player)
+        return hasMedia(this.#ha, this.#player.entity)
     }
 
     unmount(): void {
@@ -91,7 +91,7 @@ export class NowPlayingScreen implements Screen {
     }
 
     animationMilliseconds(): number | undefined {
-        const player = this.#ha.entity(this.#player)
+        const player = this.#ha.entity(this.#player.entity)
         const frames: number[] = []
         if (this.#transport.flashing()) frames.push(FLASH_FRAME_MILLISECONDS)
         const {title} = nowPlayingLines(player, this.#ha.connected)
@@ -111,7 +111,7 @@ export class NowPlayingScreen implements Screen {
     draw(surface: Surface, deltaTime: number): void {
         const now = this.#clock()
         this.#phase += deltaTime
-        const player = this.#ha.entity(this.#player)
+        const player = this.#ha.entity(this.#player.entity)
         const playing = player?.state === 'playing'
         surface.fill(BACKDROP)
 

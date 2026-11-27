@@ -1,5 +1,6 @@
 import {isShuffled} from '../../actions/catalog.mjs'
-import {type Binding, haBinding} from '../bindings.mjs'
+import {type Binding, playerBinding} from '../bindings.mjs'
+import type {PlayerChoice} from '../player-choice.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
 import {DIAL_ZONE_WIDTH} from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
@@ -29,18 +30,18 @@ type Button = 'play' | 'shuffle'
 export class Transport {
     readonly #ha: HomeAssistantService
     readonly #clock: () => number
-    readonly #player: string
+    readonly #player: PlayerChoice
     readonly #playPause: Binding
     readonly #shuffle: Binding
     #pressed: Button | null = null
     #pressedAt = 0
 
-    constructor(ha: HomeAssistantService, clock: () => number, player: string) {
+    constructor(ha: HomeAssistantService, clock: () => number, player: PlayerChoice) {
         this.#ha = ha
         this.#clock = clock
         this.#player = player
-        this.#playPause = haBinding(ha, 'media_play_pause', player)
-        this.#shuffle = haBinding(ha, 'media_shuffle', player)
+        this.#playPause = playerBinding(ha, 'media_play_pause', player)
+        this.#shuffle = playerBinding(ha, 'media_shuffle', player)
     }
 
     /** The tap's thunk inside the zone, or undefined for a tap outside it. */
@@ -59,9 +60,9 @@ export class Transport {
     }
 
     draw(surface: Surface): void {
-        const player = this.#ha.entity(this.#player)
+        const player = this.#ha.entity(this.#player.entity)
         const playing = player?.state === 'playing'
-        const shuffled = this.#ha.connected && isShuffled(this.#ha, this.#player)
+        const shuffled = this.#ha.connected && isShuffled(this.#ha, this.#player.entity)
         this.#drawButton(surface, PLAY_CENTER, playing ? 'pause' : 'play', playing ? LIT : UNLIT, this.#pressed === 'play')
         this.#drawButton(surface, SHUFFLE_CENTER, 'shuffle', shuffled ? LIT : UNLIT, this.#pressed === 'shuffle')
         surface.ctx.fillStyle = ZONE_DIVIDER

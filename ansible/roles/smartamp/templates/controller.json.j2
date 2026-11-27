@@ -8,10 +8,14 @@
   },
   {# Setting the URL turns the integration on; the matching token is read from
      HOME_ASSISTANT_TOKEN in the Pi's secrets file, which preflight requires and
-     this file deliberately never carries. #}
+     this file deliberately never carries. The house's and the room's entities
+     are what the deck builds its keys from; an empty field is dropped, so in
+     this file a feature is either named or absent. #}
   "home_assistant": {
     "enabled": {{ (home_assistant_url | length > 0) | to_json }},
-    "url": {{ home_assistant_url | to_json }}
+    "url": {{ home_assistant_url | to_json }},
+    "house": {{ house | dict2items | rejectattr('value', 'in', ['', none, []]) | items2dict | to_json }},
+    "room": {{ room | dict2items | rejectattr('value', 'in', ['', none, []]) | items2dict | to_json }}
   },
   {# The key/dial layout is compiled into the controller (streamdeck/layout.mts);
      only whether this unit drives a deck is a deployment choice. #}

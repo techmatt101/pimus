@@ -7,6 +7,11 @@ layout.
   `apps/controller/src/streamdeck/layout.mts`. This is the file you edit. It is
   a TypeScript file, so it is type-checked and you can use the `voice`, `route`,
   and `volume` builders and ordinary variables to keep it readable.
+- **Which Home Assistant entities** the keys drive is the unit's `room` block
+  in its `ansible/inventory/host_vars/<hostname>.yml`, plus the house-wide
+  `house` block in `group_vars/all.yml` (see
+  [configuration](configuration.md#room-entities)). The layout builds only what
+  the room lists.
 - **Behaviour** lives in `apps/controller/src/actions/catalog.mts`, the single
   source of truth for what an action does, how it is validated, and how a key
   lights up while its target is active.
@@ -51,7 +56,7 @@ TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
 LIGHTS   [ ← ][ DAY ][ TRON ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
 MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
-         [ CLEAR ][ ][ ][ ]
+         [ PLAY ON ][ CLEAR ][ ][ ]
 DESK     [ ← ][ SIT ][ STAND ][ PC ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
@@ -62,11 +67,24 @@ LEVELS   [ ← ][ ][ ][ ]
 TRIM     [ ← ][ ][ ][ ]
 ```
 
+That is the office, whose room lists everything. A room that lacks a feature
+gets a blank key in that position, so a key never moves between units: no
+`lights` or `scenes` blanks LIGHTS, no `radiator`, `fan`, or `blinds` blanks
+CLIMATE, no `satellite` blanks TIMER, and no `desk` or `pc` blanks DESK. Inside
+a folder the same holds per key and per dial: a room with a fan and no blinds
+has no BLINDS dial. MUSIC and SYSTEM are always there; PLAY ON is blank when
+`house.speakers` is empty, since the amp's own player is then the only choice.
+
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
 blank otherwise. `POWER`, `LEVELS` and `TRIM` are folders inside `SYSTEM`; each
 back key returns to the folder it was opened from.
 `TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
-press silences it. Every key acts on one press: nothing arms a dial or waits for
+press silences it. `PLAY ON` in `MUSIC` chooses which Music Assistant player
+every music control acts on — the playlists, `CLEAR`, the media dial, and the
+track and transport on `HOME`: `HOUSE`, the house's dynamic speaker group
+(`media_player.house_speakers`), or `THIS AMP`, the amp's own player. Each amp
+finds its own: Music Assistant names an amp's player after its host, so
+`office-amp` is `media_player.office_amp`. A restart goes back to `HOUSE`. Every key acts on one press: nothing arms a dial or waits for
 a second press, so `SHUTDOWN` and `REBOOT` act at once, and being inside a
 folder is their only guard.
 
@@ -447,15 +465,16 @@ behind the entity you pass, which the client resolves once from the entity
 registry and remembers. Pass the satellite (`assist_satellite.office_amp`), not a
 `timer` helper.
 
-A mistyped command is a compile error. A malformed entity id throws from the
-tile's own constructor as the layout is built, which the deck bundle check in
-`make test` runs. An id that is well formed but does not exist in Home Assistant
-is caught by nothing: the key draws unknown, so check a new one against the
-instance.
+A mistyped command is a compile error. A malformed entity id, or a room field
+the controller does not know, fails preflight by name, and the controller
+refuses the same `controller.json` at startup. An id that is well formed but
+does not exist in Home Assistant is caught by nothing: the key draws unknown, so
+check a new one against the instance.
 
-Entity ids are compiled into `layout.mts` alongside the keys that use them,
-gathered in the `HA` block at the top of the file. Which fan a key toggles is
-part of what the key is; only the connection itself is inventory configuration.
+Entity ids are not in `layout.mts`. Each room lists its own in the `room` block
+of its host_vars, and the house-wide ones (the speaker group, the weather, the
+playlists) are `house` in `group_vars/all.yml`; the layout reads them from
+`room.*` and `house.*`.
 
 ## Nothing — `type: noop`
 
@@ -746,12 +765,12 @@ a lit one you did not need. Standby needs no sensor and still dims.
 A notification pushed while the deck is dark waits in the queue rather than
 lighting an empty room, and is on the strip when you walk back in.
 
-The timings, the presence entity, and how far the panel dims are compiled in,
-in `apps/controller/src/streamdeck/layout.mts`:
+The presence sensor is the room's `presence` field; a room without one never
+sleeps. The timings and how far the panel dims are compiled in, in
+`apps/controller/src/streamdeck/layout.mts`:
 
 ```ts
 export const SLEEP = {
-  presence: HA.presence,             // clear this to keep the deck lit permanently
   standbyMilliseconds: 3 * 60_000,   // idle time before dim
   sleepMilliseconds: 5 * 60_000,     // empty-room time before panel + USB power off
   dimPercent: 25,                    // dimmed brightness, as a percentage of the lit level
@@ -818,12 +837,12 @@ Neither is remembered: both are live tuning, so a restart returns to the
 compiled-in curve with auto on. Settle on a `brightLux` at the deck, then bring
 that number back to `layout.mts` to keep it.
 
-The sensor and the curve are compiled in, in
+The sensor is the room's `illuminance` field; a room without one leaves the
+panel manual-only. The curve is compiled in, in
 `apps/controller/src/streamdeck/layout.mts`:
 
 ```ts
 export const BRIGHTNESS = {
-  illuminance: HA.illuminance,   // clear this to leave the panel manual-only
   minPercent: 15,                // an unlit room
   maxPercent: 100,               // at or above brightLux
   brightLux: 500,                // the lux the panel is fully lit at; the dial tunes this
@@ -883,17 +902,22 @@ clears when the key is pressed, and raises a strip banner in reply.
 
 ## Changing the layout
 
-Edit `apps/controller/src/streamdeck/layout.mts`, then `make deploy-controller`.
-The layout is built by `createLayout(services)` and its `pages` and `dials` are
-ordinary TypeScript. Place a tile in a grid cell with
+To change which devices a room has, edit its `room` block and run
+`make provision LIMIT=<unit>`; nothing in the code changes. To change what the
+keys are, edit `apps/controller/src/streamdeck/layout.mts`, then
+`make deploy-controller`. The layout is built by `createLayout(services)` and
+its `pages` and `dials` are ordinary TypeScript. Each `HOME` feature is a
+function (`lights()`, `climate()`, `desk()`, …) that returns its key and its
+folder pages, or `null` when the room does not list what it needs; `HOME`
+keeps every key's position, so a missing feature is a blank key. Place a tile in a grid cell with
 `key('LABEL', '#colour', binding)`, or drop in a dynamic tile such as
 `new TimerTile(ha, clock, {…})` — each tile is handed only the domain services
 it uses, not a bag of all of them. Add a folder by adding its name to
 `PageName`, a `{ name, grid }` entry to `pages`, and a `folder('NAME', {…})` key
 on `HOME` with the `status` it should show; a mistyped page name does not
 compile. Each page's `grid` is two rows of four keys (`null` for a blank cell),
-and a folder's first key is `back()`. A list such as `HA.scenes` or
-`HA.playlists` becomes one key per entry with `row(back(), ...list.map(…))`,
+and a folder's first key is `back()`. A list such as `room.scenes` or
+`house.playlists` becomes one key per entry with `row(back(), ...list.map(…))`,
 which refuses a row of more than four.
 
 ## Adding a new action

@@ -14,6 +14,12 @@ The page opens at <http://127.0.0.1:8787/>. Stop it with `Ctrl-C`.
 Nothing here touches the Pi, and the playground is never deployed: it is its own
 app under `tools/playground/`, outside the tree Ansible copies.
 
+The playground stands in for `office-amp`: `tools/playground/src/office.mts`
+holds that unit's `room` block and the shared `house` block, copied from
+inventory and passed through the controller's own config loader. To see how a
+room with fewer devices draws, empty fields there; keep it in step with
+`host_vars/office-amp.yml` otherwise.
+
 ## What is real and what is fake
 
 Only the outermost boundary is replaced. Everything above it is the controller's

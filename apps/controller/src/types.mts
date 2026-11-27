@@ -65,6 +65,59 @@ export interface HomeAssistantConfig {
     url: string
     /** Never in controller.json: `loadConfig` reads `HOME_ASSISTANT_TOKEN` from the Pi's secrets file. */
     token: string
+    house?: HouseConfig
+    room?: RoomConfig
+}
+
+// The house's and the room's entities, from inventory's `house` and `room`
+// blocks; anything absent is a feature this unit does not have.
+export interface HouseConfig {
+    speakers?: string
+    weather?: string
+    playlists?: PlaylistConfig[]
+}
+
+export interface PlaylistConfig {
+    label: string
+    media_content_id: string
+    media_content_type: string
+}
+
+export interface RoomConfig {
+    lights?: string
+    scenes?: SceneConfig[]
+    radiator?: string
+    fan?: string
+    blinds?: string
+    desk?: DeskConfig
+    pc?: PcConfig
+    satellite?: string
+    presence?: string
+    illuminance?: string
+}
+
+export interface SceneConfig {
+    label: string
+    entity: string
+    color?: string
+}
+
+export interface DeskConfig {
+    height: string
+    status: string
+    stop: string
+    presets: DeskPresetConfig[]
+}
+
+export interface DeskPresetConfig {
+    label: string
+    button: string
+    height: string
+}
+
+export interface PcConfig {
+    tracker: string
+    wake: string
 }
 
 export interface HomeAssistantEntity {

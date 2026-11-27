@@ -1,3 +1,5 @@
+import {hostname} from 'node:os'
+
 import {PowerButton} from '../power-button.mjs'
 import {RemoteTileServer} from '../remote/server.mjs'
 import type {ProvisioningSurface} from '../provisioning.mjs'
@@ -5,10 +7,12 @@ import {ControlModel, createState} from '../state.mjs'
 import type {
     AudioControls,
     HomeAssistantService,
+    HouseConfig,
     LvaSender,
     NotificationFeed,
     ProvisioningStatus,
     RemoteConfig,
+    RoomConfig,
     SleepDeployment,
 } from '../types.mjs'
 import {UsbPower} from '../usb-power.mjs'
@@ -31,6 +35,8 @@ export interface ControlSurfaceServices {
     reattachRespeaker(): void
     sleep?: SleepDeployment
     remote?: RemoteConfig
+    house?: HouseConfig
+    room?: RoomConfig
 }
 
 export interface ControlSurface {
@@ -53,11 +59,13 @@ export function createControlSurface({
     reattachRespeaker,
     sleep: sleepConfig,
     remote: remoteConfig,
+    house = {},
+    room = {},
 }: ControlSurfaceServices): ControlSurface {
     const sleep = new SleepController({
         model,
         ha,
-        presenceEntity: SLEEP.presence,
+        presenceEntity: room.presence ?? '',
         standbyMilliseconds: SLEEP.standbyMilliseconds,
         sleepMilliseconds: SLEEP.sleepMilliseconds,
     })
@@ -66,7 +74,7 @@ export function createControlSurface({
         model,
         ha,
         clock,
-        illuminanceEntity: BRIGHTNESS.illuminance,
+        illuminanceEntity: room.illuminance ?? '',
         minPercent: BRIGHTNESS.minPercent,
         maxPercent: BRIGHTNESS.maxPercent,
         brightLux: BRIGHTNESS.brightLux,
@@ -84,6 +92,11 @@ export function createControlSurface({
         : null
 
     const layout = createLayout({
+        // Ansible names each Pi after its inventory host, which is also how
+        // Music Assistant names that amp's player.
+        unit: hostname(),
+        house,
+        room,
         model,
         clock,
         lva,

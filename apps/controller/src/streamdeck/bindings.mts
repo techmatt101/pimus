@@ -7,6 +7,7 @@ import {
     runVoiceCommand,
     type VolumeActionName,
 } from '../actions/catalog.mjs'
+import type {PlayerChoice} from './player-choice.mjs'
 import type {ControlModel} from '../state.mjs'
 import type {Action, AudioControls, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
 
@@ -25,6 +26,21 @@ export function haBinding(
     return {
         action: {type: 'ha', command, entity, ...(data ? {data} : {})},
         run: () => runHaCommand(command, {ha, entity, data}),
+    }
+}
+
+// Built per run rather than once, so it always acts on the player chosen at that moment.
+export function playerBinding(
+    ha: HomeAssistantService,
+    command: HaActionName,
+    player: PlayerChoice,
+    data?: Record<string, unknown>,
+): Binding {
+    return {
+        get action(): Action {
+            return {type: 'ha', command, entity: player.entity, ...(data ? {data} : {})}
+        },
+        run: () => runHaCommand(command, {ha, entity: player.entity, data}),
     }
 }
 

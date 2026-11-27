@@ -4,6 +4,7 @@ import {conditionIcon} from '../icons.mjs'
 import {hasMedia} from './now-playing-screen.mjs'
 import {drawIcon, drawText, measureText, type Surface} from '../surface.mjs'
 import type {Screen, ScreenHost} from './screen.mjs'
+import type {PlayerChoice} from '../player-choice.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 
 const BACKDROP = '#000000'
@@ -36,25 +37,25 @@ const CONDITION_WORDS: Record<string, string> = {
 }
 
 export interface IdleScreenOptions {
-    player: string
+    player: PlayerChoice
     weatherEntityId?: string
 }
 
 export class IdleScreen implements Screen {
     readonly #ha: HomeAssistantService
     readonly #weather: string | undefined
-    readonly #player: string
+    readonly #player: PlayerChoice
     #unwatch: (() => void) | null = null
     #showNowPlaying: (() => void) | null = null
 
     constructor(ha: HomeAssistantService, {player, weatherEntityId}: IdleScreenOptions) {
         this.#ha = ha
         this.#weather = weatherEntityId ? requireEntity(weatherEntityId, 'idle screen') : undefined
-        this.#player = requireEntity(player, 'idle screen')
+        this.#player = player
     }
 
     mount(host: ScreenHost): void {
-        const watched = this.#weather ? [this.#player, this.#weather] : [this.#player]
+        const watched = this.#weather ? [...this.#player.entities, this.#weather] : this.#player.entities
         this.#unwatch = this.#ha.watch(watched, () => host.invalidate())
     }
 
@@ -63,7 +64,7 @@ export class IdleScreen implements Screen {
     }
 
     pressAt(x: number): (() => unknown) | undefined {
-        if (!hasMedia(this.#ha, this.#player) || x < MEDIA_LEFT || x >= MEDIA_LEFT + MEDIA_WIDTH) return undefined
+        if (!hasMedia(this.#ha, this.#player.entity) || x < MEDIA_LEFT || x >= MEDIA_LEFT + MEDIA_WIDTH) return undefined
         const reveal = this.#showNowPlaying
         return reveal ? () => reveal() : undefined
     }
@@ -100,7 +101,7 @@ export class IdleScreen implements Screen {
     }
 
     #drawMedia(surface: Surface): void {
-        if (!hasMedia(this.#ha, this.#player)) return
+        if (!hasMedia(this.#ha, this.#player.entity)) return
         const {ctx} = surface
         ctx.save()
         ctx.fillStyle = MEDIA_PILL
@@ -108,7 +109,7 @@ export class IdleScreen implements Screen {
         ctx.roundRect(MEDIA_LEFT, ROW_Y - MEDIA_HEIGHT / 2, MEDIA_WIDTH, MEDIA_HEIGHT, 16)
         ctx.fill()
         ctx.restore()
-        const playing = this.#ha.entity(this.#player)?.state === 'playing'
+        const playing = this.#ha.entity(this.#player.entity)?.state === 'playing'
         drawIcon(surface, 'note', {x: MEDIA_CENTER, y: ROW_Y, size: MEDIA_ICON_SIZE, color: playing ? MEDIA_PLAYING : MEDIA_PAUSED})
     }
 }

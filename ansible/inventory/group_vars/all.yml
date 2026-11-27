@@ -440,13 +440,55 @@ smartamp_sleep_usb_power_off: false
 # required in that unit's secrets file (see the note at the bottom of this
 # file). Leave it empty to run without Home Assistant: those keys stay on the
 # deck and draw an unknown state, and nothing else is affected. Which entities
-# the keys drive is compiled into apps/controller/src/streamdeck/layout.mts, not
-# set here.
+# the keys drive is the `house` block below and each unit's `room` block.
 #
 # This connection exists for the deck, so a unit with no deck empties it in
 # host_vars rather than carrying a token for a client nothing reads. Assist is
 # unaffected either way: the voice satellite makes its own connection.
 home_assistant_url: "https://home.techmatt101.xyz"
+
+# The Home Assistant entities every deck in the house shares. Each field is
+# optional, and leaving one out turns off what it drives:
+#
+#   speakers   the dynamic speaker group MUSIC's PLAY ON key offers beside the
+#              amp's own player (Music Assistant names that one after the host,
+#              so office-amp's is media_player.office_amp); without it PLAY ON
+#              is a blank key and the music controls drive the amp alone
+#   weather    the weather the HOME strip shows when nothing is playing
+#   playlists  the MUSIC folder's keys; each plays media_content_id on the
+#              chosen player
+#
+# A unit that wants a different answer replaces the whole block in its
+# host_vars, since Ansible does not merge a dictionary across levels.
+house:
+  speakers: media_player.house_speakers
+  weather: weather.met_office_stafford
+  playlists:
+    - {label: MELLOW, media_content_id: "library://playlist/1", media_content_type: playlist}
+    - {label: ROCK, media_content_id: "library://playlist/2", media_content_type: playlist}
+    - {label: FOCUS, media_content_id: "library://playlist/3", media_content_type: playlist}
+
+# The Home Assistant entities in this unit's room, which is what its deck
+# controls. Empty here, because the room is the unit's own: each unit lists
+# what it has in its host_vars, and anything it leaves out is a blank key on
+# HOME and a folder that does not exist. Every field is optional:
+#
+#   lights       a light: LIGHTS' brightness and temperature dials
+#   scenes       LIGHTS' keys: [{label, entity, color}], color optional
+#   radiator     a climate entity: the CLIMATE key's reading and HEAT dial
+#   fan          a fan: CLIMATE's FAN dial
+#   blinds       a cover: CLIMATE's BLINDS dial
+#   desk         a standing desk: {height, status, stop, presets}, each preset
+#                {label, button, height}: DESK's preset keys
+#   pc           a computer: {tracker, wake}, the device tracker it reads and
+#                the wake-on-LAN button it presses: DESK's PC key
+#   satellite    the voice satellite's assist_satellite entity: the TIMER key
+#   presence     an occupancy sensor: without it the panel dims but never sleeps
+#   illuminance  a lux sensor: without it the panel keeps a fixed brightness
+#
+# Preflight names any field the controller does not know and any value that
+# is not an entity id, so a typo stops make provision rather than the deck.
+room: {}
 
 # Remote tiles: a WebSocket server inside the controller that lets another
 # computer on the LAN push key faces onto the deck's REMOTE page and receive

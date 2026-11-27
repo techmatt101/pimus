@@ -1,11 +1,11 @@
-import {requireEntity} from '../../actions/catalog.mjs'
-import {type Binding, haBinding} from '../bindings.mjs'
+import {type Binding, playerBinding} from '../bindings.mjs'
+import type {PlayerChoice} from '../player-choice.mjs'
 import {drawLabelFace, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
 export interface PlaylistTileConfig {
-    player: string
+    player: PlayerChoice
     label: string
     /** Service data for `media_player.play_media`. */
     media: {
@@ -20,7 +20,7 @@ const RESTING_COLOR = '#0d2622'
 
 export class PlaylistTile implements Tile {
     readonly #ha: HomeAssistantService
-    readonly #player: string
+    readonly #player: PlayerChoice
     readonly #config: PlaylistTileConfig
     readonly #play: Binding
     #unwatch: (() => void) | null = null
@@ -28,8 +28,8 @@ export class PlaylistTile implements Tile {
     constructor(ha: HomeAssistantService, config: PlaylistTileConfig) {
         this.#ha = ha
         this.#config = config
-        this.#player = requireEntity(config.player, `${config.label} playlist tile`)
-        this.#play = haBinding(ha, 'play_media', this.#player, {...config.media})
+        this.#player = config.player
+        this.#play = playerBinding(ha, 'play_media', config.player, {...config.media})
     }
 
     press(): void {
@@ -37,7 +37,7 @@ export class PlaylistTile implements Tile {
     }
 
     mount(host: TileHost): void {
-        this.#unwatch = this.#ha.watch([this.#player], () => host.invalidate())
+        this.#unwatch = this.#ha.watch(this.#player.entities, () => host.invalidate())
     }
 
     unmount(): void {
@@ -58,7 +58,7 @@ export class PlaylistTile implements Tile {
 
     // Lights only when the integration reports media_content_id back.
     #playing(): boolean {
-        const player = this.#ha.entity(this.#player)
+        const player = this.#ha.entity(this.#player.entity)
         return player?.state === 'playing' && player.attributes['media_content_id'] === this.#config.media.media_content_id
     }
 }

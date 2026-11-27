@@ -598,7 +598,8 @@ Remote tiles require the deck (see below), because what they push are keys.
 
 The key and dial layout, and the panel brightness, are defined in the
 controller itself at `apps/controller/src/streamdeck/layout.mts`, not in the
-inventory — edit that file and run `make deploy-controller`. Every available
+inventory — edit that file and run `make deploy-controller`. The Home Assistant
+entities those keys drive are inventory: see [room entities](#room-entities). Every available
 action, with examples and the key feedback each one produces, is listed in
 [controls](controls.md). A mistyped `route`/`volume` command is a compile
 error, and `make test` rejects any action the catalog does not understand.
@@ -625,15 +626,43 @@ under your profile → Security → Long-lived access tokens. Leave the URL empt
 run without Home Assistant: those keys stay on the deck and draw an unknown
 state, and nothing else is affected.
 
-Which entities the keys drive is *not* configured here. Entity ids are compiled
-into the layout beside the keys that use them, in the `HA` block at the top of
-`apps/controller/src/streamdeck/layout.mts`; a typo there fails `make test`
-rather than becoming a key that presses successfully and reaches nothing.
+Which entities the keys drive is the next section.
 
-The presence sensor that puts the deck to sleep is one of those entities, in the
-`SLEEP` block of the same file along with how long the panel outstays you. See
-[standby and sleep](controls.md#standby-and-sleep);
-running without Home Assistant simply keeps the deck lit.
+### Room entities
+
+The deck builds its keys from two blocks, rendered into `controller.json`:
+
+- **`house`** in `group_vars/all.yml` — what every deck in the house shares:
+  `speakers`, the dynamic speaker group MUSIC's PLAY ON key offers beside the
+  amp's own player; `weather`, the HOME strip's weather; and `playlists`, the
+  MUSIC folder's keys (`{label, media_content_id, media_content_type}`).
+- **`room`** in each unit's host_vars — what is in that unit's room. It is
+  empty in `all.yml`, and the office's is the full example:
+
+  | Field | What it enables |
+  | --- | --- |
+  | `lights` | LIGHTS' brightness and temperature dials, and its key's reading |
+  | `scenes` | LIGHTS' keys: `[{label, entity, color}]`, `color` optional |
+  | `radiator` | CLIMATE's reading and HEAT dial |
+  | `fan`, `blinds` | CLIMATE's FAN and BLINDS dials |
+  | `desk` | DESK's preset keys and height: `{height, status, stop, presets: [{label, button, height}]}` |
+  | `pc` | DESK's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
+  | `satellite` | The TIMER key, which starts timers on that `assist_satellite` |
+  | `presence` | Sleep: without it the panel dims but never sleeps ([standby and sleep](controls.md#standby-and-sleep)) |
+  | `illuminance` | Auto brightness: without it the panel keeps a fixed level |
+
+Every field is optional. A feature the room does not list is a blank key on
+`HOME` in its usual position, and its folder does not exist; a folder whose
+room has some of its devices shows only those. The amp's own Music Assistant
+player is not listed anywhere: Music Assistant names it after the host, so
+`office-amp` plays on `media_player.office_amp`.
+
+Ansible replaces a dictionary rather than merging it, so a unit that wants a
+different `house` writes the whole block. Preflight fails `make provision` on a
+field the controller does not know or a value that is not an entity id, and
+names it; the controller refuses the same file at startup. An id that is well
+formed but missing from Home Assistant is caught by nothing: the key draws
+unknown.
 
 ### Remote tiles
 
