@@ -305,7 +305,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
 
     const musicGrid: PageGrid = [
         row(back(), ...HA.playlists.map((playlist) => new PlaylistTile(ha, {player: HA.player, ...playlist}))),
-        empty,
+        row(key('CLEAR', '#4e342e', act('media_clear', HA.player), 'clearQueue')),
     ]
 
     const deskGrid: PageGrid = [

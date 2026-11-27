@@ -45,6 +45,7 @@ const ICONS = {
     cable: 'CableIcon',
     note: 'MusicNote01Icon',
     playlist: 'Playlist01Icon',
+    clearQueue: 'PlayListRemoveIcon',
     timer: 'Timer01Icon',
     power: 'ShutDownIcon',
     restart: 'RefreshIcon',

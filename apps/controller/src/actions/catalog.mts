@@ -247,6 +247,11 @@ export const HA_ACTIONS = {
         example: "ha('media_next', 'media_player.office')",
         run: ({ha, entity}) => ha.call('media_player', 'media_next_track', entity),
     },
+    media_clear: {
+        summary: "Empty a media player's queue, as Music Assistant's clear queue does.",
+        example: "ha('media_clear', 'media_player.office')",
+        run: ({ha, entity}) => ha.call('media_player', 'clear_playlist', entity),
+    },
     media_previous: {
         summary: 'Send a media player back to the previous track.',
         example: "ha('media_previous', 'media_player.office')",

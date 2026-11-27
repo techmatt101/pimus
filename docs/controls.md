@@ -51,6 +51,7 @@ TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
 LIGHTS   [ ← ][ DAY ][ TRON ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
 MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
+         [ CLEAR ][ ][ ][ ]
 DESK     [ ← ][ SIT ][ STAND ][ PC ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
@@ -428,6 +429,7 @@ in the layout.
 | `media_play_pause`| Play or pause a media player, from the state it reports.          |
 | `media_next`      | Skip a media player to the next track.                            |
 | `media_previous`  | Send a media player back to the previous track.                   |
+| `media_clear`     | Empty a media player's queue (`clear_playlist`).                  |
 | `media_shuffle`   | Toggle shuffle, from the shuffle state the player reports.        |
 | `timer_start`     | Start an assistant timer on the satellite, as a spoken "set a timer" does. |
 | `timer_cancel`    | Cancel the assistant timer running on the satellite.              |
