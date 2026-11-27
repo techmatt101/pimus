@@ -17,24 +17,29 @@ own:
   `/etc/smartamp/controller.json` and folds in `/etc/smartamp/secrets.env`;
   `state.mts` holds the `ControlModel` every module shares; `types.mts`
   declares the configuration, voice-event, and device interfaces, mirroring
-  `controller.json.j2`. `health.mts`, `keep-alive.mts`, `power-button.mts`,
-  `system-power.mts`, and `usb-power.mts` are the small root-level concerns
-  those wire together.
+  `controller.json.j2`. `health.mts`, `lifecycle.mts` (holding the process
+  open, and blanking the deck and ring on the way out), `log.mts` (the
+  component logger every class takes as its `logger` option), `json.mts`,
+  `power-button.mts`, `system-power.mts`, and `usb-power.mts` are the small
+  root-level concerns those wire together.
   `provisioning.mts` is the controller's other mode, which `index.mts` runs
   instead of the app while `make provision` holds its flag.
 - `actions/catalog.mts` declares every action a key or dial can be bound to,
   including each voice action's `run` behaviour and its indicator. See
   [docs/controls.md](../docs/controls.md).
-- `audio/` — `system.mts` combines the manager and USB services; `client.mts` mirrors
-  each service's route, level, and volume-mute state over its Unix socket; `ducking.mts` turns voice events into
-  duck requests on that same socket.
+- `audio/` — `client.mts` mirrors the audio manager's routes, levels, and
+  music mute over its Unix socket; `ducking.mts` turns voice events into duck
+  requests on that same socket.
 - `home-assistant/` — the WebSocket `client.mts`, the compressed entity feed
-  and `store.mts` cache behind it, `entity.mts` for reading state, and
-  `notifications.mts` for the `smartamp_notify` event automations fire.
+  and `store.mts` cache behind it, `predictions.mts` for the optimistic states
+  a key shows before Home Assistant confirms them, `entity.mts` for reading
+  state, and `notifications.mts` for the `smartamp_notify` event automations
+  fire.
 - `voice/` — `lva-client.mts` owns the reconnecting Linux Voice Assistant
   WebSocket; `respeaker.mts` maps voice state to a ring face; `led-states.mts`
   is the compiled state-to-face map; `leds/` holds one `LedAnimation` class per
-  file; `xvf3800-device.mts` is the XMOS vendor-control protocol and USB
+  file; `led-renderer.mts` draws the current face into frames and rewrites the
+  ring after a power cycle; `xvf3800-device.mts` is the XMOS vendor-control protocol and USB
   transport; `mic-sensor.mts` levels the DSP's speech energy and direction
   readouts. See [docs/xvf3800.md](../docs/xvf3800.md).
 - `streamdeck/` — the deck addon, entered only through `control-surface.mts`:
@@ -58,8 +63,9 @@ a Pi receives; a deck-less unit gets neither the addon nor the bundled font in
 `pnpm --filter pimus-controller build` then the bundler) before provisioning.
 
 `controller/test/` is deliberately small: high-level behaviour tests for
-ducking, the audio-manager socket, shared state, health, the Home Assistant
-client, the LVA connection, and the ReSpeaker protocol and LED behaviour,
+ducking, the audio-manager socket, shared state, health, configuration
+loading, the Home Assistant client, the LVA connection, and the ReSpeaker
+protocol and LED behaviour,
 none of which needs a device attached. Every dependency is pinned to an exact
 version in `controller/package.json`, the only manifest the Pi receives: it
 installs those pins with `npm install --omit=dev --omit=peer` (plus

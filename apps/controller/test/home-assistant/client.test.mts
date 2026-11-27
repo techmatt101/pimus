@@ -4,7 +4,12 @@ import test from 'node:test'
 
 import {runHaCommand} from '../../src/actions/catalog.mjs'
 import {HomeAssistantClient} from '../../src/home-assistant/client.mjs'
+import type {Logger} from '../../src/log.mjs'
 import type WebSocket from 'ws'
+
+const ignore = (): void => {
+}
+const quiet: Logger = {debug: ignore, info: ignore, warn: ignore, error: ignore}
 
 class FakeWebSocket extends EventEmitter {
     static readonly OPEN = 1
@@ -37,11 +42,7 @@ test('the deck subscribes to the entities it watches and follows their diffs', a
         url: 'http://homeassistant.local:8123',
         token: 'token',
         WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     const socket = FakeWebSocket.instances[0]
@@ -120,11 +121,7 @@ test('an intent is posted for the device behind the entity, looked up once', asy
             posted.push({url: String(url), body: JSON.parse(String(init?.body))})
             return new Response('{}', {status: 200})
         },
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     const socket = FakeWebSocket.instances.at(-1)
@@ -161,11 +158,7 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
         token: 'token',
         WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
         predictionTimeoutMilliseconds: 20,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     const socket = FakeWebSocket.instances.at(-1)
@@ -209,10 +202,7 @@ test('a dropped socket reconnects, but a rejected token is not retried', async (
         token: 'token',
         reconnectMilliseconds: 1,
         WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
-        logger: {
-            log: () => {
-            }, error: (message: string) => errors.push(message),
-        },
+        logger: {...quiet, error: (message: unknown) => errors.push(String(message))},
     })
     client.connect()
     const first = FakeWebSocket.instances.at(-1)

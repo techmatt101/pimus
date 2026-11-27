@@ -130,14 +130,7 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
     // A power-cycled device reboots into firmware defaults without the stale
     // handle ever erroring, since nothing transfers while the face is unchanged.
     reattach(): void {
-        void this.#queued(async () => {
-            try {
-                this.#device?.close()
-            } catch {
-            }
-            this.#device = null
-            this.#written.clear()
-        })
+        void this.#queued(async () => this.#forget())
     }
 
     sense(): Promise<VoiceSensing> {
@@ -160,14 +153,18 @@ export class Xvf3800Device implements LedDevice, VoiceSensor {
                     })
             })
         } catch (error) {
-            try {
-                this.#device?.close()
-            } catch {
-            }
-            this.#device = null
-            this.#written.clear()
+            this.#forget()
             throw error
         }
+    }
+
+    #forget(): void {
+        try {
+            this.#device?.close()
+        } catch {
+        }
+        this.#device = null
+        this.#written.clear()
     }
 
     #queued<T>(action: () => Promise<T>): Promise<T> {

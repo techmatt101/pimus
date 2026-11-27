@@ -18,7 +18,8 @@ interface StatusSlot {
 }
 
 function slots(model: ControlModel): StatusSlot[] {
-    const {health, micMuted, volMuted} = model.state
+    const {health, micMuted} = model.state
+    const volMuted = model.audio.volMuted === true
     return [
         {icon: 'wifi', color: OK_COLOR, fault: !health.network || !health.ha, muted: false},
         {icon: micMuted ? 'micOff' : 'mic', color: OK_COLOR, fault: false, muted: micMuted},

@@ -258,13 +258,22 @@ export type PanelState = 'lit' | 'dim' | 'off'
 
 export type ProvisioningStatus = 'updating' | 'failed'
 
+export const PIPELINE_PHASES = ['wake_word_detected', 'listening', 'transcribing', 'thinking', 'tts_speaking'] as const
+
+export type PipelinePhase = (typeof PIPELINE_PHASES)[number]
+
+export type AssistState =
+    | Uppercase<PipelinePhase>
+    | 'TIMER_RINGING'
+    | 'PIPELINE_ERROR'
+    | 'TIMER_TICKING'
+    | 'IDLE'
+    | 'DISCONNECTED'
+
 export interface ControlState {
-    assist: string
+    assist: AssistState
     timer: TimerState | null
     micMuted: boolean
-    volume: number
-    /** Every music path silent; voice still plays. */
-    volMuted: boolean
     media: boolean
     /** Only the panel sleeps: the wake word, LED ring, and playback keep running. */
     panel: PanelState
@@ -295,7 +304,7 @@ export interface AudioState {
     musicVolume?: number
     /** Percent; undefined until the manager's first state event. */
     voiceVolume?: number
-    /** Undefined until the manager's first state event. */
+    /** Every music path silent, voice still playing; undefined until the manager's first state event. */
     volMuted?: boolean
     /** Percent, read back from the card; undefined until the first state event or where the mixer is unreadable. */
     ampCeiling?: number

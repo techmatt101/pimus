@@ -11,8 +11,6 @@ test('LVA snapshots and events update shared display state', () => {
         // A connection that replays no timer is one with no timer running.
         timer: null,
         micMuted: true,
-        volume: 0.42,
-        volMuted: false,
         media: false,
         // A voice event says nothing about whether anybody is in the room.
         panel: 'lit',
@@ -28,10 +26,6 @@ test('LVA snapshots and events update shared display state', () => {
     assert.equal(state.media, true)
     applyLvaEvent(state, {event: 'media_player_paused'})
     assert.equal(state.media, false)
-    applyLvaEvent(state, {event: 'volume_changed', data: {volume: 0.8}})
-    assert.equal(state.volume, 0.8)
-    applyLvaEvent(state, {event: 'volume_changed'})
-    assert.equal(state.volume, 0.8)
 })
 
 test('non-pipeline events leave the assist display state alone', () => {

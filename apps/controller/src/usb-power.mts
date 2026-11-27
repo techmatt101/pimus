@@ -1,8 +1,6 @@
 import fs from 'node:fs'
 
-import {logger} from './log.mjs'
-
-const log = logger('usb-power')
+import {logger as componentLogger, type Logger} from './log.mjs'
 
 // The per-port disable attribute both cuts VBUS and forbids re-enumeration;
 // after uhubctl's bare power-off the hub driver re-powered the port within a second.
@@ -16,7 +14,7 @@ export interface UsbPowerOptions {
     enabled: boolean
     ports: string[]
     write?: Write
-    errors?: Pick<Console, 'error'>
+    logger?: Logger
 }
 
 export class UsbPower {
@@ -27,13 +25,13 @@ export class UsbPower {
     readonly #enabled: boolean
     readonly #ports: string[]
     readonly #write: Write
-    readonly #errors: Pick<Console, 'error'>
+    readonly #logger: Logger
 
-    constructor({enabled, ports, write = writeAttribute, errors = console}: UsbPowerOptions) {
+    constructor({enabled, ports, write = writeAttribute, logger = componentLogger('usb-power')}: UsbPowerOptions) {
         this.#enabled = enabled
         this.#ports = ports
         this.#write = write
-        this.#errors = errors
+        this.#logger = logger
     }
 
     set(powered: boolean): void {
@@ -52,13 +50,13 @@ export class UsbPower {
                     const message = error instanceof Error ? error.message : String(error)
                     if (message !== this.#lastErrorMessage) {
                         this.#lastErrorMessage = message
-                        this.#errors.error(`usb power ${powered ? 'on' : 'off'} failed at ${port}`, error)
+                        this.#logger.error(`usb power ${powered ? 'on' : 'off'} failed at ${port}`, error)
                     }
                     return
                 }
             }
             this.#lastErrorMessage = null
-            log.info(`USB ports ${powered ? 'powered' : 'unpowered'}`)
+            this.#logger.info(`USB ports ${powered ? 'powered' : 'unpowered'}`)
         })
     }
 }

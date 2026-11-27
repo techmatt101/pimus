@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 
-import {keepAlive} from './keep-alive.mjs'
+import {keepAlive, releaseOnExit} from './lifecycle.mjs'
 import {logger} from './log.mjs'
 import type {ControllerConfig, ProvisioningStatus} from './types.mjs'
 import {LedRenderer} from './voice/led-renderer.mjs'
@@ -39,14 +39,7 @@ export function runProvisioning(config: ControllerConfig, status: ProvisioningSt
         })
         : null
 
-    const shutdown = (): void => {
-        void Promise.race([
-            Promise.all([surface?.releasePanel(), ring?.show(new Dark())]),
-            new Promise((resolve) => setTimeout(resolve, 1500)),
-        ]).finally(() => process.exit(0))
-    }
-    process.once('SIGTERM', shutdown)
-    process.once('SIGINT', shutdown)
+    releaseOnExit(() => Promise.all([surface?.releasePanel(), ring?.show(new Dark())]))
 
     ring?.start()
     void ring?.show(PROVISIONING_FACES[status])

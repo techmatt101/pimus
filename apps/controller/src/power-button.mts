@@ -1,9 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import {logger} from './log.mjs'
-
-const log = logger('power-button')
+import {logger as componentLogger, type Logger} from './log.mjs'
 
 // struct input_event on a 64-bit kernel: sixteen bytes of timestamp, then
 // type, code, and value.
@@ -21,54 +19,45 @@ export interface PowerButtonOptions {
     onPress: () => void
     inputDir?: string
     sysDir?: string
-    errors?: Pick<Console, 'error'>
+    logger?: Logger
 }
 
 export class PowerButton {
     #stream: fs.ReadStream | null = null
     #timer: NodeJS.Timeout | null = null
     #pending: Buffer = Buffer.alloc(0)
-    #closed = false
     readonly #onPress: () => void
     readonly #inputDir: string
     readonly #sysDir: string
-    readonly #errors: Pick<Console, 'error'>
+    readonly #logger: Logger
 
     constructor({
         onPress,
         inputDir = '/dev/input',
         sysDir = '/sys/class/input',
-        errors = console,
+        logger = componentLogger('power-button'),
     }: PowerButtonOptions) {
         this.#onPress = onPress
         this.#inputDir = inputDir
         this.#sysDir = sysDir
-        this.#errors = errors
+        this.#logger = logger
     }
 
     start(): void {
         const device = this.#find()
         if (!device) {
-            log.info('no power button input device; button wake is unavailable')
+            this.#logger.info('no power button input device; button wake is unavailable')
             return
         }
         const stream = fs.createReadStream(device)
         this.#stream = stream
         stream.on('data', (chunk) => this.#consume(chunk))
         stream.on('error', (error) => {
-            this.#errors.error('power button read failed', error)
+            this.#logger.error('power button read failed', error)
             this.#retry(stream)
         })
         stream.on('close', () => this.#retry(stream))
-        log.info(`watching power button at ${device}`)
-    }
-
-    stop(): void {
-        this.#closed = true
-        if (this.#timer) clearTimeout(this.#timer)
-        this.#timer = null
-        this.#stream?.destroy()
-        this.#stream = null
+        this.#logger.info(`watching power button at ${device}`)
     }
 
     #find(): string | null {
@@ -104,7 +93,7 @@ export class PowerButton {
         this.#stream.destroy()
         this.#stream = null
         this.#pending = Buffer.alloc(0)
-        if (this.#closed || this.#timer) return
+        if (this.#timer) return
         this.#timer = setTimeout(() => {
             this.#timer = null
             this.start()

@@ -1,8 +1,6 @@
 import {spawn} from 'node:child_process'
 
-import {logger} from './log.mjs'
-
-const log = logger('system-power')
+import {logger as componentLogger, type Logger} from './log.mjs'
 
 type Run = (command: string, args: readonly string[]) => Promise<void>
 
@@ -18,18 +16,18 @@ const runCommand: Run = (command, args) =>
 
 export interface SystemPowerOptions {
     run?: Run
-    errors?: Pick<Console, 'error'>
+    logger?: Logger
 }
 
 // Runs under NoNewPrivileges: systemctl asks logind over D-Bus, and Ansible's polkit rule allows it.
 export class SystemPower {
     #ending = false
     readonly #run: Run
-    readonly #errors: Pick<Console, 'error'>
+    readonly #logger: Logger
 
-    constructor({run = runCommand, errors = console}: SystemPowerOptions = {}) {
+    constructor({run = runCommand, logger = componentLogger('system-power')}: SystemPowerOptions = {}) {
         this.#run = run
-        this.#errors = errors
+        this.#logger = logger
     }
 
     shutdown(): void {
@@ -43,10 +41,10 @@ export class SystemPower {
     #end(command: string, message: string): void {
         if (this.#ending) return
         this.#ending = true
-        log.info(message)
+        this.#logger.info(message)
         void this.#run('systemctl', [command]).catch((error: unknown) => {
             this.#ending = false
-            this.#errors.error(`${command} failed`, error)
+            this.#logger.error(`${command} failed`, error)
         })
     }
 }

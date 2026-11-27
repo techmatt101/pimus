@@ -148,10 +148,7 @@ const state = createState()
 
 const audio = new AudioClient({
     socketPath: config.audio_socket,
-    onStateChange: () => {
-        state.volMuted = audio.state.volMuted === true
-        model.notify()
-    },
+    onStateChange: () => model.notify(),
     logger: busLogger(bus, 'audio'),
 })
 
@@ -349,8 +346,7 @@ const snapshotTimer = setInterval(() => {
         audioConnected: audio.connected,
         assist: state.assist,
         micMuted: state.micMuted,
-        volMuted: state.volMuted,
-        volume: state.volume,
+        volMuted: audio.state.volMuted === true,
         musicVolume: audio.state.musicVolume,
         voiceVolume: audio.state.voiceVolume,
         media: state.media,

@@ -1,5 +1,4 @@
-import type {LedAnimation, SignalDemand} from './animation.mjs'
-import {TAU} from './animation.mjs'
+import {type LedAnimation, type SignalDemand, TAU, uniformRing} from './animation.mjs'
 import type {ColorInput} from './color.mjs'
 import {mixColor, rgb} from './color.mjs'
 import type {LedSignals} from '../../types.mjs'
@@ -54,7 +53,7 @@ export class ListenWave implements LedAnimation {
         const direction = signals.micDirection()
         if (direction === null) {
             const swell = mixColor(this.base, this.ripple, FLOOR + level * UNPLACED_SWELL)
-            return Array<number>(LED_COUNT).fill(swell)
+            return uniformRing(swell)
         }
         const facing = nearestLed(direction)
         return Array.from({length: LED_COUNT}, (_, index) => index === facing

@@ -1,20 +1,26 @@
-import type {AudioState, ControlState, LvaEventData, LvaMessage, TimerState} from './types.mjs'
+import {
+    type AssistState,
+    type AudioState,
+    type ControlState,
+    type LvaEventData,
+    type LvaMessage,
+    PIPELINE_PHASES,
+    type TimerState,
+} from './types.mjs'
+
+const upper = <T extends string>(event: T): Uppercase<T> => event.toUpperCase() as Uppercase<T>
 
 // The LVA socket also carries non-pipeline traffic (light_command, zeroconf,
 // media and volume updates) that must not clobber the assist state.
-const ASSIST_EVENTS = new Set([
-    'wake_word_detected',
-    'listening',
-    'transcribing',
-    'thinking',
-    'tts_speaking',
-    'timer_ringing',
-    'pipeline_error',
-])
+const ASSIST_EVENTS = [...PIPELINE_PHASES, 'timer_ringing', 'pipeline_error'] as const
 
-export const LIVE_ASSIST_STATES: ReadonlySet<string> = new Set(
-    [...ASSIST_EVENTS].map((event) => event.toUpperCase()),
-)
+type AssistEvent = (typeof ASSIST_EVENTS)[number]
+
+const isAssistEvent = (event: string): event is AssistEvent => (ASSIST_EVENTS as readonly string[]).includes(event)
+
+export const PIPELINE_STATES: ReadonlySet<AssistState> = new Set(PIPELINE_PHASES.map(upper))
+
+export const LIVE_ASSIST_STATES: ReadonlySet<AssistState> = new Set(ASSIST_EVENTS.map(upper))
 
 const PIPELINE_EVENTS: ReadonlySet<string> = new Set([
     ...ASSIST_EVENTS,
@@ -37,8 +43,6 @@ export function createState(overrides: Partial<ControlState> = {}): ControlState
         assist: 'DISCONNECTED',
         timer: null,
         micMuted: false,
-        volume: 1,
-        volMuted: false,
         media: false,
         panel: 'lit',
         brightness: DEFAULT_BRIGHTNESS,
@@ -114,13 +118,9 @@ export function applyLvaEvent(state: ControlState, message: LvaMessage, now = Da
 
     if (message.event === 'snapshot') {
         state.micMuted = Boolean(data.muted)
-        state.volume = Number(data.volume ?? 1)
         state.assist = data.ha_connected ? 'IDLE' : 'DISCONNECTED'
     } else if (message.event === 'muted') {
         state.micMuted = Boolean(data.muted)
-    } else if (message.event === 'volume_changed') {
-        const volume = Number(data.volume)
-        if (Number.isFinite(volume)) state.volume = volume
     } else if (message.event === 'media_player_playing') {
         state.media = true
     } else if (message.event === 'media_player_paused' || message.event === 'media_player_idle') {
@@ -131,8 +131,8 @@ export function applyLvaEvent(state: ControlState, message: LvaMessage, now = Da
         state.assist = 'DISCONNECTED'
     } else if (message.event === 'timer_ticking' || message.event === 'timer_updated') {
         state.assist = 'TIMER_TICKING'
-    } else if (message.event && ASSIST_EVENTS.has(message.event)) {
-        state.assist = message.event.toUpperCase()
+    } else if (message.event && isAssistEvent(message.event)) {
+        state.assist = upper(message.event)
     }
     return state
 }

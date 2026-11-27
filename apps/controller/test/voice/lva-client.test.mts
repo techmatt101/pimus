@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import {runVoiceCommand} from '../../src/actions/catalog.mjs'
 import {applyLvaEvent, createState} from '../../src/state.mjs'
+import type {Logger} from '../../src/log.mjs'
 import {LvaClient} from '../../src/voice/lva-client.mjs'
 import type WebSocket from 'ws'
 
@@ -59,15 +60,12 @@ class FakeWebSocket extends EventEmitter {
     }
 }
 
-const quiet = {
-    log: () => {
-    }, error: () => {
-    },
+const ignore = (): void => {
 }
+const quiet: Logger = {debug: ignore, info: ignore, warn: ignore, error: ignore}
 
 test('LVA client sends commands, applies events, and reconnects after close', async () => {
     const state = createState()
-    let opened = 0
     let disconnected = 0
     let changed = 0
     const client = new LvaClient({
@@ -75,9 +73,6 @@ test('LVA client sends commands, applies events, and reconnects after close', as
         state,
         reconnectMilliseconds: 0,
         WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
-        onOpen: () => {
-            opened += 1
-        },
         onDisconnect: () => {
             disconnected += 1
         },
@@ -91,7 +86,6 @@ test('LVA client sends commands, applies events, and reconnects after close', as
     const first = FakeWebSocket.instances[0]
     assert.ok(first)
     first.emit('open')
-    assert.equal(opened, 1)
     assert.equal(client.send('set_volume', {volume: 0.5}), true)
     assert.deepEqual(JSON.parse(first.sent[0] ?? ''), {
         command: 'set_volume',

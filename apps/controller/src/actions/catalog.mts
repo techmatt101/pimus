@@ -1,4 +1,5 @@
 import {type PredictedState, toggled} from '../home-assistant/entity.mjs'
+import {PIPELINE_STATES} from '../state.mjs'
 import type {Action, AudioState, ControlState, HomeAssistantService, LvaSender, PowerControls,} from '../types.mjs'
 
 export interface IndicatorContext {
@@ -34,9 +35,7 @@ interface VoiceActionSpec extends ActionSpec {
     run(context: VoiceContext): void
 }
 
-export const ASSIST_ACTIVE = ['WAKE_WORD_DETECTED', 'LISTENING', 'TRANSCRIBING', 'THINKING', 'TTS_SPEAKING']
-
-export const isAssistRunning = (state: ControlState): boolean => ASSIST_ACTIVE.includes(state.assist)
+export const isAssistRunning = (state: ControlState): boolean => PIPELINE_STATES.has(state.assist)
 
 export const isVoiceActive = (state: ControlState): boolean =>
     isAssistRunning(state) || state.assist === 'TIMER_RINGING'

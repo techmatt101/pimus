@@ -4,6 +4,7 @@
 
 import {EventEmitter} from 'node:events'
 
+import {type Logger, logger} from '../../../apps/controller/src/log.mjs'
 import type {SourceState} from '../../../apps/controller/src/types.mjs'
 
 /** Which part of the controller a log line came from. Drives the UI colours. */
@@ -44,7 +45,6 @@ export interface PlaygroundSnapshot {
     assist: string
     micMuted: boolean
     volMuted: boolean
-    volume: number
     /** The fake manager's music level, undefined until the controller syncs. */
     musicVolume: number | undefined
     /** The fake manager's voice bus level, undefined until the controller syncs. */
@@ -178,16 +178,21 @@ export class PlaygroundBus extends EventEmitter {
 }
 
 /**
- * A console-shaped logger that routes a module's own log/warn/error output into
- * the playground log instead of only the terminal.
+ * A logger that routes a module's own info/warn/error output into the
+ * playground log instead of only the terminal. Debug lines stay on the
+ * terminal behind SMARTAMP_LOG_LEVEL, exactly as on a Pi, so a busy socket
+ * does not bury the page. It also answers to `log`, the console shape the
+ * deck's modules still take.
  */
-export function busLogger(bus: PlaygroundBus, category: LogCategory): Console {
-    const write = (message: string, detail: unknown[]): void => {
-        bus.log(category, 'note', message, detail.length ? detail.map(String).join(' ') : undefined)
+export function busLogger(bus: PlaygroundBus, category: LogCategory): Logger & Pick<Console, 'log' | 'warn' | 'error'> {
+    const write = (message: unknown, ...detail: unknown[]): void => {
+        bus.log(category, 'note', String(message), detail.length ? detail.map(String).join(' ') : undefined)
     }
     return {
-        log: (message: unknown, ...rest: unknown[]) => write(String(message), rest),
-        warn: (message: unknown, ...rest: unknown[]) => write(String(message), rest),
-        error: (message: unknown, ...rest: unknown[]) => write(String(message), rest),
-    } as Console
+        debug: logger(category).debug,
+        info: write,
+        log: write,
+        warn: write,
+        error: write,
+    }
 }

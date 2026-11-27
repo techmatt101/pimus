@@ -4,6 +4,8 @@ import {loadImage} from '@napi-rs/canvas'
 import {createHash, timingSafeEqual} from 'node:crypto'
 import {type RawData, type WebSocket, WebSocketServer} from 'ws'
 
+import {isRecord} from '../json.mjs'
+import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 
 export const REMOTE_SLOT_COUNT = 6
@@ -19,13 +21,13 @@ export interface RemoteTileServerOptions {
     host?: string
     onChange?: () => void
     postNotification?: (data: Record<string, unknown>) => void
-    logger?: Pick<Console, 'log'>
+    logger?: Logger
 }
 
 export class RemoteTileServer implements RemoteTileFeed {
     readonly #options: RemoteTileServerOptions
     readonly #onChange: () => void
-    readonly #logger: Pick<Console, 'log'>
+    readonly #logger: Logger
     readonly #tiles = new Map<number, { face: RemoteTileFace; owner: WebSocket }>()
     #server: WebSocketServer | null = null
 
@@ -33,7 +35,7 @@ export class RemoteTileServer implements RemoteTileFeed {
         this.#options = options
         this.#onChange = options.onChange ?? (() => {
         })
-        this.#logger = options.logger ?? console
+        this.#logger = options.logger ?? componentLogger('remote')
     }
 
     start(): void {
@@ -44,19 +46,12 @@ export class RemoteTileServer implements RemoteTileFeed {
             maxPayload: MAX_PAYLOAD,
         })
         this.#server.on('connection', (socket) => this.#accept(socket))
-        this.#server.on('error', (error) => this.#logger.log(`remote-tile server error: ${String(error)}`))
+        this.#server.on('error', (error) => this.#logger.error(`remote-tile server error: ${String(error)}`))
     }
 
     get port(): number {
         const address = this.#server?.address()
         return typeof address === 'object' && address ? address.port : this.#options.port
-    }
-
-    stop(): void {
-        for (const client of this.#server?.clients ?? []) client.terminate()
-        this.#server?.close()
-        this.#server = null
-        this.#tiles.clear()
     }
 
     tile(slot: number): RemoteTileFace | undefined {
@@ -88,7 +83,7 @@ export class RemoteTileServer implements RemoteTileFeed {
                 }
                 welcomed = true
                 clearTimeout(deadline)
-                this.#logger.log('remote-tile client connected')
+                this.#logger.info('remote-tile client connected')
                 socket.send(JSON.stringify({type: 'welcome', slots: REMOTE_SLOT_COUNT}))
                 return
             }
@@ -98,7 +93,7 @@ export class RemoteTileServer implements RemoteTileFeed {
         socket.on('close', () => {
             clearTimeout(deadline)
             if (!welcomed) return
-            this.#logger.log('remote-tile client disconnected')
+            this.#logger.info('remote-tile client disconnected')
             this.#dropOwnedBy(socket)
         })
         socket.on('error', () => {
@@ -163,9 +158,7 @@ export class RemoteTileServer implements RemoteTileFeed {
 function parse(raw: RawData): Record<string, unknown> | null {
     try {
         const value: unknown = JSON.parse(String(raw))
-        return typeof value === 'object' && value !== null && !Array.isArray(value)
-            ? (value as Record<string, unknown>)
-            : null
+        return isRecord(value) ? value : null
     } catch {
         return null
     }

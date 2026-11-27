@@ -249,6 +249,10 @@ runtime validation, and relevant documentation together.
   reconnect without terminating the daemon.
 - Keep hardware access injectable so tests run without a Stream Deck or
   ReSpeaker attached.
+- A class that logs takes one `logger?: Logger` option (`log.mts`) defaulting
+  to `logger('<component>')`, so every line carries its component and obeys
+  `SMARTAMP_LOG_LEVEL`; do not default to `console` or keep a second
+  module-level logger beside the injected one.
 
 **The deck is an addon, and the bundle enforces it**
 

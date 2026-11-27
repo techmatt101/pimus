@@ -1,6 +1,7 @@
 import type {LedAnimation} from './leds/animation.mjs'
 import {silentSignals} from './leds/animation.mjs'
 import {Dark} from './leds/dark.mjs'
+import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {LedDevice, LedFrame, LedSignals} from '../types.mjs'
 import {LedEffect} from '../types.mjs'
 
@@ -10,7 +11,7 @@ export interface LedRendererOptions {
     signals?: LedSignals
     now?: () => number
     warningIntervalMilliseconds?: number
-    logger?: Pick<Console, 'warn'>
+    logger?: Logger
 }
 
 const RETRY_MILLISECONDS = 500
@@ -27,7 +28,7 @@ export class LedRenderer {
     readonly #signals: LedSignals
     readonly #now: () => number
     readonly #warningIntervalMilliseconds: number
-    readonly #logger: Pick<Console, 'warn'>
+    readonly #logger: Logger
     #animation: LedAnimation = new Dark()
     #renderQueue: Promise<void> = Promise.resolve()
     #timer: NodeJS.Timeout | null = null
@@ -44,7 +45,7 @@ export class LedRenderer {
                     signals = silentSignals,
                     now = Date.now,
                     warningIntervalMilliseconds = 30_000,
-                    logger = console,
+                    logger = componentLogger('respeaker'),
                 }: LedRendererOptions) {
         this.device = device
         this.#brightness = brightness

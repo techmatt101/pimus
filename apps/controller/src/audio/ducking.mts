@@ -1,18 +1,11 @@
-import type {LvaMessage} from '../types.mjs'
+import {type LvaMessage, PIPELINE_PHASES} from '../types.mjs'
 
 export type DuckReason = 'voice' | 'media'
 
 export type DuckChange = Partial<Record<DuckReason, boolean>>
 
-const VOICE_ACTIVE_EVENTS = new Set([
-    'wake_word_detected',
-    'listening',
-    // The first event LVA replays to a controller connecting mid-request.
-    'transcribing',
-    'thinking',
-    'tts_speaking',
-    'timer_ringing',
-])
+// LVA replays `transcribing` first to a controller connecting mid-request, so every phase ducks.
+const VOICE_ACTIVE_EVENTS: ReadonlySet<string> = new Set([...PIPELINE_PHASES, 'timer_ringing'])
 
 const VOICE_RELEASE_EVENTS = new Set([
     'idle',
@@ -47,7 +40,7 @@ export interface VoiceDuckerOptions {
 
 // Voice and media are held apart, so one ending does not restore the music under the other.
 export class VoiceDucker {
-    active = false
+    #active = false
     readonly #reasons = new Set<DuckReason>()
     readonly #setDuck: (active: boolean) => void
 
@@ -72,8 +65,8 @@ export class VoiceDucker {
 
     #apply(): void {
         const active = this.#reasons.size > 0
-        if (this.active === active) return
-        this.active = active
+        if (this.#active === active) return
+        this.#active = active
         this.#setDuck(active)
     }
 }

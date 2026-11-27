@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 
 import {ENTITY_ID} from './actions/catalog.mjs'
+import {isRecord} from './json.mjs'
 import type {ControllerConfig} from './types.mjs'
 
 export const DEFAULT_CONFIG_PATH = '/etc/smartamp/controller.json'
@@ -10,9 +11,6 @@ export const SECRETS_PATH = '/etc/smartamp/secrets.env'
 
 const HOME_ASSISTANT_TOKEN = 'HOME_ASSISTANT_TOKEN'
 const REMOTE_TILES_TOKEN = 'REMOTE_TILES_TOKEN'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function applySecrets(value: Record<string, unknown>, env: Record<string, string | undefined>): void {
     // Always overwrite, so a token pasted into controller.json cannot become a stale second source.
@@ -77,52 +75,44 @@ function checkRule(value: unknown, rule: Rule, path: string): void {
     }
 }
 
-function validateControllerConfig(value: unknown, configPath: string): asserts value is ControllerConfig {
-    if (!isRecord(value)) throw new Error(`Controller configuration at ${configPath} must be a JSON object`)
+function validateControllerConfig(value: unknown): asserts value is ControllerConfig {
+    if (!isRecord(value)) throw new Error('the file must hold a JSON object')
 
     if (value.voice_enabled) {
         if (typeof value.lva_uri !== 'string' || !/^wss?:\/\//i.test(value.lva_uri)) {
-            throw new Error(`Controller configuration at ${configPath} must define a WebSocket lva_uri`)
+            throw new Error('lva_uri must be a WebSocket URI')
         }
     }
     if (typeof value.audio_socket !== 'string' || value.audio_socket.length === 0) {
-        throw new Error(`Controller configuration at ${configPath} must define audio_socket`)
+        throw new Error('audio_socket must be defined')
     }
 
     if (isRecord(value.home_assistant) && value.home_assistant.enabled) {
         const {url, token} = value.home_assistant
         if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
-            throw new Error(`Controller configuration at ${configPath} must define an http(s) home_assistant.url`)
+            throw new Error('home_assistant.url must be an http(s) URL')
         }
         if (typeof token !== 'string' || token.length === 0) {
-            throw new Error(
-                `Home Assistant is enabled in ${configPath}, so ${SECRETS_PATH} must set a non-empty ${HOME_ASSISTANT_TOKEN}`,
-            )
+            throw new Error(`Home Assistant is enabled, so ${SECRETS_PATH} must set a non-empty ${HOME_ASSISTANT_TOKEN}`)
         }
     }
 
     if (isRecord(value.home_assistant)) {
         const {house, room} = value.home_assistant
-        try {
-            if (house !== undefined) checkShape(house, HOUSE, 'home_assistant.house', true)
-            if (room !== undefined) checkShape(room, ROOM, 'home_assistant.room', true)
-        } catch (error) {
-            throw new Error(`Controller configuration at ${configPath}: ${error instanceof Error ? error.message : String(error)}`)
-        }
+        if (house !== undefined) checkShape(house, HOUSE, 'home_assistant.house', true)
+        if (room !== undefined) checkShape(room, ROOM, 'home_assistant.room', true)
     }
 
     if (isRecord(value.sleep)) {
         if (typeof value.sleep.usb_power_off !== 'boolean') {
-            throw new Error(`Controller configuration at ${configPath} must give sleep.usb_power_off as a boolean`)
+            throw new Error('sleep.usb_power_off must be a boolean')
         }
         const ports = value.sleep.usb_ports
         if (!Array.isArray(ports) || !ports.every((port): port is string => typeof port === 'string' && port.length > 0)) {
-            throw new Error(`Controller configuration at ${configPath} must give sleep.usb_ports as an array of paths`)
+            throw new Error('sleep.usb_ports must be an array of paths')
         }
         if (value.sleep.usb_power_off && ports.length === 0) {
-            throw new Error(
-                `sleep.usb_power_off is on in ${configPath}, so sleep.usb_ports must name at least one port`,
-            )
+            throw new Error('sleep.usb_power_off is on, so sleep.usb_ports must name at least one port')
         }
     }
 
@@ -130,17 +120,13 @@ function validateControllerConfig(value: unknown, configPath: string): asserts v
     if (isRecord(value.remote) && value.remote.enabled) {
         const {port, token} = value.remote
         if (!(isRecord(value.streamdeck) && value.streamdeck.enabled)) {
-            throw new Error(
-                `remote.enabled is on in ${configPath}, but remote tiles are keys on the deck and streamdeck.enabled is off`,
-            )
+            throw new Error('remote.enabled is on, but remote tiles are keys on the deck and streamdeck.enabled is off')
         }
         if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
-            throw new Error(`Controller configuration at ${configPath} must define a TCP remote.port`)
+            throw new Error('remote.port must be a TCP port')
         }
         if (typeof token !== 'string' || token.length === 0) {
-            throw new Error(
-                `The remote-tile server is enabled in ${configPath}, so ${SECRETS_PATH} must set a non-empty ${REMOTE_TILES_TOKEN}`,
-            )
+            throw new Error(`the remote-tile server is enabled, so ${SECRETS_PATH} must set a non-empty ${REMOTE_TILES_TOKEN}`)
         }
     }
 }
@@ -151,6 +137,10 @@ export function loadConfig(
 ): ControllerConfig {
     const config: unknown = JSON.parse(fs.readFileSync(path, 'utf8'))
     if (isRecord(config)) applySecrets(config, env)
-    validateControllerConfig(config, path)
+    try {
+        validateControllerConfig(config)
+    } catch (error) {
+        throw new Error(`Controller configuration at ${path}: ${error instanceof Error ? error.message : String(error)}`)
+    }
     return config
 }

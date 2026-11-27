@@ -1,10 +1,12 @@
+import {logger as componentLogger, type Logger} from '../log.mjs'
+import {TAU} from './leds/animation.mjs'
 import type {VoiceSensor} from '../types.mjs'
 
 export interface MicSensorOptions {
     sensor: VoiceSensor
     intervalMilliseconds?: number
     now?: () => number
-    logger?: Pick<Console, 'warn'>
+    logger?: Logger
 }
 
 const DEFAULT_INTERVAL_MILLISECONDS = 40
@@ -24,7 +26,6 @@ const DIRECTION_HOLD_MILLISECONDS = 2500
 // The DSP counts azimuth from the USB socket, half a turn from LED 0, in the
 // ring's own direction (measured: socket 0deg, a quarter turn 98deg).
 const RING_OFFSET_RADIANS = Math.PI
-const TAU = Math.PI * 2
 
 const WARNING_INTERVAL_MILLISECONDS = 30_000
 
@@ -36,7 +37,7 @@ export class MicSensor {
     #sensor: VoiceSensor
     #intervalMilliseconds: number
     #now: () => number
-    #logger: Pick<Console, 'warn'>
+    #logger: Logger
     #timer: NodeJS.Timeout | null = null
     #polling = false
     #peak = 0
@@ -49,16 +50,12 @@ export class MicSensor {
                     sensor,
                     intervalMilliseconds = DEFAULT_INTERVAL_MILLISECONDS,
                     now = Date.now,
-                    logger = console,
+                    logger = componentLogger('respeaker'),
                 }: MicSensorOptions) {
         this.#sensor = sensor
         this.#intervalMilliseconds = intervalMilliseconds
         this.#now = now
         this.#logger = logger
-    }
-
-    get running(): boolean {
-        return this.#timer !== null
     }
 
     level(): number {

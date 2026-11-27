@@ -20,7 +20,6 @@ test('voice pipeline events duck and safely restore the music', () => {
     // Only transitions reach the socket; "thinking" follows "listening" and needs
     // no second request.
     assert.deepEqual(requests, [true, false])
-    assert.equal(ducker.active, false)
 })
 
 test('irrelevant events leave an active duck in place', () => {
@@ -29,7 +28,6 @@ test('irrelevant events leave an active duck in place', () => {
 
     ducker.handleEvent({event: 'tts_speaking'})
     ducker.handleEvent({event: 'light_command'})
-    assert.equal(ducker.active, true)
     assert.deepEqual(requests, [true])
 
     ducker.release()
@@ -51,13 +49,12 @@ test("the assistant's media player ducks on its own, apart from the pipeline", (
     ducker.handleEvent({event: 'media_player_playing'})
     ducker.handleEvent({event: 'tts_speaking'})
     ducker.handleEvent({event: 'tts_finished'})
-    assert.equal(ducker.active, true)
+    assert.deepEqual(requests, [true, false, true])
     ducker.handleEvent({event: 'media_player_paused'})
-    assert.equal(ducker.active, false)
     assert.deepEqual(requests, [true, false, true, false])
 
     // A reconnect replays the state from scratch, so the snapshot clears both.
     ducker.handleEvent({event: 'media_player_playing'})
     ducker.handleEvent({event: 'snapshot'})
-    assert.equal(ducker.active, false)
+    assert.deepEqual(requests, [true, false, true, false, true, false])
 })

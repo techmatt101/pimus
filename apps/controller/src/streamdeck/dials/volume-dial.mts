@@ -54,14 +54,14 @@ export class VolumeDial implements Dial {
 
     detail(): string {
         if (!this.#model.audio.connected) return AUDIO_WAITING
-        if (!this.#voiceHolds() && this.#model.state.volMuted) return 'MUTED'
+        if (!this.#voiceHolds() && this.#model.audio.volMuted === true) return 'MUTED'
         const reading = this.#reading()
         return reading === undefined ? '?' : percent(reading / 100)
     }
 
     level(): number | undefined {
         if (!this.#model.audio.connected) return undefined
-        if (!this.#voiceHolds() && this.#model.state.volMuted) return 0
+        if (!this.#voiceHolds() && this.#model.audio.volMuted === true) return 0
         const reading = this.#reading()
         return reading === undefined ? undefined : reading / 100
     }

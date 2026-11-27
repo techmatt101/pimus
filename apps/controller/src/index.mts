@@ -4,7 +4,7 @@ import {loadConfig} from './config.mjs'
 import {defaultRouteExists, HealthMonitor} from './health.mjs'
 import {createOfflineHomeAssistant, HomeAssistantClient} from './home-assistant/client.mjs'
 import {NotificationCenter} from './home-assistant/notifications.mjs'
-import {keepAlive} from './keep-alive.mjs'
+import {keepAlive, releaseOnExit} from './lifecycle.mjs'
 import {logger} from './log.mjs'
 import {readProvisioning, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
@@ -37,10 +37,9 @@ const state = createState()
 const audio = new AudioClient({
     socketPath: config.audio_socket,
     onStateChange: () => {
-        state.volMuted = audio.state.volMuted === true
         // The deck refuses audio changes while the manager is away; say so now, not at the next sample.
         if (audio.connected !== state.health.audio) health.sample()
-        model.notify()
+        else model.notify()
     },
 })
 
@@ -60,13 +59,14 @@ const respeaker = config.respeaker?.enabled
     })
     : null
 
-const homeAssistant = config.home_assistant?.enabled
+const homeAssistantClient = config.home_assistant?.enabled
     ? new HomeAssistantClient({
         url: config.home_assistant.url,
         token: config.home_assistant.token,
         onStateChange: () => model.notify(),
     })
-    : createOfflineHomeAssistant()
+    : null
+const homeAssistant = homeAssistantClient ?? createOfflineHomeAssistant()
 
 // Only the deck's strip drains the queue, so a unit without one must not fill it.
 const notifications = config.streamdeck?.enabled
@@ -105,29 +105,21 @@ const surface = config.streamdeck?.enabled && notifications
         shutdown: () => systemPower.shutdown(),
         reboot: () => systemPower.reboot(),
         reattachRespeaker: () => void respeaker?.reattach(),
-        ...(config.sleep ? {sleep: config.sleep} : {}),
-        ...(config.remote ? {remote: config.remote} : {}),
-        ...(config.home_assistant?.house ? {house: config.home_assistant.house} : {}),
-        ...(config.home_assistant?.room ? {room: config.home_assistant.room} : {}),
+        sleep: config.sleep,
+        remote: config.remote,
+        house: config.home_assistant?.house,
+        room: config.home_assistant?.room,
     })
     : null
 
-// The deck and ring keep their last image, so blank both, but never let a stuck USB write hold up the stop.
-const shutdown = (): void => {
-    void Promise.race([
-        Promise.all([surface?.releasePanel(), respeaker?.release()]),
-        new Promise((resolve) => setTimeout(resolve, 1500)),
-    ]).finally(() => process.exit(0))
-}
-process.once('SIGTERM', shutdown)
-process.once('SIGINT', shutdown)
+releaseOnExit(() => Promise.all([surface?.releasePanel(), respeaker?.release()]))
 
 const health = new HealthMonitor({
     model,
     notifications,
     sources: {
         network: () => defaultRouteExists(),
-        ha: config.home_assistant?.enabled ? () => homeAssistant.connected : () => true,
+        ha: homeAssistantClient ? () => homeAssistantClient.connected : () => true,
         audio: () => audio.connected,
         usbPlayback: () => audio.state.sources.usb?.available === true,
     },
@@ -137,7 +129,7 @@ respeaker?.start()
 audio.connect()
 notifications?.start()
 health.start()
-if (homeAssistant instanceof HomeAssistantClient) homeAssistant.connect()
+homeAssistantClient?.connect()
 if (config.voice_enabled) lva.connect()
 
 await (surface ? surface.run() : keepAlive())

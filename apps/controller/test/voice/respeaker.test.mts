@@ -7,8 +7,13 @@ import {ListenWave} from '../../src/voice/leds/listen-wave.mjs'
 import {Pulse} from '../../src/voice/leds/pulse.mjs'
 import {Spin} from '../../src/voice/leds/spin.mjs'
 import {ReSpeakerController} from '../../src/voice/respeaker.mjs'
+import type {Logger} from '../../src/log.mjs'
 import type {LedFrame, ReSpeakerConfig, VoiceSensing} from '../../src/types.mjs'
 import {LED_COUNT, LedEffect} from '../../src/types.mjs'
+
+const ignore = (): void => {
+}
+const quiet: Logger = {debug: ignore, info: ignore, warn: ignore, error: ignore}
 
 const CONFIG: ReSpeakerConfig = {
     enabled: true,
@@ -255,7 +260,7 @@ test('the ring is rewritten after a power cycle until the array has settled', as
     let reattaches = 0
     const controller = new ReSpeakerController({
         config: CONFIG,
-        logger: {warn: () => {}},
+        logger: quiet,
         device: {
             apply: async (frame) => {
                 if (!present) throw new Error('ReSpeaker 2886:001a not found')
@@ -291,9 +296,10 @@ test('ReSpeaker USB failures are retried without flooding the journal', async ()
         now: () => now,
         warningIntervalMilliseconds: 30_000,
         logger: {
+            ...quiet,
             warn: (...args: unknown[]) => {
                 warnings.push(args)
-            }
+            },
         },
         config: CONFIG,
         device: {

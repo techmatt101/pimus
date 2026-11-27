@@ -1,4 +1,4 @@
-import type {LedSignals} from '../../types.mjs'
+import {LED_COUNT, type LedSignals} from '../../types.mjs'
 
 export interface SignalDemand {
     mic: boolean
@@ -23,3 +23,5 @@ export const silentSignals: LedSignals = {
 }
 
 export const TAU = Math.PI * 2
+
+export const uniformRing = (color: number): number[] => Array<number>(LED_COUNT).fill(color)

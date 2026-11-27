@@ -3,10 +3,8 @@ import WebSocket, {type RawData} from 'ws'
 import {decodeAdded, decodeChanged, decodeRemoved} from './compressed.mjs'
 import {Predictions} from './predictions.mjs'
 import {EntityStore} from './store.mjs'
-import {logger} from '../log.mjs'
+import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../types.mjs'
-
-const log = logger('ha')
 
 interface EntityFeed {
     a?: unknown
@@ -36,7 +34,7 @@ export interface HomeAssistantClientOptions {
     reconnectMilliseconds?: number
     WebSocketImpl?: typeof WebSocket
     fetchImpl?: typeof fetch
-    logger?: Pick<Console, 'log' | 'error'>
+    logger?: Logger
     predictionTimeoutMilliseconds?: number
 }
 
@@ -64,7 +62,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     readonly #onStateChange: () => void
     readonly #reconnectMilliseconds: number
     readonly #WebSocketImpl: typeof WebSocket
-    readonly #logger: Pick<Console, 'log' | 'error'>
+    readonly #logger: Logger
     #socket: WebSocket | null = null
     #reconnectTimer: NodeJS.Timeout | null = null
     #authenticated = false
@@ -87,7 +85,7 @@ export class HomeAssistantClient implements HomeAssistantService {
                     reconnectMilliseconds = 5000,
                     WebSocketImpl = WebSocket,
                     fetchImpl = fetch,
-                    logger = console,
+                    logger = componentLogger('ha'),
                     predictionTimeoutMilliseconds,
                 }: HomeAssistantClientOptions) {
         this.#predictions = new Predictions(predictionTimeoutMilliseconds)
@@ -135,7 +133,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     }
 
     call(domain: string, service: string, entityId: string, data?: Record<string, unknown>): void {
-        log.debug('call', `${domain}.${service}`, entityId, data ? JSON.stringify(data) : '')
+        this.#logger.debug('call', `${domain}.${service}`, entityId, data ? JSON.stringify(data) : '')
         this.#send({
             type: 'call_service',
             domain,
@@ -147,7 +145,7 @@ export class HomeAssistantClient implements HomeAssistantService {
 
     // Intents have no WebSocket command; they go to the REST API on the same token.
     intent(name: string, data: Record<string, unknown>, deviceEntity: string): void {
-        log.debug('intent', name, JSON.stringify(data), deviceEntity)
+        this.#logger.debug('intent', name, JSON.stringify(data), deviceEntity)
         void this.#postIntent(name, data, deviceEntity).catch((error: unknown) => {
             this.#logger.error(`Home Assistant rejected the ${name} intent`, error)
         })
@@ -193,7 +191,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     #rollBack(entityId: string): void {
         const confirmed = this.#predictions.settle(entityId)
         if (!confirmed) return
-        this.#logger.log(`Home Assistant did not report ${entityId} back; showing its last reported state`)
+        this.#logger.info(`Home Assistant did not report ${entityId} back; showing its last reported state`)
         if (!this.#store.set(confirmed)) this.#store.refresh(entityId)
         this.#onStateChange()
     }
@@ -209,7 +207,7 @@ export class HomeAssistantClient implements HomeAssistantService {
     connect(): void {
         const socket = new this.#WebSocketImpl(this.url)
         this.#socket = socket
-        socket.on('message', (raw: RawData) => this.receive(raw))
+        socket.on('message', (raw: RawData) => this.#receive(raw))
         socket.on('close', () => {
             if (this.#socket !== socket) return
             this.#socket = null
@@ -219,14 +217,14 @@ export class HomeAssistantClient implements HomeAssistantService {
             this.#predictions.clear()
             this.#store.clear()
             this.#onStateChange()
-            this.scheduleReconnect()
+            this.#scheduleReconnect()
         })
         // A refused connection is an error then a close; this only stops 'error' from throwing.
         socket.on('error', () => {
         })
     }
 
-    receive(raw: RawData): void {
+    #receive(raw: RawData): void {
         let message: HomeAssistantMessage
         try {
             message = JSON.parse(raw.toString()) as HomeAssistantMessage
@@ -248,7 +246,7 @@ export class HomeAssistantClient implements HomeAssistantService {
         }
         if (message.type === 'auth_ok') {
             this.#authenticated = true
-            this.#logger.log('connected to Home Assistant')
+            this.#logger.info('connected to Home Assistant')
             for (const eventType of this.#eventListeners.keys()) this.#subscribeEvent(eventType)
             this.#subscribeEntities()
             this.#onStateChange()
@@ -282,7 +280,7 @@ export class HomeAssistantClient implements HomeAssistantService {
         }
     }
 
-    scheduleReconnect(): void {
+    #scheduleReconnect(): void {
         if (this.#reconnectTimer || this.#rejected) return
         this.#reconnectTimer = setTimeout(() => {
             this.#reconnectTimer = null
@@ -374,16 +372,16 @@ export class HomeAssistantClient implements HomeAssistantService {
 }
 
 export function createOfflineHomeAssistant(
-    logger: Pick<Console, 'log'> = console,
+    logger: Logger = componentLogger('ha'),
 ): HomeAssistantService {
     return {
         connected: false,
         entity: () => undefined,
         call: (domain, service, entityId) => {
-            logger.log(`no Home Assistant configured; dropped ${domain}.${service} on ${entityId}`)
+            logger.info(`no Home Assistant configured; dropped ${domain}.${service} on ${entityId}`)
         },
         intent: (name, _data, deviceEntity) => {
-            logger.log(`no Home Assistant configured; dropped ${name} for ${deviceEntity}`)
+            logger.info(`no Home Assistant configured; dropped ${name} for ${deviceEntity}`)
         },
         patch: () => {
         },

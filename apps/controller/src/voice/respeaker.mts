@@ -6,6 +6,7 @@ import {LedRenderer} from './led-renderer.mjs'
 import {conversationEndedFace, VOICE_LED_STATES} from './led-states.mjs'
 import {MicSensor, silentSensor} from './mic-sensor.mjs'
 import {Xvf3800Device} from './xvf3800-device.mjs'
+import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {LedDevice, LedSignals, LvaMessage, ReSpeakerConfig, VoiceSensor} from '../types.mjs'
 
 // LVA first connects long after the controller starts, once the audio graph is up.
@@ -20,7 +21,7 @@ export interface ReSpeakerControllerOptions {
     onSpeechMeter?: (active: boolean) => void
     now?: () => number
     warningIntervalMilliseconds?: number
-    logger?: Pick<Console, 'warn'>
+    logger?: Logger
 }
 
 export class ReSpeakerController {
@@ -47,7 +48,7 @@ export class ReSpeakerController {
                     },
                     now,
                     warningIntervalMilliseconds,
-                    logger,
+                    logger = componentLogger('respeaker'),
                 }: ReSpeakerControllerOptions) {
         this.config = config
         this.#onSpeechMeter = onSpeechMeter
@@ -103,13 +104,6 @@ export class ReSpeakerController {
             this.#bootTimer.unref()
         }
         void this.render()
-    }
-
-    stop(): void {
-        this.#clearBootTimer()
-        this.#endFlash()
-        this.#demand({mic: false, speech: false})
-        this.#renderer.stop()
     }
 
     async release(): Promise<void> {

@@ -1,6 +1,7 @@
+import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {HomeAssistantService, Notification, NotificationFeed} from '../types.mjs'
 
-export const NOTIFY_EVENT = 'smartamp_notify'
+const NOTIFY_EVENT = 'smartamp_notify'
 
 const DEFAULT_SECONDS = 8
 const MAX_SECONDS = 120
@@ -17,54 +18,46 @@ interface PendingNotification {
 
 export interface NotificationCenterOptions {
     ha: HomeAssistantService
-    eventType?: string
     onChange?: () => void
-    logger?: Pick<Console, 'log'>
+    logger?: Logger
 }
 
 export class NotificationCenter implements NotificationFeed {
     readonly #ha: HomeAssistantService
-    readonly #eventType: string
     readonly #onChange: () => void
-    readonly #logger: Pick<Console, 'log'>
+    readonly #logger: Logger
     readonly #pending: PendingNotification[] = []
     #showing: Notification | null = null
-    #unlisten: (() => void) | null = null
+    #listening = false
 
     constructor({
                     ha,
-                    eventType = NOTIFY_EVENT,
                     onChange = () => {
                     },
-                    logger = console,
+                    logger = componentLogger('notifications'),
                 }: NotificationCenterOptions) {
         this.#ha = ha
-        this.#eventType = eventType
         this.#onChange = onChange
         this.#logger = logger
     }
 
     start(): void {
-        if (this.#unlisten) return
-        this.#unlisten = this.#ha.listen(this.#eventType, (data) => {
+        if (this.#listening) return
+        this.#listening = true
+        this.#ha.listen(NOTIFY_EVENT, (data) => {
             const queued = this.post(data)
-            if (queued) this.#logger.log(`${this.#eventType} "${queued}"`)
+            if (queued) this.#logger.info(`${NOTIFY_EVENT} "${queued}"`)
         })
-    }
-
-    stop(): void {
-        this.#unlisten?.()
-        this.#unlisten = null
     }
 
     post(data: Record<string, unknown>): string | undefined {
         const message = (text(data.message) || text(data.title)).slice(0, MAX_MESSAGE)
         if (!message) {
-            this.#logger.log(`${this.#eventType} carried no message; ignored`)
+            this.#logger.info(`${NOTIFY_EVENT} carried no message; ignored`)
             return undefined
         }
         if (this.#pending.length >= MAX_QUEUED) {
-            this.#logger.log(`${this.#eventType} queue is full; dropped "${message}"`)
+            this.#logger.info(`${NOTIFY_EVENT} queue is full; dropped "${message}"`)
             return undefined
         }
         const seconds = Number(data.seconds)

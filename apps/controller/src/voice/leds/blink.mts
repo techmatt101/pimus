@@ -1,7 +1,6 @@
-import type {LedAnimation} from './animation.mjs'
+import {type LedAnimation, uniformRing} from './animation.mjs'
 import type {ColorInput} from './color.mjs'
 import {rgb} from './color.mjs'
-import {LED_COUNT} from '../../types.mjs'
 
 const PERIOD_MILLISECONDS = 800
 
@@ -20,6 +19,6 @@ export class Blink implements LedAnimation {
 
     ring(nowMs: number): readonly number[] {
         const lit = Math.floor(nowMs / (this.periodMs / 2)) % 2 === 0
-        return Array<number>(LED_COUNT).fill(lit ? this.color : 0)
+        return uniformRing(lit ? this.color : 0)
     }
 }

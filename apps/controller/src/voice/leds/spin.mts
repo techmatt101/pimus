@@ -15,7 +15,6 @@ export type SpinDirection = 'clockwise' | 'counter-clockwise'
 
 export interface SpinOptions {
     direction?: SpinDirection
-    periodMs?: number
 }
 
 export type SpinColors = ColorInput | readonly [ColorInput, ColorInput]
@@ -23,17 +22,12 @@ export type SpinColors = ColorInput | readonly [ColorInput, ColorInput]
 export class Spin implements LedAnimation {
     readonly colors: readonly [number, number]
     readonly direction: SpinDirection
-    readonly periodMs: number
+    readonly framePeriodMs = PERIOD_MILLISECONDS / LED_COUNT
 
     constructor(colors: SpinColors, options: SpinOptions = {}) {
         const [leading, opposite] = Array.isArray(colors) ? colors : [colors, colors] as const
         this.colors = [rgb(leading), rgb(opposite)]
         this.direction = options.direction ?? 'clockwise'
-        this.periodMs = options.periodMs ?? PERIOD_MILLISECONDS
-    }
-
-    get framePeriodMs(): number {
-        return this.periodMs / LED_COUNT
     }
 
     ring(nowMs: number): readonly number[] {

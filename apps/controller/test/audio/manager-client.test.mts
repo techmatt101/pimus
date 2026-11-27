@@ -7,6 +7,11 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {AudioClient} from '../../src/audio/client.mjs'
+import type {Logger} from '../../src/log.mjs'
+
+const ignore = (): void => {
+}
+const quiet: Logger = {debug: ignore, info: ignore, warn: ignore, error: ignore}
 
 async function waitFor(condition: () => boolean): Promise<void> {
     for (let attempt = 0; attempt < 500 && !condition(); attempt += 1) {
@@ -50,11 +55,7 @@ test('route toggles travel over the audio manager socket and survive reconnects'
         onStateChange: () => {
             changes += 1
         },
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     context.after(() => client.close())
     client.connect()
@@ -88,11 +89,7 @@ test('toggles before the first state sync defer to the manager', () => {
     const client = new AudioClient({
         socketPath: '/nowhere/audio.sock',
         connectSocket: () => fake as unknown as net.Socket,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     fake.emit('connect')
@@ -124,11 +121,7 @@ test('the manager\'s route list says which routes this unit has at all', () => {
     const client = new AudioClient({
         socketPath: '/nowhere/audio.sock',
         connectSocket: () => fake as unknown as net.Socket,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     fake.emit('connect')
@@ -159,11 +152,7 @@ test('the volume mute travels as an absolute state and follows the manager', () 
     const client = new AudioClient({
         socketPath: '/nowhere/audio.sock',
         connectSocket: () => fake as unknown as net.Socket,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     fake.emit('connect')
@@ -186,11 +175,7 @@ test('the volume dial steps the music level by five and toggles the mute beside 
     const client = new AudioClient({
         socketPath: '/nowhere/audio.sock',
         connectSocket: () => fake as unknown as net.Socket,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     fake.emit('connect')
@@ -223,11 +208,7 @@ test('levels update optimistically, are refused while disconnected, and are adop
             sockets.push(socket)
             return socket as unknown as net.Socket
         },
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     const first = sockets[0]
@@ -304,11 +285,7 @@ test('volume echoes racing newer sets do not walk the readout backwards', () => 
         socketPath: '/nowhere/audio.sock',
         connectSocket: () => fake as unknown as net.Socket,
         clock: () => now,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     fake.emit('connect')
@@ -371,11 +348,7 @@ test('duck requests are deduplicated and re-asserted after a reconnect', async (
             sockets.push(socket)
             return socket as unknown as net.Socket
         },
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     const first = sockets[0]
@@ -413,11 +386,7 @@ test('malformed audio manager events are ignored', () => {
     const client = new AudioClient({
         socketPath: '/nowhere/audio.sock',
         connectSocket: () => fake as unknown as net.Socket,
-        logger: {
-            log: () => {
-            }, error: () => {
-            }
-        },
+        logger: quiet,
     })
     client.connect()
     fake.emit('connect')

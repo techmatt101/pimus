@@ -1,9 +1,8 @@
 import net from 'node:net'
 
-import {logger} from '../log.mjs'
+import {logger as componentLogger, type Logger} from '../log.mjs'
+import {isRecord} from '../json.mjs'
 import {AMP_CEILING_FLOOR, type AudioState, type SourceState} from '../types.mjs'
-
-const log = logger('audio')
 
 const ECHO_HOLD_MILLISECONDS = 2000
 const IN_FLIGHT_MILLISECONDS = 1000
@@ -28,19 +27,13 @@ interface AudioEvent {
     level?: unknown
 }
 
-function section(value: unknown): Record<string, unknown> | null {
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-        ? value as Record<string, unknown>
-        : null
-}
-
 export interface AudioClientOptions {
     socketPath: string
     onStateChange?: () => void
     reconnectMilliseconds?: number
     connectSocket?: (path: string) => net.Socket
     clock?: () => number
-    logger?: Pick<Console, 'log' | 'error'>
+    logger?: Logger
 }
 
 const VOLUME_STEP = 5
@@ -57,17 +50,14 @@ export class AudioClient {
     #socket: net.Socket | null = null
     #closed = false
     #reconnectTimer: NodeJS.Timeout | null = null
-    #pendingMusic: PendingLevel | null = null
-    #pendingVoice: PendingLevel | null = null
-    #pendingCeiling: PendingLevel | null = null
-    readonly #pendingTrims = new Map<string, PendingLevel>()
+    readonly #pending = new Map<string, PendingLevel>()
     readonly #flights = new Map<string, Flight>()
     readonly #socketPath: string
     readonly #onStateChange: () => void
     readonly #reconnectMilliseconds: number
     readonly #connectSocket: (path: string) => net.Socket
     readonly #clock: () => number
-    readonly #logger: Pick<Console, 'log' | 'error'>
+    readonly #logger: Logger
 
     constructor({
                     socketPath,
@@ -76,7 +66,7 @@ export class AudioClient {
                     reconnectMilliseconds = 1000,
                     connectSocket = (path) => net.createConnection(path),
                     clock = Date.now,
-                    logger = console,
+                    logger = componentLogger('audio'),
                 }: AudioClientOptions) {
         this.#socketPath = socketPath
         this.#onStateChange = onStateChange
@@ -95,10 +85,7 @@ export class AudioClient {
             this.state = {...this.state, connected: true}
             this.#lastErrorMessage = null
             this.#flights.clear()
-            this.#pendingMusic = null
-            this.#pendingVoice = null
-            this.#pendingCeiling = null
-            this.#pendingTrims.clear()
+            this.#pending.clear()
             // The manager restores its own snapshot on restart, so its state wins over this cache.
             this.#write({command: 'get-state'})
             // The manager ties duck and meter requests to the connection that made them.
@@ -147,14 +134,8 @@ export class AudioClient {
     }
 
     setVoiceVolume(percent: number): void {
-        if (!this.connected) return
-        const level = Math.round(Math.max(0, Math.min(100, percent)))
-        if (this.state.voiceVolume !== level) {
-            this.state = {...this.state, voiceVolume: level}
-            this.#onStateChange()
-        }
-        this.#pendingVoice = {level, until: this.#clock() + ECHO_HOLD_MILLISECONDS}
-        this.#writeLevel('voice', {command: 'set-voice-volume', percent: level})
+        this.#setLevel('voice', percent, 0, this.state.voiceVolume,
+            (voiceVolume) => ({...this.state, voiceVolume}), {command: 'set-voice-volume'})
     }
 
     // Forwards the resolved state so a replayed message cannot invert a toggle.
@@ -176,38 +157,21 @@ export class AudioClient {
     }
 
     setMusicVolume(percent: number): void {
-        if (!this.connected) return
-        const level = Math.round(Math.max(0, Math.min(100, percent)))
-        if (this.state.musicVolume !== level) {
-            this.state = {...this.state, musicVolume: level}
-            this.#onStateChange()
-        }
-        this.#pendingMusic = {level, until: this.#clock() + ECHO_HOLD_MILLISECONDS}
-        this.#writeLevel('music', {command: 'set-music-volume', percent: level})
+        this.#setLevel('music', percent, 0, this.state.musicVolume,
+            (musicVolume) => ({...this.state, musicVolume}), {command: 'set-music-volume'})
     }
 
     // The card keeps the ceiling across a manager restart; the next boot restores the inventory value.
     setAmpCeiling(percent: number): void {
-        if (!this.connected) return
-        const level = Math.round(Math.max(AMP_CEILING_FLOOR, Math.min(100, percent)))
-        if (this.state.ampCeiling !== level) {
-            this.state = {...this.state, ampCeiling: level}
-            this.#onStateChange()
-        }
-        this.#pendingCeiling = {level, until: this.#clock() + ECHO_HOLD_MILLISECONDS}
-        this.#writeLevel('ceiling', {command: 'set-output-ceiling', percent: level})
+        this.#setLevel('ceiling', percent, AMP_CEILING_FLOOR, this.state.ampCeiling,
+            (ampCeiling) => ({...this.state, ampCeiling}), {command: 'set-output-ceiling'})
     }
 
     setSourceTrim(name: string, percent: number): void {
-        if (!this.connected) return
-        const level = Math.round(Math.max(0, Math.min(100, percent)))
         const source = this.state.sources[name]
-        if (source?.trim !== level) {
-            this.state = {...this.state, sources: {...this.state.sources, [name]: {...source, trim: level}}}
-            this.#onStateChange()
-        }
-        this.#pendingTrims.set(name, {level, until: this.#clock() + ECHO_HOLD_MILLISECONDS})
-        this.#writeLevel(`trim:${name}`, {command: 'set-source-trim', name, percent: level})
+        this.#setLevel(`trim:${name}`, percent, 0, source?.trim,
+            (trim) => ({...this.state, sources: {...this.state.sources, [name]: {...source, trim}}}),
+            {command: 'set-source-trim', name})
     }
 
     setDuck(active: boolean): void {
@@ -235,33 +199,43 @@ export class AudioClient {
         this.#socket?.destroy()
     }
 
+    #setLevel(
+        key: string,
+        percent: number,
+        floor: number,
+        current: number | undefined,
+        adopt: (level: number) => AudioState,
+        command: Record<string, unknown>,
+    ): void {
+        if (!this.connected) return
+        const level = Math.round(Math.max(floor, Math.min(100, percent)))
+        if (current !== level) {
+            this.state = adopt(level)
+            this.#onStateChange()
+        }
+        this.#pending.set(key, {level, until: this.#clock() + ECHO_HOLD_MILLISECONDS})
+        this.#writeLevel(key, {...command, percent: level})
+    }
+
     // The manager's reconciles broadcast state while later commands are in flight,
     // so a stale level is ignored until it matches the target or the hold lapses.
-    #settleLevel(
-        pending: PendingLevel | null,
-        reported: unknown,
-        cached: number | undefined,
-    ): {level: number | undefined, pending: PendingLevel | null} {
-        if (typeof reported !== 'number') return {level: cached, pending}
-        if (pending && this.#clock() < pending.until) {
-            if (reported === pending.level) return {level: reported, pending: null}
-            return {level: cached, pending}
-        }
-        return {level: reported, pending: null}
+    #settleLevel(key: string, reported: unknown, cached: number | undefined): number | undefined {
+        if (typeof reported !== 'number') return cached
+        const pending = this.#pending.get(key)
+        if (pending && this.#clock() < pending.until && reported !== pending.level) return cached
+        this.#pending.delete(key)
+        return reported
     }
 
     #settleSources(reported: Record<string, unknown>): AudioState['sources'] {
         const sources: AudioState['sources'] = {}
-        for (const [name, value] of Object.entries(reported)) {
-            const entry = section(value)
-            if (!entry) continue
-            const settled = this.#settleLevel(this.#pendingTrims.get(name) ?? null, entry.trim, this.state.sources[name]?.trim)
-            if (settled.pending) this.#pendingTrims.set(name, settled.pending)
-            else this.#pendingTrims.delete(name)
+        for (const [name, entry] of Object.entries(reported)) {
+            if (!isRecord(entry)) continue
+            const trim = this.#settleLevel(`trim:${name}`, entry.trim, this.state.sources[name]?.trim)
             const source: SourceState = {}
             if (typeof entry.enabled === 'boolean') source.enabled = entry.enabled
             if (typeof entry.available === 'boolean') source.available = entry.available
-            if (settled.level !== undefined) source.trim = settled.level
+            if (trim !== undefined) source.trim = trim
             sources[name] = source
         }
         return sources
@@ -289,7 +263,7 @@ export class AudioClient {
 
     #write(message: Record<string, unknown>): void {
         if (!this.connected || !this.#socket) return
-        log.debug('send', JSON.stringify(message))
+        this.#logger.debug('send', JSON.stringify(message))
         this.#socket.write(`${JSON.stringify(message)}\n`)
     }
 
@@ -306,24 +280,20 @@ export class AudioClient {
                 continue
             }
             if (message.event === 'state' || message.event === 'error') this.#landFlights()
-            const sources = message.event === 'state' ? section(message.sources) : null
-            if (sources) {
-                const musicBus = section(message.music_bus)
-                const voiceBus = section(message.voice_bus)
-                const music = this.#settleLevel(this.#pendingMusic, musicBus?.volume, this.state.musicVolume)
-                const voice = this.#settleLevel(this.#pendingVoice, voiceBus?.volume, this.state.voiceVolume)
-                const ceiling = this.#settleLevel(this.#pendingCeiling, message.output_volume, this.state.ampCeiling)
-                this.#pendingMusic = music.pending
-                this.#pendingVoice = voice.pending
-                this.#pendingCeiling = ceiling.pending
+            if (message.event === 'state' && isRecord(message.sources)) {
+                const musicBus = isRecord(message.music_bus) ? message.music_bus : null
+                const voiceBus = isRecord(message.voice_bus) ? message.voice_bus : null
+                const music = this.#settleLevel('music', musicBus?.volume, this.state.musicVolume)
+                const voice = this.#settleLevel('voice', voiceBus?.volume, this.state.voiceVolume)
+                const ceiling = this.#settleLevel('ceiling', message.output_volume, this.state.ampCeiling)
                 this.state = {
-                    sources: this.#settleSources(sources),
+                    sources: this.#settleSources(message.sources),
                     routesKnown: true,
                     connected: this.connected,
-                    ...(music.level !== undefined ? {musicVolume: music.level} : {}),
-                    ...(voice.level !== undefined ? {voiceVolume: voice.level} : {}),
+                    ...(music !== undefined ? {musicVolume: music} : {}),
+                    ...(voice !== undefined ? {voiceVolume: voice} : {}),
                     ...(typeof musicBus?.muted === 'boolean' ? {volMuted: musicBus.muted} : {}),
-                    ...(ceiling.level !== undefined ? {ampCeiling: ceiling.level} : {}),
+                    ...(ceiling !== undefined ? {ampCeiling: ceiling} : {}),
                 }
                 this.#onStateChange()
             } else if (message.event === 'voice_level' && typeof message.level === 'number') {

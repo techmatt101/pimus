@@ -66,11 +66,6 @@ export class HealthMonitor {
         this.#timer.unref()
     }
 
-    stop(): void {
-        if (this.#timer) clearInterval(this.#timer)
-        this.#timer = null
-    }
-
     sample(): void {
         const next: HealthState = {
             network: this.#sources.network(),
