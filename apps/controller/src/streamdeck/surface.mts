@@ -23,21 +23,6 @@ function registerFont(): void {
 
 registerFont()
 
-function channels(color: string): [number, number, number] {
-    const value = Number.parseInt(color.replace('#', ''), 16)
-    return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
-}
-
-/** A colour moved `amount` (0..1) of the way to white. */
-export function lighten(color: string, amount: number): string {
-    const shifted = channels(color).map((channel) => Math.round(channel + (255 - channel) * amount))
-    return `#${shifted.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
-}
-
-export function withAlpha(color: string, alpha: number): string {
-    return `rgba(${channels(color).join(',')},${alpha})`
-}
-
 // Measuring sets a font, which on a surface mid-paint would leak into the next draw.
 const measurer = createCanvas(1, 1).getContext('2d')
 
@@ -131,7 +116,7 @@ export function verticalGradient(surface: Surface, from: string, to: string): Gr
     return gradient
 }
 
-export function drawRadialGradient(
+export function radialGradient(
     surface: Surface,
     x: number,
     y: number,

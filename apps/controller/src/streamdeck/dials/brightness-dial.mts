@@ -1,4 +1,3 @@
-import type {Binding} from '../bindings.mjs'
 import type {Dial} from '../dial.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {BrightnessControls} from '../../types.mjs'
@@ -21,9 +20,9 @@ function nearestNotch(lux: number): number {
 
 export class BrightnessDial implements Dial {
     readonly label: string
-    readonly left: Binding
-    readonly right: Binding
-    readonly press: Binding
+    readonly left = (): void => this.#turn(-1)
+    readonly right = (): void => this.#turn(1)
+    readonly press = (): void => this.#controls.setAuto(!this.#controls.auto)
     readonly #model: ControlModel
     readonly #controls: BrightnessControls
 
@@ -31,9 +30,6 @@ export class BrightnessDial implements Dial {
         this.label = label
         this.#model = model
         this.#controls = controls
-        this.left = {action: {type: 'noop'}, run: () => this.#turn(-1)}
-        this.right = {action: {type: 'noop'}, run: () => this.#turn(1)}
-        this.press = {action: {type: 'noop'}, run: () => this.#controls.setAuto(!this.#controls.auto)}
     }
 
     detail(): string {

@@ -1,20 +1,25 @@
 import {
     type HaActionName,
+    type KeyIndicator,
     PANEL_ACTIONS,
     type PanelActionName,
-    type RouteActionName,
+    routeIndicator,
     runHaCommand,
     runVoiceCommand,
+    VOICE_ACTIONS,
+    type VoiceActionName,
     type VolumeActionName,
 } from '../actions/catalog.mjs'
 import type {PlayerChoice} from './player-choice.mjs'
 import type {ControlModel} from '../state.mjs'
-import type {Action, AudioControls, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
+import type {AudioControls, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
 
 export interface Binding {
-    action: Action
-
     run(): unknown
+
+    indicator?: KeyIndicator
+    /** The audio route the indicator reads. */
+    source?: string
 }
 
 export function haBinding(
@@ -23,51 +28,38 @@ export function haBinding(
     entity: string,
     data?: Record<string, unknown>,
 ): Binding {
-    return {
-        action: {type: 'ha', command, entity, ...(data ? {data} : {})},
-        run: () => runHaCommand(command, {ha, entity, data}),
-    }
+    return {run: () => runHaCommand(command, {ha, entity, data})}
 }
 
-// Built per run rather than once, so it always acts on the player chosen at that moment.
+// Reads the player per run, so it always acts on the one chosen at that moment.
 export function playerBinding(
     ha: HomeAssistantService,
     command: HaActionName,
     player: PlayerChoice,
     data?: Record<string, unknown>,
 ): Binding {
-    return {
-        get action(): Action {
-            return {type: 'ha', command, entity: player.entity, ...(data ? {data} : {})}
-        },
-        run: () => runHaCommand(command, {ha, entity: player.entity, data}),
-    }
+    return {run: () => runHaCommand(command, {ha, entity: player.entity, data})}
 }
 
-export function voiceBinding(lva: LvaSender, model: ControlModel, command: string): Binding {
+export function voiceBinding(lva: LvaSender, model: ControlModel, command: VoiceActionName): Binding {
     return {
-        action: {type: 'lva', command},
         run: () => runVoiceCommand(command, {state: model.state, lva}),
+        indicator: VOICE_ACTIONS[command].indicator,
     }
 }
 
 export function volumeBinding(audio: AudioControls, command: VolumeActionName): Binding {
-    return {
-        action: {type: 'audio', command},
-        run: () => audio.setVolume(command),
-    }
+    return {run: () => audio.setVolume(command)}
 }
 
-export function routeBinding(audio: AudioControls, source: string, command: RouteActionName): Binding {
+export function routeBinding(audio: AudioControls, source: string): Binding {
     return {
-        action: {type: 'audio', source, command},
-        run: () => audio.setSourceState(source, command),
+        run: () => audio.setSourceState(source, 'toggle'),
+        indicator: routeIndicator,
+        source,
     }
 }
 
 export function panelBinding(power: PowerControls, command: PanelActionName): Binding {
-    return {
-        action: {type: 'panel', command},
-        run: () => PANEL_ACTIONS[command].run({power}),
-    }
+    return {run: () => PANEL_ACTIONS[command]({power})}
 }

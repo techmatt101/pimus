@@ -8,7 +8,6 @@ import {
 // A native CommonJS addon: a named import type-checks but throws at load time.
 import jpegTurbo from '@julusian/jpeg-turbo'
 
-import type {Binding} from './bindings.mjs'
 import type {DeckRenderer} from './renderer.mjs'
 import type {StreamDeckLayout} from './grid.mjs'
 import {logger as componentLogger} from '../log.mjs'
@@ -56,19 +55,16 @@ export interface DeckLoopOptions {
 }
 
 export async function runDeckLoop({
-                                      layout,
-                                      renderer,
-                                      onActivity,
-                                      listDevices = listStreamDecks,
-                                      openDevice = openStreamDeckPlus,
-                                      retryMilliseconds = 3000,
-                                      logger = console,
-                                  }: DeckLoopOptions): Promise<never> {
+    layout,
+    renderer,
+    onActivity,
+    listDevices = listStreamDecks,
+    openDevice = openStreamDeckPlus,
+    retryMilliseconds = 3000,
+    logger = console,
+}: DeckLoopOptions): Promise<never> {
     let deck: StreamDeck | null = null
     const dispatch = createDispatcher(logger)
-    const pressBinding = (binding: Binding | undefined): void => {
-        if (binding) void dispatch(() => binding.run())
-    }
     const consumedByWake = (): boolean => onActivity?.() === true
 
     while (true) {
@@ -94,9 +90,9 @@ export async function runDeckLoop({
                 if (controlDefinition.type === 'button') {
                     void dispatch(renderer.pressAt(controlDefinition.index))
                 } else if (controlDefinition.type === 'encoder') {
-                    pressBinding(layout.dials[controlDefinition.index]?.press)
+                    void dispatch(layout.dials[controlDefinition.index]?.press)
                     // Queued after the press, so the dial face reads the value it left.
-                    void dispatch(() => renderer.showDial(controlDefinition.index))
+                    void dispatch(() => layout.strip.showDial(controlDefinition.index))
                 }
             })
             deck.on('rotate', (controlDefinition, amount) => {
@@ -104,14 +100,14 @@ export async function runDeckLoop({
                 if (consumedByWake()) return
                 const dial = layout.dials[controlDefinition.index]
                 const selected = amount < 0 ? dial?.left : dial?.right
-                for (let count = 0; count < Math.min(10, Math.abs(amount)); count += 1) pressBinding(selected)
+                for (let count = 0; count < Math.min(10, Math.abs(amount)); count += 1) void dispatch(selected)
                 // Queued after the steps, so the dial face reads the value they left.
-                void dispatch(() => renderer.showDial(controlDefinition.index))
+                void dispatch(() => layout.strip.showDial(controlDefinition.index))
             })
             deck.on('lcdShortPress', (_controlDefinition, position) => {
                 log.debug('strip tap', position.x)
                 if (consumedByWake()) return
-                void dispatch(renderer.stripPressAt(position.x))
+                void dispatch(layout.strip.pressAt(position.x))
             })
             await disconnected
         } catch (error) {

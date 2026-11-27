@@ -1,8 +1,8 @@
 import {requireEntity} from '../../actions/catalog.mjs'
 import {numericState} from '../../home-assistant/entity.mjs'
 import {type Binding, haBinding} from '../bindings.mjs'
-import {drawIcon, drawText, fittingSize, type Surface} from '../surface.mjs'
-import {drawBackground, drawCaption, type Tile, type TileHost} from '../tile.mjs'
+import type {Surface} from '../surface.mjs'
+import {drawReadingFace, type Tile, type TileHost} from '../tile.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
 export interface DeskDevice {
@@ -72,12 +72,13 @@ export class DeskPresetTile implements Tile {
         const height = numericState(this.#ha.entity(this.#desk.height))
         const moving = this.#moving()
         const here = target !== undefined && height !== undefined && Math.abs(target - height) <= AT_PRESET_CENTIMETRES
-        const x = surface.width / 2
-
-        drawBackground(surface, target === undefined ? UNKNOWN_COLOR : moving ? MOVING_COLOR : here ? AT_PRESET_COLOR : RESTING_COLOR)
-        drawIcon(surface, 'desk', {x, y: 26, size: 34, color: target === undefined ? '#424242' : here || moving ? '#ffffff' : '#b3e5fc'})
-        const reading = target === undefined ? '--' : `${Math.round(target)} cm`
-        drawText(surface, reading, {x, y: 64, size: fittingSize(reading, [30, 26, 22], 112), color: target === undefined ? '#616161' : '#ffffff'})
-        drawCaption(surface, moving ? 'STOP' : this.#config.label)
+        drawReadingFace(surface, {
+            background: target === undefined ? UNKNOWN_COLOR : moving ? MOVING_COLOR : here ? AT_PRESET_COLOR : RESTING_COLOR,
+            icon: 'desk',
+            iconColor: target === undefined ? '#424242' : here || moving ? '#ffffff' : '#b3e5fc',
+            reading: target === undefined ? '--' : `${Math.round(target)} cm`,
+            readingColor: target === undefined ? '#616161' : '#ffffff',
+            caption: moving ? 'STOP' : this.#config.label,
+        })
     }
 }

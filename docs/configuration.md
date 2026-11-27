@@ -596,13 +596,15 @@ ring, voice ducking, the audio-manager socket, and the Home Assistant client.
 
 Remote tiles require the deck (see below), because what they push are keys.
 
-The key and dial layout, and the panel brightness, are defined in the
-controller itself at `apps/controller/src/streamdeck/layout.mts`, not in the
-inventory — edit that file and run `make deploy-controller`. The Home Assistant
+The key and dial layout is defined in the controller itself, at
+`apps/controller/src/streamdeck/layout.mts` and the feature modules beside it in
+`streamdeck/features/`, and the panel's sleep timings and brightness curve at
+`streamdeck/panel-policy.mts` — not in the inventory. Edit those files and run
+`make deploy-controller`. The Home Assistant
 entities those keys drive are inventory: see [room entities](#room-entities). Every available
 action, with examples and the key feedback each one produces, is listed in
-[controls](controls.md). A mistyped `route`/`volume` command is a compile
-error, and `make test` rejects any action the catalog does not understand.
+[controls](controls.md). A mistyped action name is a compile error, so
+`make test` rejects any action the catalog does not understand.
 
 ### Home Assistant
 

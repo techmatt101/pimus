@@ -18,7 +18,7 @@ import type {
 import {UsbPower} from '../usb-power.mjs'
 import {AutoBrightness} from './auto-brightness.mjs'
 import {runDeckLoop} from './deck.mjs'
-import {BRIGHTNESS, createLayout, createProvisioningLayout, SLEEP} from './layout.mjs'
+import {createLayout, createProvisioningLayout} from './layout.mjs'
 import {DeckRenderer} from './renderer.mjs'
 import {SleepController} from './sleep.mjs'
 
@@ -62,25 +62,9 @@ export function createControlSurface({
     house = {},
     room = {},
 }: ControlSurfaceServices): ControlSurface {
-    const sleep = new SleepController({
-        model,
-        ha,
-        presenceEntity: room.presence ?? '',
-        standbyMilliseconds: SLEEP.standbyMilliseconds,
-        sleepMilliseconds: SLEEP.sleepMilliseconds,
-    })
+    const sleep = new SleepController({model, ha, presenceEntity: room.presence ?? ''})
 
-    const brightness = new AutoBrightness({
-        model,
-        ha,
-        clock,
-        illuminanceEntity: room.illuminance ?? '',
-        minPercent: BRIGHTNESS.minPercent,
-        maxPercent: BRIGHTNESS.maxPercent,
-        brightLux: BRIGHTNESS.brightLux,
-        jumpPercent: BRIGHTNESS.jumpPercent,
-        settleMilliseconds: BRIGHTNESS.settleMilliseconds,
-    })
+    const brightness = new AutoBrightness({model, ha, clock, illuminanceEntity: room.illuminance ?? ''})
 
     const remote = remoteConfig?.enabled
         ? new RemoteTileServer({
@@ -109,10 +93,10 @@ export function createControlSurface({
             reboot,
         },
         brightness,
-        ...(remote ? {remote} : {}),
+        remote: remote ?? undefined,
     })
 
-    const renderer = new DeckRenderer({layout, model, dimPercent: SLEEP.dimPercent})
+    const renderer = new DeckRenderer({layout, model})
 
     const usbPower = new UsbPower({
         enabled: sleepConfig?.usb_power_off === true,

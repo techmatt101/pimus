@@ -1,5 +1,4 @@
-import type {Binding} from './bindings.mjs'
-import type {Dial} from './dial.mjs'
+import type {Dial} from '../dial.mjs'
 
 export interface LevelDialHandlers {
     read(): number | undefined
@@ -14,9 +13,9 @@ export interface LevelDialHandlers {
 }
 
 export class LevelDial implements Dial {
-    readonly left: Binding
-    readonly right: Binding
-    readonly press: Binding
+    readonly left = (): void => this.#turn(-1)
+    readonly right = (): void => this.#turn(1)
+    readonly press = (): void => this.#handlers.onConfirm?.()
     readonly #label: string | (() => string)
     readonly #step: number
     readonly #handlers: LevelDialHandlers
@@ -32,9 +31,6 @@ export class LevelDial implements Dial {
         this.#handlers = handlers
         this.#step = step
         this.#floor = floor
-        this.left = {action: {type: 'noop'}, run: () => this.#turn(-1)}
-        this.right = {action: {type: 'noop'}, run: () => this.#turn(1)}
-        this.press = {action: {type: 'noop'}, run: () => this.#handlers.onConfirm?.()}
     }
 
     available(): boolean {

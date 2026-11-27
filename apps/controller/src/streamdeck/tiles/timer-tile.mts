@@ -1,6 +1,6 @@
 import {formatDuration} from '../../home-assistant/entity.mjs'
 import {type Surface, drawText} from '../surface.mjs'
-import {drawActiveGlow, drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
+import {drawActiveGlow, drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost, Ticker} from '../tile.mjs'
 import type {ControlModel, Unsubscribe} from '../../state.mjs'
 import type {LvaSender, TimerState} from '../../types.mjs'
 
@@ -28,7 +28,7 @@ export class TimerTile implements Tile {
     readonly #page: string
     #host: TileHost | null = null
     #unsubscribe: Unsubscribe | null = null
-    #tick: NodeJS.Timeout | null = null
+    readonly #ticker = new Ticker(() => this.#host?.invalidate())
 
     constructor(model: ControlModel, lva: LvaSender, clock: () => number, {label = 'TIMER', page}: TimerTileConfig) {
         this.#model = model
@@ -65,25 +65,13 @@ export class TimerTile implements Tile {
     unmount(): void {
         this.#unsubscribe?.()
         this.#unsubscribe = null
-        this.#stopTick()
+        this.#ticker.stop()
         this.#host = null
     }
 
     #followTimer(): void {
         const timer = this.#timer()
-        if (timer && timer.active && !timer.ringing) this.#startTick()
-        else this.#stopTick()
-    }
-
-    #startTick(): void {
-        if (this.#tick) return
-        this.#tick = setInterval(() => this.#host?.invalidate(), TICK_MILLISECONDS)
-        this.#tick.unref()
-    }
-
-    #stopTick(): void {
-        if (this.#tick) clearInterval(this.#tick)
-        this.#tick = null
+        this.#ticker.every(timer && timer.active && !timer.ringing ? TICK_MILLISECONDS : undefined)
     }
 
     draw(surface: Surface): void {

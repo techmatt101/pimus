@@ -1,4 +1,5 @@
-import {type Surface, withAlpha} from '../surface.mjs'
+import {withAlpha} from '../color.mjs'
+import type {Surface} from '../surface.mjs'
 import {drawBackground, drawCaption, type Tile} from '../tile.mjs'
 import type {RemoteTileFeed} from '../../types.mjs'
 

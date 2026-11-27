@@ -1,8 +1,6 @@
 import {type ControlModel, LIVE_ASSIST_STATES, type Unsubscribe} from '../state.mjs'
 import type {HomeAssistantService, PanelState} from '../types.mjs'
-
-export const DEFAULT_STANDBY_MILLISECONDS = 3 * 60_000
-export const DEFAULT_SLEEP_MILLISECONDS = 5 * 60_000
+import {SLEEP} from './panel-policy.mjs'
 
 export interface SleepControllerOptions {
     model: ControlModel
@@ -31,8 +29,8 @@ export class SleepController {
         model,
         ha,
         presenceEntity,
-        standbyMilliseconds = DEFAULT_STANDBY_MILLISECONDS,
-        sleepMilliseconds = DEFAULT_SLEEP_MILLISECONDS,
+        standbyMilliseconds = SLEEP.standbyMilliseconds,
+        sleepMilliseconds = SLEEP.sleepMilliseconds,
     }: SleepControllerOptions) {
         this.#model = model
         this.#ha = ha

@@ -1,4 +1,5 @@
-import {fittingSize, lighten, type Surface, verticalGradient} from '../surface.mjs'
+import {lighten} from '../color.mjs'
+import {fittingSize, type Surface, verticalGradient} from '../surface.mjs'
 import {drawStripBar, drawStripLine, type Screen, STRIP_MARGIN} from './screen.mjs'
 import type {Notification} from '../../types.mjs'
 

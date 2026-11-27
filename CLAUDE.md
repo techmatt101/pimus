@@ -34,7 +34,7 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 | --- | --- |
 | Which service owns what, how audio and voice flow | `docs/architecture.md` |
 | What a setting does, and where it lives | `docs/configuration.md`, then `ansible/inventory/group_vars/all.yml` (every setting is commented there) |
-| A key, dial, strip screen, or action | `docs/controls.md`, then `apps/controller/src/actions/catalog.mts` and `streamdeck/layout.mts` |
+| A key, dial, strip screen, or action | `docs/controls.md`, then `apps/controller/src/actions/catalog.mts`, `streamdeck/layout.mts`, and `streamdeck/features/` |
 | The microphone array: capture channels, echo reference, `xvf_host`, tuning | `docs/xvf3800.md`; `docs/respeaker-lite.md` for the two-mic array |
 | Boards, power, wiring, what each Pi can do | `docs/hardware.md`, then `ansible/roles/smartamp/vars/boards.yml` |
 | A symptom on a live amp | `docs/troubleshooting.md` |
@@ -107,6 +107,8 @@ apps/
                          lifecycle, bindings, drawing, and icons; the Tile and
                          Dial interfaces are tile.mts and dial.mts here
         dials/           One Dial class per file (a knob's behaviour + readout)
+        features/        One module per HOME feature (its key, folder pages,
+                         and status), composed by layout.mts
         screens/         One Screen class per file (a full touch-strip face),
                          and the Screen interface in screen.mts
         tiles/           One Tile class per file (key behaviour + face)
@@ -286,7 +288,8 @@ runtime validation, and relevant documentation together.
   by preflight and narrowed by `config.mts`, and mirror `RoomConfig` and
   `HouseConfig` in `types.mts`. The layout builds a feature only when the room
   lists it; one it does not is a blank key on `HOME` in its usual position, and
-  its folder does not exist. Never name a room's entity in `layout.mts`, and
+  its folder does not exist. Never name a room's entity in `layout.mts` or a
+  feature module, and
   never branch on which unit is running: what differs is the room block.
 - Secrets are never stored in this repository and never templated. The Home
   Assistant and remote-tile tokens are hand-written on the Pi in
@@ -304,9 +307,11 @@ runtime validation, and relevant documentation together.
 
 - `actions/catalog.mts` is the single source of truth for the control surface.
   Declare a new action there (a voice action's `run` behaviour lives in its
-  catalog entry), add it to `docs/controls.md`, then bind it in
-  `streamdeck/layout.mts`. A default `ActionTile`'s colour and label feedback
-  belongs in the catalog entry's `indicator`, not in the renderer.
+  catalog entry; a Home Assistant or panel action is the function that runs
+  it), add it to `docs/controls.md`, then bind it in the feature module under
+  `streamdeck/features/` that owns its key. A default `ActionTile`'s colour and
+  label feedback belongs in the catalog's `indicator` (a voice action's, or
+  `routeIndicator`), which the binding carries to the key, not in the renderer.
 - Each Stream Deck key is a `Tile` — an interface in `streamdeck/tile.mts`,
   with one implementing class per file in `streamdeck/tiles/`. A tile owns what
   pressing it does and how it renders its own face; the layout factory
@@ -315,8 +320,10 @@ runtime validation, and relevant documentation together.
   `LvaSender`, the `AudioControls`, or the `clock` — not one bag of every
   service, and there is no central action dispatcher. A key that runs a command
   builds it from the matching binding builder in `streamdeck/bindings.mts`
-  (`haBinding`, `voiceBinding`, `volumeBinding`, `routeBinding`), each closed
-  over just that one service. Use `ActionTile` with a `Binding` for a fixed
+  (`haBinding`, `playerBinding`, `voiceBinding`, `volumeBinding`,
+  `routeBinding`, `panelBinding`), each closed over just that one service: a
+  `Binding` is what a press runs, plus the indicator its key lights up with.
+  Use `ActionTile` with a `Binding` for a fixed
   key; write a new `Tile` class (as `VoiceTile` does for the assistant) when a key
   needs behaviour or stateful rendering — icons, styling, animation — the
   catalog indicator cannot express. Never push per-key rendering back into the
@@ -333,8 +340,9 @@ runtime validation, and relevant documentation together.
   test can pin it. Drop every timer and subscription in `unmount`.
 - Each dial is a `Dial` — an interface in `streamdeck/dial.mts`, with one
   implementing class per file in `streamdeck/dials/`, exactly as tiles are
-  arranged. A dial owns what turning and pressing it does and what it reads out;
-  `detail()` is required, so no code outside a dial ever infers a readout
+  arranged. A dial owns what turning and pressing it does — `left`, `right`, and
+  `press` are plain functions, a catalogued command's being its binding's
+  `run` — and what it reads out; `detail()` is required, so no code outside a dial ever infers a readout
   from what the dial happens to be bound to. Dials do not paint: the stage's
   three are drawn by `screens/controls-screen.mts` (or the resting face that
   supplies them), and the volume dial by the clock panel.
@@ -366,8 +374,13 @@ runtime validation, and relevant documentation together.
   for keys.
 - The Stream Deck layout is compiled in at `streamdeck/layout.mts` as
   `createLayout(services)`, not in inventory; only the entities it binds come
-  from the room. Each `HOME` feature is a function returning its key and its
-  folder pages, or `null` when the room lacks it. Each page is a fixed named
+  from the room. Each `HOME` feature is a function in its own module under
+  `streamdeck/features/`, taking only the services it uses and returning its
+  key and its folder pages, or `null` when the room lacks it; the helpers they
+  share (`key`, `folder`, `back`, `row`, `PageName`) are `features/feature.mts`,
+  and `layout.mts` only composes them. The panel's sleep timings and brightness
+  curve are `streamdeck/panel-policy.mts`, the defaults of the classes that use
+  them. Each page is a fixed named
   `PageGrid` (`streamdeck/grid.mts`) of tiles, and pages are folders: `HOME`
   holds `StatusTile`s given a `page`, which open it by name through `TileHost.openPage`,
   and each folder's first key is a `BackTile`. There is no page scrolling and
@@ -386,7 +399,9 @@ runtime validation, and relevant documentation together.
   `fill`, and `snapshot` live on it. `surface.ctx` is the real 2D context: reach
   for it directly rather than adding a helper for a one-off path, gradient, or
   clip. A face is RGBA and `snapshot()` must copy, because the canvas is reused
-  for the next key.
+  for the next key. Colour arithmetic (`lighten`, `shade`, `withAlpha`,
+  `kelvinColor`) is `streamdeck/color.mts`; a face that shows an icon, a reading,
+  and a caption draws it with `drawReadingFace` in `tile.mts`.
 - Icons are Hugeicons SVGs generated into `streamdeck/icon-set.mts` by
   `make icons` and committed. The artwork comes from `@hugeicons/core-free-icons`,
   a devDependency of the workspace root only: never add an icon package as a

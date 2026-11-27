@@ -2,14 +2,13 @@ import type {StreamDeck} from '@elgato-stream-deck/node'
 
 import {changedRegion, cropRegion} from './frame.mjs'
 import {type StreamDeckLayout, type StreamDeckPage, tileAt,} from './grid.mjs'
+import {SLEEP} from './panel-policy.mjs'
 import {STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
 import {KEY_SIZE, type Tile, type TileHost,} from './tile.mjs'
 import type {ControlModel} from '../state.mjs'
 
 const FORMAT = {format: 'rgba'} as const
-
-const DEFAULT_DIM_PERCENT = 25
 
 const REPAINT_THROTTLE_MILLISECONDS = 50
 
@@ -45,7 +44,7 @@ export class DeckRenderer {
     readonly #lastKeyFrame = new Map<number, Buffer>()
     #lastStripFrame: Buffer | null = null
 
-    constructor({layout, model, dimPercent = DEFAULT_DIM_PERCENT, logger = console}: DeckRendererOptions) {
+    constructor({layout, model, dimPercent = SLEEP.dimPercent, logger = console}: DeckRendererOptions) {
         this.layout = layout
         this.#model = model
         this.#dimFraction = Math.min(100, Math.max(0, dimPercent)) / 100
@@ -150,14 +149,6 @@ export class DeckRenderer {
         if (panel === 'off') return 0
         if (panel === 'dim') return Math.max(1, Math.round(brightness * this.#dimFraction))
         return brightness
-    }
-
-    showDial(index: number): void {
-        this.layout.strip.showDial(index)
-    }
-
-    stripPressAt(x: number): (() => unknown) | undefined {
-        return this.layout.strip.pressAt(x)
     }
 
     #currentPage(): StreamDeckPage | undefined {

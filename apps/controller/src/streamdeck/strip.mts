@@ -112,8 +112,7 @@ export class TouchStrip {
         const hit = this.#stageScreen().pressAt?.(x)
         if (hit) return hit
         const dial = this.#dials[Math.floor(x / DIAL_ZONE_WIDTH)]
-        const press = dial === this.#panel?.dial ? undefined : dial?.press
-        return press ? () => press.run() : undefined
+        return dial === this.#panel?.dial ? undefined : dial?.press
     }
 
     draw(surface: Surface, deltaTime: number): void {

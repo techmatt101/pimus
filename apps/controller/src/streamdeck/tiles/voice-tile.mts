@@ -1,6 +1,7 @@
 import {type Binding, voiceBinding} from '../bindings.mjs'
-import {drawIcon, type Surface, withAlpha} from '../surface.mjs'
-import {drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
+import {withAlpha} from '../color.mjs'
+import {drawIcon, type Surface} from '../surface.mjs'
+import {drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost, Ticker} from '../tile.mjs'
 import type {ControlModel, Unsubscribe} from '../../state.mjs'
 import type {LvaSender} from '../../types.mjs'
 
@@ -84,7 +85,7 @@ export class VoiceTile implements Tile {
     readonly #toggle: Binding
     #host: TileHost | null = null
     #unsubscribe: Unsubscribe | null = null
-    #animation: NodeJS.Timeout | null = null
+    readonly #ticker = new Ticker(() => this.#host?.invalidate())
     #phase = 0
 
     constructor(model: ControlModel, lva: LvaSender) {
@@ -105,7 +106,7 @@ export class VoiceTile implements Tile {
     unmount(): void {
         this.#unsubscribe?.()
         this.#unsubscribe = null
-        this.#stopAnimation()
+        this.#ticker.stop()
         this.#host = null
     }
 
@@ -114,20 +115,9 @@ export class VoiceTile implements Tile {
     }
 
     #followAssist(): void {
-        if (this.#face().animation) this.#startAnimation()
-        else this.#stopAnimation()
-    }
-
-    #startAnimation(): void {
-        if (this.#animation) return
-        this.#phase = 0
-        this.#animation = setInterval(() => this.#host?.invalidate(), FRAME_MILLISECONDS)
-        this.#animation.unref()
-    }
-
-    #stopAnimation(): void {
-        if (this.#animation) clearInterval(this.#animation)
-        this.#animation = null
+        if (!this.#face().animation) return this.#ticker.stop()
+        if (!this.#ticker.running) this.#phase = 0
+        this.#ticker.every(FRAME_MILLISECONDS)
     }
 
     draw(surface: Surface, deltaTime: number): void {

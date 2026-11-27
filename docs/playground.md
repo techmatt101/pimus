@@ -129,8 +129,8 @@ browser, `--dry-run` to start with Home Assistant calls logged rather than sent,
 
 `make dev` is the loop to leave running. It watches the controller and
 playground sources, recompiles on save, restarts the playground, and reloads the
-open page — so a change to `streamdeck/layout.mts`, a tile, or the action
-catalog is on screen a second or two after you save, with no click anywhere.
+open page — so a change to `streamdeck/layout.mts`, a feature module, a tile,
+or the action catalog is on screen a second or two after you save, with no click anywhere.
 Editing `tools/playground/ui/index.html` reloads the page without a restart. A
 mistyped route or volume command still fails to compile, and the error appears
 in the same terminal while the last good build keeps running.

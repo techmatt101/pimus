@@ -1,8 +1,7 @@
 import {numericState} from '../home-assistant/entity.mjs'
 import type {ControlModel, Unsubscribe} from '../state.mjs'
 import type {BrightnessControls, HomeAssistantService, PanelState} from '../types.mjs'
-
-export const DEFAULT_SETTLE_MILLISECONDS = 60_000
+import {BRIGHTNESS} from './panel-policy.mjs'
 
 // The panel's own levels are coarse.
 const LEVEL_STEP = 5
@@ -43,11 +42,11 @@ export class AutoBrightness implements BrightnessControls {
         model,
         ha,
         illuminanceEntity,
-        minPercent = 15,
-        maxPercent = 100,
-        brightLux = 500,
-        jumpPercent = 20,
-        settleMilliseconds = DEFAULT_SETTLE_MILLISECONDS,
+        minPercent = BRIGHTNESS.minPercent,
+        maxPercent = BRIGHTNESS.maxPercent,
+        brightLux = BRIGHTNESS.brightLux,
+        jumpPercent = BRIGHTNESS.jumpPercent,
+        settleMilliseconds = BRIGHTNESS.settleMilliseconds,
         clock = Date.now,
     }: AutoBrightnessOptions) {
         this.#model = model

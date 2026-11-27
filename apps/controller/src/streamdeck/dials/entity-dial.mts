@@ -1,6 +1,6 @@
 import {entityDomain} from '../../actions/catalog.mjs'
 import {isEntityOn, numericAttribute} from '../../home-assistant/entity.mjs'
-import {type Binding, haBinding} from '../bindings.mjs'
+import {haBinding} from '../bindings.mjs'
 import {type Dial, fraction, percent} from '../dial.mjs'
 import {EntityLevel, type LevelDomain} from './entity-level.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
@@ -98,16 +98,15 @@ export function entityDial(
     ha: HomeAssistantService,
     label: string,
     entity: string,
-    press: Binding = haBinding(ha, 'toggle', entity),
+    press: () => unknown = haBinding(ha, 'toggle', entity).run,
 ): Dial | null {
     const domain = DIAL_DOMAINS[entityDomain(entity)]
     if (!domain) return null
     const control = new EntityLevel(ha, entity, domain)
-    const turn = (direction: number): Binding => ({action: {type: 'noop'}, run: () => control.step(direction)})
     return {
         label,
-        left: turn(-1),
-        right: turn(1),
+        left: () => control.step(-1),
+        right: () => control.step(1),
         press,
         detail: () => {
             const reported = ha.entity(entity)

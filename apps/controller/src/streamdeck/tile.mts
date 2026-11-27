@@ -1,4 +1,6 @@
-import {drawSpinner, lighten, type Surface, drawText, verticalGradient} from './surface.mjs'
+import {lighten} from './color.mjs'
+import type {IconName} from './icon-set.mjs'
+import {drawIcon, drawSpinner, type Surface, drawText, fittingSize, verticalGradient} from './surface.mjs'
 
 export const KEY_SIZE = 120
 
@@ -9,8 +11,6 @@ const CAPTION_SIZE = 19
 const CAPTION_WIDTH = KEY_SIZE - 8
 
 export const FACE_CENTER = 44
-
-export const AUDIO_WAITING_CAPTION = 'WAITING'
 
 export interface TileHost {
     invalidate(): void
@@ -50,6 +50,26 @@ export function drawLabelFace(surface: Surface, background: string, label: strin
     drawCaption(surface, label)
 }
 
+export interface ReadingFace {
+    background: string
+    icon: IconName
+    iconColor: string
+    reading: string
+    readingColor?: string
+    caption: string
+}
+
+export function drawReadingFace(
+    surface: Surface,
+    {background, icon, iconColor, reading, readingColor = '#ffffff', caption}: ReadingFace,
+): void {
+    const x = surface.width / 2
+    drawBackground(surface, background)
+    drawIcon(surface, icon, {x, y: 26, size: 34, color: iconColor})
+    drawText(surface, reading, {x, y: 64, size: fittingSize(reading, [30, 26, 22], 112), color: readingColor})
+    drawCaption(surface, caption)
+}
+
 const ACTIVE_GLOW = '#26c6da'
 
 export function drawActiveGlow(surface: Surface, color = ACTIVE_GLOW): void {
@@ -76,6 +96,10 @@ export class Ticker {
 
     constructor(tick: () => void) {
         this.#tick = tick
+    }
+
+    get running(): boolean {
+        return this.#timer !== null
     }
 
     every(milliseconds: number | undefined): void {

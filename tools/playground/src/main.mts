@@ -44,7 +44,7 @@ import {RemoteTileServer} from '../../../apps/controller/src/remote/server.mjs'
 import {ControlModel, createState} from '../../../apps/controller/src/state.mjs'
 import {AutoBrightness} from '../../../apps/controller/src/streamdeck/auto-brightness.mjs'
 import {runDeckLoop} from '../../../apps/controller/src/streamdeck/deck.mjs'
-import {BRIGHTNESS, createLayout, SLEEP} from '../../../apps/controller/src/streamdeck/layout.mjs'
+import {createLayout} from '../../../apps/controller/src/streamdeck/layout.mjs'
 import {DeckRenderer} from '../../../apps/controller/src/streamdeck/renderer.mjs'
 import {SleepController} from '../../../apps/controller/src/streamdeck/sleep.mjs'
 import {LvaClient} from '../../../apps/controller/src/voice/lva-client.mjs'
@@ -241,10 +241,6 @@ const brightness = new AutoBrightness({
     model,
     ha: homeAssistant,
     illuminanceEntity: room.illuminance ?? '',
-    minPercent: BRIGHTNESS.minPercent,
-    maxPercent: BRIGHTNESS.maxPercent,
-    brightLux: BRIGHTNESS.brightLux,
-    jumpPercent: BRIGHTNESS.jumpPercent,
     settleMilliseconds: 5000,
 })
 
@@ -269,7 +265,7 @@ const layout = createLayout({
     ha: house,
 })
 
-const renderer = new DeckRenderer({layout, model, dimPercent: SLEEP.dimPercent, logger: busLogger(bus, 'deck')})
+const renderer = new DeckRenderer({layout, model, logger: busLogger(bus, 'deck')})
 
 respeaker?.start()
 audio.connect()

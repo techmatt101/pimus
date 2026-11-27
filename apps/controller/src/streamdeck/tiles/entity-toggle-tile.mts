@@ -1,7 +1,8 @@
 import {requireEntity} from '../../actions/catalog.mjs'
 import {isEntityOn} from '../../home-assistant/entity.mjs'
 import {type Binding, haBinding} from '../bindings.mjs'
-import {drawBar, drawIcon, drawRadialGradient, type Surface, withAlpha} from '../surface.mjs'
+import {withAlpha} from '../color.mjs'
+import {drawBar, drawIcon, radialGradient, type Surface} from '../surface.mjs'
 import {
     drawBackground,
     drawCaption,
@@ -108,7 +109,7 @@ export class EntityToggleTile implements Tile {
 
         drawBackground(surface, on ? onColor : offColor)
         if (on) {
-            surface.fill(drawRadialGradient(surface, x, FACE_CENTER, 58, withAlpha('#ffffff', 0.16), withAlpha('#ffffff', 0)))
+            surface.fill(radialGradient(surface, x, FACE_CENTER, 58, withAlpha('#ffffff', 0.16), withAlpha('#ffffff', 0)))
         }
         drawIcon(surface, iconName, {
             x,

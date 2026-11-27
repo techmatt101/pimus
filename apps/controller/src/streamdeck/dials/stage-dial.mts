@@ -1,4 +1,3 @@
-import type {Binding} from '../bindings.mjs'
 import type {Dial} from '../dial.mjs'
 
 /** One of the knobs under the stage: it is whatever control the stage shows above it, and does nothing otherwise. */
@@ -20,15 +19,15 @@ export class StageDial implements Dial {
         return this.control?.label ?? ''
     }
 
-    get left(): Binding | undefined {
+    get left(): (() => unknown) | undefined {
         return this.control?.left
     }
 
-    get right(): Binding | undefined {
+    get right(): (() => unknown) | undefined {
         return this.control?.right
     }
 
-    get press(): Binding | undefined {
+    get press(): (() => unknown) | undefined {
         return this.control?.press
     }
 

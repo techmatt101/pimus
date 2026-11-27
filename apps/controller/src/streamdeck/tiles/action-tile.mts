@@ -1,4 +1,3 @@
-import {indicatorFor} from '../../actions/catalog.mjs'
 import type {Binding} from '../bindings.mjs'
 import {drawBackground, drawCaption, FACE_CENTER, type Tile} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
@@ -31,11 +30,10 @@ function actionAppearance(
     state: ControlState,
     audio: AudioState,
 ): KeyAppearance {
-    const action = config.binding?.action
-    const indicator = indicatorFor(action)
+    const {indicator, source} = config.binding ?? {}
     if (!indicator) return {label: config.label, background: config.color, active: false, available: true}
 
-    const context = {state, audio, source: action?.source}
+    const context = {state, audio, source}
     if (indicator.isAvailable && !indicator.isAvailable(context)) {
         return {label: config.label, background: UNAVAILABLE_BACKGROUND, active: false, available: false}
     }

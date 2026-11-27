@@ -1,14 +1,5 @@
 import type {Image} from '@napi-rs/canvas'
 
-export interface Action {
-    type: 'noop' | 'lva' | 'audio' | 'ha' | 'panel'
-    command?: string
-    /** Named audio route for `audio` actions; absent means the master volume. */
-    source?: string
-    entity?: string
-    data?: Record<string, unknown>
-}
-
 export interface PowerControls {
     forceSleep(): void
 

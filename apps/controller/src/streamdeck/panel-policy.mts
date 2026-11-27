@@ -1,0 +1,14 @@
+// The presence and illuminance entities are the room's (`room.presence`, `room.illuminance`).
+export const SLEEP = {
+    standbyMilliseconds: 3 * 60_000, // idle time before the panel dims
+    sleepMilliseconds: 5 * 60_000, // empty-room time before the panel and USB power switch off
+    dimPercent: 25, // dimmed brightness, as a percentage of the lit level
+} as const
+
+export const BRIGHTNESS = {
+    minPercent: 15, // panel percent in an unlit room
+    maxPercent: 100, // panel percent from brightLux up
+    brightLux: 500, // lux at which the panel is fully lit; tuned live on SYSTEM's dial, not persisted
+    jumpPercent: 20, // a change this big (lights on or off) lands at once
+    settleMilliseconds: 60_000, // shortest spell between smaller changes
+} as const

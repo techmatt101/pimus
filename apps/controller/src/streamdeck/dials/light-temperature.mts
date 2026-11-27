@@ -1,5 +1,5 @@
 import {isEntityOn, numericAttribute} from '../../home-assistant/entity.mjs'
-import type {Binding} from '../bindings.mjs'
+import {kelvinColor} from '../color.mjs'
 import type {Dial} from '../dial.mjs'
 import {EntityLevel, type LevelDomain} from './entity-level.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
@@ -35,11 +35,10 @@ const TEMPERATURE: LevelDomain = {
 /** A light's colour temperature on a knob: warm at the left of its range, cool at the right. */
 export function lightTemperatureDial(ha: HomeAssistantService, label: string, entity: string): Dial {
     const control = new EntityLevel(ha, entity, TEMPERATURE)
-    const turn = (direction: number): Binding => ({action: {type: 'noop'}, run: () => control.step(direction)})
     return {
         label,
-        left: turn(-1),
-        right: turn(1),
+        left: () => control.step(-1),
+        right: () => control.step(1),
         levelColor: () => {
             const kelvin = numericAttribute(ha.entity(entity), 'color_temp_kelvin')
             return kelvin === undefined ? undefined : kelvinColor(kelvin)
@@ -55,14 +54,4 @@ export function lightTemperatureDial(ha: HomeAssistantService, label: string, en
         level: () => control.level(),
         attach: () => ha.watch([entity], () => {}),
     }
-}
-
-// The colour of a black body at that temperature, after Tanner Helland's fit:
-// amber at 2000 K, white near 6500 K.
-export function kelvinColor(kelvin: number): string {
-    const t = kelvin / 100
-    const red = t <= 66 ? 255 : 329.698727446 * (t - 60) ** -0.1332047592
-    const green = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * (t - 60) ** -0.0755148492
-    const blue = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307
-    return `#${[red, green, blue].map((channel) => Math.round(Math.max(0, Math.min(255, channel))).toString(16).padStart(2, '0')).join('')}`
 }

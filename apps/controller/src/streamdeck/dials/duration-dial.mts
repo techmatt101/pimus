@@ -1,6 +1,5 @@
-import {formatDuration} from '../home-assistant/entity.mjs'
-import type {Binding} from './bindings.mjs'
-import type {Dial} from './dial.mjs'
+import {formatDuration} from '../../home-assistant/entity.mjs'
+import type {Dial} from '../dial.mjs'
 
 export interface DurationHandlers {
     onConfirm(seconds: number): void
@@ -21,9 +20,9 @@ function durationStep(seconds: number): number {
 
 export class DurationDial implements Dial {
     readonly label: string
-    readonly left: Binding
-    readonly right: Binding
-    readonly press: Binding
+    readonly left = (): void => this.#step(-1)
+    readonly right = (): void => this.#step(1)
+    readonly press = (): void => this.#handlers.onConfirm(this.#seconds)
     readonly #handlers: DurationHandlers
     #seconds: number
 
@@ -31,17 +30,10 @@ export class DurationDial implements Dial {
         this.label = label
         this.#seconds = clamp(seconds)
         this.#handlers = handlers
-        this.left = {action: {type: 'noop'}, run: () => this.#step(-1)}
-        this.right = {action: {type: 'noop'}, run: () => this.#step(1)}
-        this.press = {action: {type: 'noop'}, run: () => handlers.onConfirm(this.#seconds)}
     }
 
     get seconds(): number {
         return this.#seconds
-    }
-
-    reset(seconds: number): void {
-        this.#seconds = clamp(seconds)
     }
 
     detail(): string {

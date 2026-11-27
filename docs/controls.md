@@ -4,9 +4,11 @@ Every action a Stream Deck key or dial can perform, and where to change the
 layout.
 
 - **The layout** — which key and dial does what — lives in
-  `apps/controller/src/streamdeck/layout.mts`. This is the file you edit. It is
-  a TypeScript file, so it is type-checked and you can use the `voice`, `route`,
-  and `volume` builders and ordinary variables to keep it readable.
+  `apps/controller/src/streamdeck/layout.mts`, which lays out `HOME`, and one
+  module per `HOME` feature beside it in `streamdeck/features/`. These are the
+  files you edit. They are TypeScript, so they are type-checked and you can use
+  the binding builders in `streamdeck/bindings.mts` and ordinary variables to
+  keep them readable.
 - **Which Home Assistant entities** the keys drive is the unit's `room` block
   in its `ansible/inventory/host_vars/<hostname>.yml`, plus the house-wide
   `house` block in `group_vars/all.yml` (see
@@ -24,9 +26,8 @@ layout.
 
 After editing the layout, run `make deploy-controller` (or `make provision`) to
 compile and push it — the layout is compiled in, so it reaches every unit that
-has a deck. A mistyped `route`/`volume` command is a compile error, and
-`make test` rejects any key or dial the catalog does not understand before it
-can ship.
+has a deck. A mistyped action name is a compile error, so `make test` rejects
+any key or dial the catalog does not understand before it can ship.
 
 To see a change before it reaches the Pi, run `make playground`: it runs the
 real controller on this computer against fake hardware and draws the deck,
@@ -116,7 +117,7 @@ not change what the dials do, and a tap on the stage presses the dial beneath.
 
 In code, a resting face answers `controls()` with what it puts over the dials
 (`NowPlayingScreen` gives the media dial) and a folder page lists its
-`controls` in `layout.mts`; `TouchStrip.controlAt(index)` answers the control
+`controls` in its feature module (`streamdeck/features/`); `TouchStrip.controlAt(index)` answers the control
 under each dial, and the three `StageDial`s simply ask it. The colour
 temperature control is `dials/light-temperature.mts`; a control colours its bar
 through `levelColor()`.
@@ -138,8 +139,8 @@ there is a level, and takes the colour of the thing itself where it has one.
 
 An unreachable Home Assistant reads `?`. A folder key carries a small arrow at
 the right of its caption, which is how to tell it from a key that acts. What a
-folder shows is its `status` in `layout.mts`: `headline`, `detail`, `tone`,
-`level` and `color`, each optional.
+folder shows is its `status` in its feature module: `headline`, `detail`,
+`tone`, `level` and `color`, each optional.
 
 There is no scrolling between pages and no history: a page is opened by name
 (`TileHost.openPage`), a folder key names the page it opens, and a back key
@@ -194,14 +195,15 @@ a tile carries its behaviour with it instead of handing a description to a
 central dispatcher:
 
 - `ActionTile` (`tiles/action-tile.mts`) is the default: a fixed label and
-  colour that runs one binding (a declarative action paired with its
-  behaviour, built by the `voice`, `volume`, `route`, and `ha` builders in
-  `streamdeck/bindings.mts`). Its active-state feedback comes from the bound
-  action's catalog indicator (see below), so most keys need nothing more than
-  `key('LABEL', '#colour', binding)` in the layout. A fourth argument gives it
-  an icon above the caption — one name, or an `{on, off}` pair it swaps as the
-  indicator reads active, which is how MIC strikes its microphone through:
-  `key('MIC', '#263238', voice('mic_mute'), {on: 'micOff', off: 'mic'})`.
+  colour that runs one binding — what a press does and, for a voice action or
+  an audio route, the catalog indicator the key lights up with (see below) —
+  built by `voiceBinding`, `routeBinding`, `panelBinding`, `haBinding` and
+  `playerBinding` in `streamdeck/bindings.mts`. So most keys need nothing more
+  than `key(model, 'LABEL', '#colour', binding)` in a feature module. A last
+  argument gives it an icon above the caption — one name, or an `{on, off}`
+  pair it swaps as the indicator reads active, which is how MIC strikes its
+  microphone through:
+  `key(model, 'MIC', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'})`.
   The glyph is tinted white while active, slate while not, and the unavailable
   grey when the unit has no such route.
 - A key that needs richer behaviour or stateful rendering is its own `Tile`
@@ -278,24 +280,26 @@ starts an animation timer while a voice pipeline is live, and accumulates the
 paints from directly (the services it holds), never a passed-in context. Every
 timer and subscription must be dropped in `unmount`.
 
-## Voice actions — `type: lva`
+## Voice actions — `voiceBinding`
 
-Sent to the Linux Voice Assistant peripheral socket.
+Sent to the Linux Voice Assistant peripheral socket. Each one's behaviour and
+key feedback is its entry in the catalog's `VOICE_ACTIONS`;
+`voiceBinding(lva, model, name)` binds one, and a name the catalog does not
+hold is a compile error.
 
-| Command              | Effect                                                                                        |
-|----------------------|-----------------------------------------------------------------------------------------------|
-| `start_listening`    | Start a voice pipeline, the same as speaking the wake word.                                   |
-| `mic_mute`           | Toggle the microphone mute. Tracks the mute state reported by LVA.                            |
-| `listen_toggle`      | Start a voice pipeline, or cancel the one already running.                                    |
-| `stop_timer_ringing` | Silence a ringing timer, leaving media playback alone.                                        |
+| Command         | Effect                                                                     |
+|-----------------|----------------------------------------------------------------------------|
+| `listen_toggle` | Start a voice pipeline, or cancel the one already running. The VOICE key.  |
+| `mic_mute`      | Toggle the microphone mute. Tracks the mute state reported by LVA.         |
 
 ```ts
-key('VOICE', '#006064', voice('start_listening'))
+key(model, 'MIC', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'})
 ```
 
-Any other command is forwarded to LVA unchanged, so upstream features work
-without a controller change. Forwarded commands get no local state tracking and
-no key feedback; add them to the catalog when they need either.
+`listen_toggle` sends LVA's `start_listening`, or `stop_pipeline` while a
+pipeline is running. Silencing a ringing timer is `stop_timer_ringing`, sent
+straight down the socket by the TIMER keys (see [Timers](#timers)); it has no
+catalog entry, because it has no state to track and no key feedback.
 
 Cancelling is `stop_pipeline`, which the pinned upstream only honours once a
 response is speaking; the launcher adapter described in
@@ -332,7 +336,7 @@ cancelled timer as the same plain `idle` that ends any voice pipeline, which
 would wipe a perfectly good countdown off the key every time you asked the
 assistant something.
 
-## Music volume — `type: audio` with no `source`
+## Music volume — the volume dial
 
 Drives the audio manager's music level — the gain every non-voice path (music,
 USB computer audio, aux) plays at; the output sink itself stays pinned at 100%
@@ -352,19 +356,12 @@ amp's `vol_mute`, and the dial moves the computer's slider.
 | `down`  | Lower the music level by 5%.                               |
 | `vol_mute` | Toggle the volume mute: every music path silent, voice still playing. |
 
-```ts
-{
-    label: 'VOLUME', left
-:
-    volume('down'), right
-:
-    volume('up'), press
-:
-    volume('vol_mute')
-}
-```
+The fourth dial, `VolumeDial`, is what sends them: a clockwise detent is
+`volumeBinding(audio, 'up')`, a counter-clockwise one `down`, and a press
+`vol_mute`. `VolumeActionName` in the catalog is the list, so a mistyped
+command does not compile.
 
-## Audio routes — `type: audio` with a `source`
+## Audio routes — `routeBinding`
 
 Toggles a named route through the audio manager's control socket. `source` must
 be a switchable source of the manager's mixer, currently `aux` or `usb`; it
@@ -373,11 +370,8 @@ between silent and its trim, never a stream connect, so it is pop-free; the USB
 stream itself exists only while the computer is actively streaming audio to the
 gadget port, which the audio inputs app decides.
 
-| Command  | Effect                                |
-|----------|---------------------------------------|
-| `on`     | Enable the named audio route.         |
-| `off`    | Disable the named audio route.        |
-| `toggle` | Flip the named audio route on or off. |
+`routeBinding(audio, source)` flips the named route on or off, and carries
+the catalog's `routeIndicator` for the key's feedback.
 
 The routes that exist come from the deployed audio configuration, not from this
 layout. A HiFiBerry Amp100 has no ADC and so no `aux` source; a unit with
@@ -389,7 +383,7 @@ something.
 The SYSTEM page's `AUX` and `USB` keys are one plain key per route:
 
 ```ts
-key('AUX', '#4a148c', routeBinding(audio, 'aux', 'toggle'), 'cable')
+key(model, 'AUX', '#4a148c', routeBinding(audio, 'aux'), 'cable')
 ```
 
 A press switches the route; the caption gains ` ON` and the key turns green
@@ -398,7 +392,7 @@ unit whose list has no such route — no per-unit layout edit needed. Until the
 manager has answered for the first time nothing is greyed, so an unreachable
 manager never makes a key look unsupported.
 
-## Panel power — `type: panel`
+## Panel power — `panelBinding`
 
 Drives the sleep policy itself (see
 [Standby and sleep](#standby-and-sleep) below), and the two actions that end the
@@ -411,8 +405,10 @@ on one press.
 | `shutdown` | Halt the Pi. It draws nothing once down and answers nothing: only its power button, a GPIO3 wake, or a plug power-cycle starts it again. |
 | `reboot`   | Restart the Pi. It comes back on its own, which a halt does not. |
 
+Each is a function of the power controls in the catalog's `PANEL_ACTIONS`:
+
 ```ts
-key('SLEEP', '#263238', panelBinding(power, 'sleep'), 'moon')
+key(model, 'SLEEP', '#263238', panelBinding(power, 'sleep'), 'moon')
 ```
 
 `shutdown` runs `systemctl poweroff` and `reboot` runs `systemctl reboot`, both
@@ -422,7 +418,7 @@ it cannot escalate through sudo. A polkit rule installed alongside the controlle
 those two actions and nothing else. Sleep and shutdown are not the same state:
 sleep keeps the Pi running and wakes on presence, shutdown does not.
 
-## Home Assistant — `type: ha`
+## Home Assistant — `haBinding` and `playerBinding`
 
 Calls a Home Assistant service over the WebSocket API and reads entity state
 back, which is what lets these keys show whether the fan is actually running.
@@ -438,8 +434,6 @@ in the layout.
 | Command           | Effect                                                            |
 |-------------------|-------------------------------------------------------------------|
 | `toggle`          | Flip an entity on or off: a light, fan, switch, cover, or helper. |
-| `turn_on`         | Turn an entity on. A cover opens.                                 |
-| `turn_off`        | Turn an entity off. A cover closes.                               |
 | `activate`        | Activate a scene or run a script, which have no matching "off".   |
 | `press`           | Press a button entity: a desk preset, a wake-on-LAN button.       |
 | `climate_mode`    | Step a thermostat to the next mode it offers: off, auto, heat.    |
@@ -453,8 +447,13 @@ in the layout.
 | `timer_cancel`    | Cancel the assistant timer running on the satellite.              |
 | `timer_resume`    | Resume the assistant timer a voice command paused.                |
 
+Each command's behaviour, including the prediction it draws, is its function
+in the catalog's `HA_ACTIONS`. `haBinding(ha, command, entity)` aims one at an
+entity; `playerBinding(ha, command, player)` aims a media command at whichever
+Music Assistant player `PLAY ON` has chosen at the moment it runs:
+
 ```ts
-key('FAN', '#00695c', ha('toggle', 'fan.office_ceiling'))
+key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb')
 ```
 
 The three timer commands are **intents**, not service calls: an assistant timer
@@ -471,35 +470,30 @@ refuses the same `controller.json` at startup. An id that is well formed but
 does not exist in Home Assistant is caught by nothing: the key draws unknown, so
 check a new one against the instance.
 
-Entity ids are not in `layout.mts`. Each room lists its own in the `room` block
+Entity ids are not in the layout. Each room lists its own in the `room` block
 of its host_vars, and the house-wide ones (the speaker group, the weather, the
-playlists) are `house` in `group_vars/all.yml`; the layout reads them from
-`room.*` and `house.*`.
-
-## Nothing — `type: noop`
-
-Does nothing, and is what a dial's own turn and press carry when their behaviour
-lives in the dial rather than the catalog.
+playlists) are `house` in `group_vars/all.yml`; the feature modules read them
+from `room.*` and `house.*`.
 
 ## Key and dial feedback
 
-An `ActionTile` reports its target's live state through the bound action's
-catalog indicator, so a key changes colour and label without any extra
-configuration. Everything else keeps the label and colour you configured.
+An `ActionTile` reports its target's live state through the indicator its
+binding carries from the catalog, so a key changes colour and label without any
+extra configuration. Every other binding has none, and its key keeps the label
+and colour you configured.
 
-| Bound action                        | While active                                                           |
-|-------------------------------------|------------------------------------------------------------------------|
-| `lva` / `mic_mute`                  | Label becomes `MIC OFF`, background red, on an otherwise neutral key.  |
-| `lva` / `start_listening`           | Background cyan while the pipeline is running.                         |
-| `lva` / `listen_toggle`             | Label becomes `CANCEL`, background cyan while the pipeline is running. |
-| `audio` route (`on`/`off`/`toggle`) | Label gains ` ON` or ` OFF`, background green when on.                 |
+| Binding                              | While active                                                           |
+|--------------------------------------|------------------------------------------------------------------------|
+| `voiceBinding(…, 'mic_mute')`        | Label becomes `MIC OFF`, background red, on an otherwise neutral key.  |
+| `voiceBinding(…, 'listen_toggle')`   | Label becomes `CANCEL`, background cyan while the pipeline is running. |
+| `routeBinding(audio, source)`        | Label gains ` ON` or ` OFF`, background green when on.                 |
 
 ## Dials
 
 Each knob is a **`Dial`** — an interface in `streamdeck/dial.mts`, with one
 implementing class per file in `streamdeck/dials/`. A dial is the rotary
 counterpart of a tile: it owns what turning and pressing it does *and* what it
-reads out, so reordering the dials in `layout.mts` keeps every readout correct
+reads out, so reordering a folder's controls keeps every readout correct
 and nothing has to work out what a knob means from what it happens to be bound
 to.
 
@@ -515,6 +509,12 @@ dial owns is the content:
   which leaves its zone blank and its dial doing nothing.
 - `attach()` is optional: it keeps a Home Assistant entity subscribed while a
   folder shows the control, since nothing else on the page may be watching it.
+
+Turning and pressing are the dial's `left`, `right` and `press`: plain
+functions, each optional. A dial whose behaviour is its own, such as a
+`LevelDial`, needs nothing from the catalog; one that sends a catalogued
+command takes the `run` of its binding, as `MediaDial` does with
+`playerBinding`.
 
 | Dial             | What it is |
 |------------------|------------|
@@ -767,7 +767,8 @@ lighting an empty room, and is on the strip when you walk back in.
 
 The presence sensor is the room's `presence` field; a room without one never
 sleeps. The timings and how far the panel dims are compiled in, in
-`apps/controller/src/streamdeck/layout.mts`:
+`apps/controller/src/streamdeck/panel-policy.mts`, and are what `SleepController`
+and the renderer fall back on:
 
 ```ts
 export const SLEEP = {
@@ -835,11 +836,12 @@ sensor configured is manual only.
 
 Neither is remembered: both are live tuning, so a restart returns to the
 compiled-in curve with auto on. Settle on a `brightLux` at the deck, then bring
-that number back to `layout.mts` to keep it.
+that number back to `panel-policy.mts` to keep it.
 
 The sensor is the room's `illuminance` field; a room without one leaves the
 panel manual-only. The curve is compiled in, in
-`apps/controller/src/streamdeck/layout.mts`:
+`apps/controller/src/streamdeck/panel-policy.mts`, as `AutoBrightness`'s
+defaults:
 
 ```ts
 export const BRIGHTNESS = {
@@ -904,28 +906,36 @@ clears when the key is pressed, and raises a strip banner in reply.
 
 To change which devices a room has, edit its `room` block and run
 `make provision LIMIT=<unit>`; nothing in the code changes. To change what the
-keys are, edit `apps/controller/src/streamdeck/layout.mts`, then
-`make deploy-controller`. The layout is built by `createLayout(services)` and
-its `pages` and `dials` are ordinary TypeScript. Each `HOME` feature is a
-function (`lights()`, `climate()`, `desk()`, …) that returns its key and its
-folder pages, or `null` when the room does not list what it needs; `HOME`
-keeps every key's position, so a missing feature is a blank key. Place a tile in a grid cell with
-`key('LABEL', '#colour', binding)`, or drop in a dynamic tile such as
-`new TimerTile(ha, clock, {…})` — each tile is handed only the domain services
-it uses, not a bag of all of them. Add a folder by adding its name to
-`PageName`, a `{ name, grid }` entry to `pages`, and a `folder('NAME', {…})` key
-on `HOME` with the `status` it should show; a mistyped page name does not
-compile. Each page's `grid` is two rows of four keys (`null` for a blank cell),
-and a folder's first key is `back()`. A list such as `room.scenes` or
-`house.playlists` becomes one key per entry with `row(back(), ...list.map(…))`,
-which refuses a row of more than four.
+keys are, edit the feature's module in `apps/controller/src/streamdeck/features/`
+(or `layout.mts` for where `HOME` puts it), then `make deploy-controller`. The
+layout is built by `createLayout(services)` in `layout.mts`, and its `pages` and
+`dials` are ordinary TypeScript. Each `HOME` feature is a function in a module
+of its own (`lights()` in `features/lights.mts`, `climate()`, `desk()`, …)
+that takes only the services it uses and returns its key and its folder pages,
+or `null` when the room does not list what it needs; `HOME` keeps every key's
+position, so a missing feature is a blank key. The helpers they share are in
+`features/feature.mts`. Place a tile in a grid cell with
+`key(model, 'LABEL', '#colour', binding)`, or drop in a dynamic tile such as
+`new TimerTile(model, lva, clock, {page: 'TIMER'})` — each tile is handed only
+the domain services it uses, not a bag of all of them. Add a folder by adding
+its name to `PageName` in `features/feature.mts`, a `{ name, grid }` entry to
+the feature's `pages`, and a `folder(ha, 'NAME', {…})` key with the `status` it
+should show; a mistyped page name does not compile. Each page's `grid` is two
+rows of four keys (`null` for a blank cell), and a folder's first key is
+`back()`. A list such as `room.scenes` or `house.playlists` becomes one key per
+entry with `row(back(), ...list.map(…))`, which refuses a row of more than
+four.
 
 ## Adding a new action
 
-1. Add an entry to the relevant table in `apps/controller/src/actions/catalog.mts`.
-2. For a voice or Home Assistant action, declare its `run` behaviour in the
-   catalog entry itself. The compiler requires this — a catalogued action with
-   no behaviour fails the build.
+1. Add an entry to the relevant table in `apps/controller/src/actions/catalog.mts`:
+   `VOICE_ACTIONS`, `HA_ACTIONS`, or `PANEL_ACTIONS`.
+2. Declare its behaviour in the entry itself — a voice action's `run` and, if
+   its key should light up, its `indicator`; a Home Assistant or panel action
+   is the function that runs it. The compiler requires this — a catalogued
+   action with no behaviour fails the build.
 3. Document it in the table above.
-4. Bind it in `apps/controller/src/streamdeck/layout.mts`.
+4. Bind it with the matching builder in `streamdeck/bindings.mts`, in the
+   feature module under `apps/controller/src/streamdeck/features/` that owns
+   its key or dial.
 5. Run `make test`.

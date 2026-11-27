@@ -1,11 +1,9 @@
-import type {Binding} from './bindings.mjs'
-
 export interface Dial {
     readonly label: string
     /** Run on a counter-clockwise turn, once per detent. */
-    readonly left?: Binding | undefined
-    readonly right?: Binding | undefined
-    readonly press?: Binding | undefined
+    readonly left?: (() => unknown) | undefined
+    readonly right?: (() => unknown) | undefined
+    readonly press?: (() => unknown) | undefined
 
     /** False when the thing it controls is not there right now; the stage leaves its zone blank. */
     available?(): boolean
@@ -24,6 +22,7 @@ export interface Dial {
 }
 
 export const AUDIO_WAITING = 'WAITING FOR AUDIO'
+export const AUDIO_WAITING_CAPTION = 'WAITING'
 
 export function fraction(value: number | undefined, full: number): number | undefined {
     return value === undefined ? undefined : Math.max(0, Math.min(1, value / full))

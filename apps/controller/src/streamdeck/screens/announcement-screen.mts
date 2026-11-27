@@ -1,4 +1,5 @@
-import {drawIcon, drawText, lighten, measureText, type Surface, verticalGradient} from '../surface.mjs'
+import {lighten} from '../color.mjs'
+import {drawIcon, drawText, measureText, type Surface, verticalGradient} from '../surface.mjs'
 import {type Screen, type ScreenHost} from './screen.mjs'
 import type {ControlModel} from '../../state.mjs'
 
