@@ -11,7 +11,7 @@ const MIN_SECONDS = 1
 // Below an hour, so "1:30" can never be mistaken for hours and minutes.
 const MAX_SECONDS = 59 * 60
 
-export function durationStep(seconds: number): number {
+function durationStep(seconds: number): number {
     if (seconds < 10) return 1
     if (seconds < 60) return 5
     if (seconds < 300) return 15

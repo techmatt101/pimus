@@ -7,7 +7,8 @@ export interface Dial {
     readonly right?: Binding | undefined
     readonly press?: Binding | undefined
 
-    readonly silent?: boolean
+    /** False when the thing it controls is not there right now; the stage leaves its zone blank. */
+    available?(): boolean
 
     // Must read as unknown, never a confident zero, when nothing is connected.
     detail(): string
@@ -15,9 +16,11 @@ export interface Dial {
     // A 0-1 fraction; omit when the value is not a level.
     level?(): number | undefined
 
-    pinned?(): boolean
+    /** The bar's colour, for a reading that has one of its own. */
+    levelColor?(): string | undefined
 
-    autoRelease?(): void
+    /** Keep what the knob reads subscribed while it is in use; returns the release. */
+    attach?(): () => void
 }
 
 export const AUDIO_WAITING = 'WAITING FOR AUDIO'

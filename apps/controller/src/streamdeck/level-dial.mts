@@ -6,9 +6,11 @@ export interface LevelDialHandlers {
 
     apply(percent: number): void
 
-    onConfirm(): void
+    onConfirm?(): void
 
     unknown?(): string
+
+    available?(): boolean
 }
 
 export class LevelDial implements Dial {
@@ -32,7 +34,11 @@ export class LevelDial implements Dial {
         this.#floor = floor
         this.left = {action: {type: 'noop'}, run: () => this.#turn(-1)}
         this.right = {action: {type: 'noop'}, run: () => this.#turn(1)}
-        this.press = {action: {type: 'noop'}, run: () => this.#handlers.onConfirm()}
+        this.press = {action: {type: 'noop'}, run: () => this.#handlers.onConfirm?.()}
+    }
+
+    available(): boolean {
+        return this.#handlers.available?.() ?? true
     }
 
     get label(): string {

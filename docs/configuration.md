@@ -89,7 +89,7 @@ if a channel is unreadable, the channels differ, or the level is below the 70% f
 Loudness itself is two independent levels held by the audio manager: the **music level** (Sendspin, USB computer audio,
 and aux) and the **voice level** (everything the assistant plays). The output sink is pinned at 100% and each level is
 a gain on that class's own bridge stream, so voice speaks at its set loudness whether the music is at 5% or 80%. The
-volume dial, the SETTINGS page, and Music Assistant's volume for this player all move the music level;
+volume dial, the LEVELS page, and Music Assistant's volume for this player all move the music level;
 `smartamp_startup_volume_percent` is where it starts each boot so
 the device always wakes at a predictable loudness. Because the sink is pinned, the manager also holds any stream that
 plays straight at the output — something not routed through a bus — at the music level rather than letting it play at
@@ -104,7 +104,7 @@ whatever streams play into the one music bus under that name (a stream's `smarta
 tag is `default_source`, which is `sendspin`), and the manager holds each stream at its source's trim, so the trims
 balance the sources against each other and the bus's level is what they all follow. Every source shares that bus, so
 all of them are dipped when the assistant speaks. The manager publishes each source with its trim, and the deck's
-[SETTINGS page](controls.md#the-settings-page) walks the sources on its `SOURCE TRIM` key, which is the way to find a balance by ear; the
+[TRIM folder](controls.md#the-levels-page) puts each source on its own dial, which is the way to find a balance by ear; the
 audio manager saves that on clean exit for service restarts; reboot restores inventory,
 so bring the number that works back to inventory for a permanent change. Provisioning a changed trim takes effect on
 the restart it causes, because a saved setting whose inventory default has moved is dropped.
@@ -264,7 +264,7 @@ it no longer following the shared music level.
 
 Voice playback has a bus of its own, `smartamp_voice_sink_name`, so how loud the assistant speaks is fully independent
 of the music level: TTS, timer chimes, and announcements play at `smartamp_voice_startup_volume_percent` whether the
-music sits at 5% or 80%. From boot onwards the level belongs to the deck: the VOICE key on the SETTINGS page sets it,
+music sits at 5% or 80%. From boot onwards the level belongs to the deck: the LEVELS folder's first dial sets it,
 and the volume dial adjusts it live whenever Assist is listening, thinking, speaking, or ringing a timer. Like the
 route toggles both levels survive a clean audio manager restart (the manager restores them before playback) but return to the
 inventory defaults on reboot. The volume mute keeps that independence: it silences the music paths and leaves the

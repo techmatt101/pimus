@@ -335,7 +335,7 @@ const snapshotTimer = setInterval(() => {
         deckAttached: hardware.attached,
         deckBrightness: hardware.brightness,
         panel: state.panel,
-        page: `${renderer.currentName()} ${renderer.pageNumber()}/${renderer.pageCount()}`,
+        page: renderer.currentName(),
         dryRun: house.dryRun,
         lvaConnected: lvaServer.connected,
         audioConnected: audio.connected,

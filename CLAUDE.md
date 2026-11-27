@@ -326,28 +326,38 @@ runtime validation, and relevant documentation together.
   `detail()` is required, so no code outside a dial ever infers a readout
   from what the dial happens to be bound to. Dials do not paint: the four share
   one face drawn by `screens/dial-screen.mts`.
-- Three of the four dials are fixed (`MediaDial`, `PageDial`, and `VolumeDial`);
-  the second is the shared `DynamicDial`, which controls whatever a key last
-  lent it. A key arms it through `ArmedControl` (`armed-control.mts`) with the
-  `Dial` it lends — a `SelectionDial` picker, a `LevelDial`, or for a Home
-  Assistant entity the one `entityDial` builds, which reads what turning does
-  from the entity's own domain exactly as `EntityToggleTile` derives its toggle
-  service. Add a domain by adding a row to `DIAL_DOMAINS` (in
-  `dynamic-dial.mts`) — do not give a device its own dial.
+- The first three dials are `StageDial`s (`dials/stage-dial.mts`) and are
+  exactly what the stage shows above them: each asks
+  `TouchStrip.controlAt(index)`, which answers from the open folder's
+  `controls` (`grid.mts`) or, on the home page, the resting face's
+  `controls()` (the now-playing face gives `MediaDial`). The fourth is the
+  fixed `VolumeDial`. There is no arming: a key never borrows a dial, and a
+  control a key used to arm is a dial in a folder or a key of its own. A
+  control is any `Dial` — a `LevelDial`, a
+  `DurationDial`, or for a Home Assistant entity the one `entityDial`
+  (`dials/entity-dial.mts`) builds from the entity's own domain, exactly as
+  `EntityToggleTile` derives its toggle service. Add a domain by adding a row
+  to `DIAL_DOMAINS` — do not give a device its own dial. A folder's controls
+  keep their entities subscribed through `attach()`, since nothing else on the
+  page may be watching them.
 - The touch strip is a 600x100 stage and a fixed 200x100 panel, not four dial
   labels. The panel (`screens/clock-panel.mts`) always shows the time, the
   status column, and the volume bar, belongs to the volume dial, and ignores
   taps. `TouchStrip` (`streamdeck/strip.mts`) owns which `Screen`
   (`streamdeck/screens/`, one class per file, interface in `screens/screen.mts`)
-  the stage shows: the dial being turned wins for a short hold, then a live
-  notification, then the resting face. A screen paints its whole surface (the
+  the stage shows: a live notification, then an alert, then on the home page
+  the resting face (the track or the weather) and inside a folder
+  `ControlsScreen`, which draws each of the folder's controls over its dial. A screen paints its whole surface (the
   stage, or the full strip in provisioning mode) and may use the same
   `mount`/`unmount` lifecycle a tile does, including asking for animation
   frames; keep strip rendering there rather than in the renderer, exactly as
   for keys.
 - The Stream Deck layout is compiled in at `streamdeck/layout.mts` as
   `createLayout(services)`, not in inventory. Each page is a fixed named
-  `PageGrid` (`streamdeck/grid.mts`) of tiles; the grid geometry,
+  `PageGrid` (`streamdeck/grid.mts`) of tiles, and pages are folders: `HOME`
+  holds `StatusTile`s given a `page`, which open it by name through `TileHost.openPage`,
+  and each folder's first key is a `BackTile`. There is no page scrolling and
+  no history stack. The grid geometry,
   physical-key mapping, and dial shape live in `grid.mts`. Only the
   `streamdeck_enabled` deployment flag lives in Ansible.
 

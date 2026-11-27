@@ -94,7 +94,7 @@ Everything the manager says about the graph is one document, written to `smartam
 the socket as the `state` event with `event` in front. Each bus section carries its own level (`music_bus.volume` and
 `music_bus.muted`, `voice_bus.volume`, `music_bus.ducked`), and `sources` lists every configured source as
 `{trim, enabled?, available}`: `enabled` only on a switchable source, `available` when at least one stream carrying
-its name is on the bus. The controller reads that one list for the LEVELS and ROUTE keys, and the strip's cyan USB
+its name is on the bus. The controller reads that one list for the TRIM dials and the AUX and USB keys, and the strip's cyan USB
 icon is `sources.usb.available` — a computer streaming to the gadget, switched on or not.
 
 The streams themselves come from the [audio inputs app](audio-inputs.md) for the aux line-in and the USB gadget: it
@@ -284,12 +284,12 @@ near all keep it awake, and the first press on a dark or dimmed panel wakes it w
 How bright that lit level is comes from the room, not from a key: `streamdeck/auto-brightness.mts` reads an illuminance
 sensor over the same connection and writes the panel percent, rate-limiting the sensor's constant drift to one change a
 minute while letting the jump of the lights coming on land at once. A dark panel writes nothing and takes the newest
-reading whole when it wakes, which is the same moment the room's lamps come on. The SETTINGS page's `BRIGHTNESS` key
+reading whole when it wakes, which is the same moment the room's lamps come on. The SYSTEM folder's first dial
 is the way into that policy: its dial tunes the lux the room counts as fully lit, and a second press switches the
 following off and leaves the level to the same dial by hand.
 
 Each key is a tile that owns its own behaviour and face; the touch strip is one full-width display owned by
-`streamdeck/strip.mts`, which picks between screens — the dial being turned, a notification, or what is playing. Home
+`streamdeck/strip.mts`, which picks between screens — a notification, a folder's controls, or what is playing — and answers which control sits under each of the first three dials. Home
 Assistant automations reach that strip by firing a `smartamp_notify` event on the same WebSocket the entity cache is
 built from, so a doorbell or a finished washing machine needs no entity and no inbound port on the Pi.
 

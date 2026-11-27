@@ -59,20 +59,22 @@ The controller configuration is written out and then read back through the real
 ## Using it
 
 - **Keys** — click one to press it, or use number keys `1`-`8`. The faces are
-  the actual 120×120 faces the renderer painted, pixel for pixel. The third
-  dial pages them, exactly as on the device.
+  the actual 120×120 faces the renderer painted, pixel for pixel. Folder
+  keys open their pages and the top-left key goes back, exactly as on the
+  device.
 - **Dials** — `◀`/`▶` turn one detent, the knob presses, and scrolling over a
   dial turns it. Shift-click an arrow to flick five detents in one report, the
   way a quick spin of the real knob arrives; a scroll is gathered into one
-  report too. Turning dial 1, 2 or 3 takes over the left three quarters of the
-  touch strip; dial 4 is the volume, and turning it changes only the clock
+  report too. Dial 4 is the volume, and turning it changes only the clock
   panel on the right. Clicking the strip presses the dial under that point, or
   acknowledges a notification when one is showing; clicking the panel does
-  nothing. Dial 2 does nothing until a key claims it: press `LIGHTS`, `FAN`,
-  `BLINDS`, or `HEAT` and turn it to see what that key handed over.
+  nothing. The first three dials are whatever the strip shows above them: on
+  HOME, dial 1 skips tracks while a track is showing; in a folder they are the
+  folder's controls — open `LIGHTS` and turn dials 1 and 2 for brightness and
+  colour temperature.
 - **The panel** — the deck is drawn as bright as the controller has set it, so
   a dimmed panel looks dimmed, and the heading beside it names the page and the
-  panel state (`ROOM 2/3 · panel dim 18%`). Standby is thirty seconds here
+  panel state (`CLIMATE · panel dim 18%`). Standby is thirty seconds here
   rather than three minutes (`--standby=<seconds>`). The first touch on a dimmed
   panel only wakes it, exactly as on the device, and the log says so.
 - **Deck size** — the `deck` button in the header switches between one deck

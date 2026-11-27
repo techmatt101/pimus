@@ -12,7 +12,6 @@ export interface MediaDialConfig {
 
 export class MediaDial implements Dial {
     readonly label: string
-    readonly silent = true
     readonly left: Binding
     readonly right: Binding
     readonly press: Binding
@@ -29,6 +28,8 @@ export class MediaDial implements Dial {
     }
 
     detail(): string {
-        return this.#ha.entity(this.#player)?.state === 'playing' ? 'PLAYING' : 'PAUSED'
+        const state = this.#ha.entity(this.#player)?.state
+        if (state === undefined) return '?'
+        return state === 'playing' ? 'PLAYING' : state === 'paused' ? 'PAUSED' : 'STOPPED'
     }
 }

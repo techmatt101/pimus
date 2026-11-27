@@ -94,7 +94,6 @@ export async function runDeckLoop({
                 if (controlDefinition.type === 'button') {
                     void dispatch(renderer.pressAt(controlDefinition.index))
                 } else if (controlDefinition.type === 'encoder') {
-                    if (renderer.consumeClaimEscape(controlDefinition.index)) return
                     pressBinding(layout.dials[controlDefinition.index]?.press)
                     // Queued after the press, so the dial face reads the value it left.
                     void dispatch(() => renderer.showDial(controlDefinition.index))
@@ -103,7 +102,6 @@ export async function runDeckLoop({
             deck.on('rotate', (controlDefinition, amount) => {
                 log.debug('rotate', controlDefinition.index, amount)
                 if (consumedByWake()) return
-                if (renderer.consumeClaimEscape(controlDefinition.index)) return
                 const dial = layout.dials[controlDefinition.index]
                 const selected = amount < 0 ? dial?.left : dial?.right
                 for (let count = 0; count < Math.min(10, Math.abs(amount)); count += 1) pressBinding(selected)

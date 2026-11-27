@@ -1,12 +1,11 @@
-import {DialScreen} from './screens/dial-screen.mjs'
+import {ControlsScreen} from './screens/controls-screen.mjs'
 import {NotificationScreen} from './screens/notification-screen.mjs'
 import {DIAL_ZONE_WIDTH, minuteTick, PANEL_WIDTH, type Screen, type ScreenHost, STAGE_WIDTH, STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
 import type {Dial} from './dial.mjs'
-import type {Notification, NotificationFeed} from '../types.mjs'
+import type {NotificationFeed} from '../types.mjs'
 
-export const DIAL_HOLD_MILLISECONDS = 2500
-
+const PANEL_HOLD_MILLISECONDS = 2500
 
 // The fixed right-hand face: it belongs to one dial, whose turns it shows in
 // place of the clock; every other face shares the stage to its left.
@@ -17,71 +16,63 @@ export interface StripPanel extends Screen {
 }
 
 export interface TouchStripOptions {
+    /** Candidate faces for the home page, in priority order; the first that applies shows. */
     resting: readonly Screen[]
+    /** Faces that take the stage whenever they apply, ahead of the resting face. */
     alerts?: readonly Screen[]
     panel?: StripPanel
     dials: readonly Dial[]
     notifications?: NotificationFeed
-    dialHoldMilliseconds?: number
     clock?: () => number
 }
 
+/**
+ * The strip: a stage on the left and an optional fixed panel on the right.
+ * On the home page the stage shows a resting face (the track, the weather);
+ * inside a folder it shows the folder's controls. Either way, whatever the
+ * stage shows is what the knobs under it control (`controlAt`).
+ */
 export class TouchStrip {
     readonly #resting: readonly Screen[]
     readonly #alerts: readonly Screen[]
     readonly #panel: StripPanel | undefined
-    readonly #stage: Surface
-    readonly #panelSurface: Surface
     readonly #dials: readonly Dial[]
     readonly #notifications: NotificationFeed | undefined
-    readonly #dialHoldMilliseconds: number
     readonly #clock: () => number
-    readonly #dialScreen: DialScreen
+    readonly #stage: Surface
+    readonly #panelSurface = new Surface(PANEL_WIDTH, STRIP_HEIGHT)
+    readonly #folderScreen = new ControlsScreen()
     readonly #notificationScreen: NotificationScreen
+    #folder: readonly (Dial | null)[] | null = null
     #host: ScreenHost | null = null
     #preferred: Screen | null = null
-    #dialIndex = -1
-    #dialUntil = 0
     #panelUntil = 0
     #frames: NodeJS.Timeout | null = null
     #frameRate = 0
     #wake: NodeJS.Timeout | null = null
 
-    constructor({
-                    resting,
-                    alerts = [],
-                    panel,
-                    dials,
-                    notifications,
-                    dialHoldMilliseconds = DIAL_HOLD_MILLISECONDS,
-                    clock = Date.now,
-                }: TouchStripOptions) {
+    constructor({resting, alerts = [], panel, dials, notifications, clock = Date.now}: TouchStripOptions) {
         this.#resting = resting
         this.#alerts = alerts
         this.#panel = panel
-        this.#stage = new Surface(panel ? STAGE_WIDTH : STRIP_WIDTH, STRIP_HEIGHT)
-        this.#panelSurface = new Surface(PANEL_WIDTH, STRIP_HEIGHT)
         this.#dials = dials
         this.#notifications = notifications
-        this.#dialHoldMilliseconds = dialHoldMilliseconds
         this.#clock = clock
-        this.#dialScreen = new DialScreen()
+        this.#stage = new Surface(panel ? STAGE_WIDTH : STRIP_WIDTH, STRIP_HEIGHT)
         this.#notificationScreen = new NotificationScreen(clock)
     }
 
-    get #screens(): Screen[] {
-        const screens = [...this.#resting, ...this.#alerts, this.#dialScreen, this.#notificationScreen]
-        return this.#panel ? [...screens, this.#panel] : screens
+    /** Null on the home page; a folder's controls (perhaps none) inside one. */
+    showPage(folder: readonly (Dial | null)[] | null): void {
+        this.#folder = folder
+        this.#folderScreen.show(folder ?? [])
+        this.#host?.invalidate()
     }
 
-    #faceScreen(): Screen {
-        return this.#alerts.find((screen) => screen.applies?.() ?? false) ?? this.#restingScreen()
-    }
-
-    #restingScreen(): Screen {
-        const candidates = this.#resting.filter((screen) => screen.applies?.() ?? true)
-        if (this.#preferred && (candidates.length < 2 || !candidates.includes(this.#preferred))) this.#preferred = null
-        return this.#preferred ?? candidates[0] ?? this.#resting[this.#resting.length - 1] ?? this.#dialScreen
+    /** The control under the stage's `index`-th knob right now. */
+    controlAt(index: number): Dial | null {
+        const controls = this.#folder ?? this.#restingScreen().controls?.() ?? []
+        return controls[index] ?? null
     }
 
     showResting(screen: Screen): void {
@@ -106,50 +97,35 @@ export class TouchStrip {
     }
 
     showDial(index: number, now = this.#clock()): void {
-        const dial = this.#dials[index]
-        if (!dial || dial.silent) return
-        if (dial === this.#panel?.dial) {
-            this.#panelUntil = now + this.#dialHoldMilliseconds
-            this.#host?.invalidate()
-            return
-        }
-        this.#dialIndex = index
-        this.#dialUntil = now + this.#dialHoldMilliseconds
+        if (this.#dials[index] === this.#panel?.dial) this.#panelUntil = now + PANEL_HOLD_MILLISECONDS
         this.#host?.invalidate()
     }
 
     // A thunk, so the deck's dispatch queue keeps presses in physical order.
     pressAt(x: number, now = this.#clock()): (() => unknown) | undefined {
         if (this.#panel && x >= STAGE_WIDTH) return undefined
-        if (this.#showingNotification(now)) {
-            this.#notifications?.dismiss()
+        if (this.#notifications?.current(now)) {
+            this.#notifications.dismiss()
             this.#host?.invalidate()
             return undefined
         }
-        const pinned = this.#pinnedDial()
-        if (!pinned && now >= this.#dialUntil) {
-            const hit = this.#faceScreen().pressAt?.(x)
-            if (hit) return hit
-        }
-        const index = Math.max(0, Math.min(this.#dials.length - 1, Math.floor(x / DIAL_ZONE_WIDTH)))
-        if (this.#dials[index] === this.#panel?.dial) return undefined
-        if (pinned && this.#dials[index] !== pinned) {
-            pinned.autoRelease?.()
-            return undefined
-        }
-        this.showDial(index, now)
-        const press = this.#dials[index]?.press
+        const hit = this.#stageScreen().pressAt?.(x)
+        if (hit) return hit
+        const dial = this.#dials[Math.floor(x / DIAL_ZONE_WIDTH)]
+        const press = dial === this.#panel?.dial ? undefined : dial?.press
         return press ? () => press.run() : undefined
     }
 
     draw(surface: Surface, deltaTime: number): void {
         const now = this.#clock()
-        const pinned = this.#pinnedDial()
-        const held = now < this.#dialUntil ? this.#dials[this.#dialIndex] : undefined
-        const dial = pinned ?? held
-        // Not consulted under a dial: a notification's time starts when it reaches the strip.
-        const notification = dial ? undefined : this.#notifications?.current(now)
-        const screen = this.#select(dial, notification)
+        const notification = this.#notifications?.current(now)
+        let screen: Screen
+        if (notification) {
+            this.#notificationScreen.show(notification)
+            screen = this.#notificationScreen
+        } else {
+            screen = this.#stageScreen()
+        }
         this.#stage.reset()
         screen.draw(this.#stage, deltaTime)
         surface.ctx.drawImage(this.#stage.canvas, 0, 0)
@@ -163,32 +139,24 @@ export class TouchStrip {
             surface.ctx.drawImage(this.#panelSurface.canvas, STAGE_WIDTH, 0)
         }
 
-        // Never wake for a pinned dial: its hold has passed, so it would spin at 16ms.
-        const holds = [held && !pinned ? this.#dialUntil : undefined, panel && reading ? this.#panelUntil : undefined]
-            .filter((until) => until !== undefined)
-        if (this.#host) this.#arm(panel ? [screen, panel] : [screen], holds.length ? Math.min(...holds) : undefined)
+        if (this.#host) this.#arm(panel ? [screen, panel] : [screen], reading ? this.#panelUntil : undefined)
     }
 
-    #pinnedDial(): Dial | undefined {
-        const index = this.#dials.findIndex((dial) => dial.pinned?.())
-        return index >= 0 ? this.#dials[index] : undefined
+    get #screens(): Screen[] {
+        const screens = [...this.#resting, ...this.#alerts, this.#folderScreen, this.#notificationScreen]
+        return this.#panel ? [...screens, this.#panel] : screens
     }
 
-    #select(dial: Dial | undefined, notification: Notification | undefined): Screen {
-        if (dial) {
-            this.#dialScreen.show(dial)
-            return this.#dialScreen
-        }
-        if (notification) {
-            this.#notificationScreen.show(notification)
-            return this.#notificationScreen
-        }
-        return this.#faceScreen()
+    #stageScreen(): Screen {
+        const alert = this.#alerts.find((screen) => screen.applies?.() ?? false)
+        if (alert) return alert
+        return this.#folder ? this.#folderScreen : this.#restingScreen()
     }
 
-    #showingNotification(now: number): boolean {
-        if (this.#pinnedDial()) return false
-        return now >= this.#dialUntil && this.#notifications?.current(now) !== undefined
+    #restingScreen(): Screen {
+        const candidates = this.#resting.filter((screen) => screen.applies?.() ?? true)
+        if (this.#preferred && (candidates.length < 2 || !candidates.includes(this.#preferred))) this.#preferred = null
+        return this.#preferred ?? candidates[0] ?? this.#resting[this.#resting.length - 1] ?? this.#folderScreen
     }
 
     #arm(screens: readonly Screen[], wakeAt: number | undefined): void {

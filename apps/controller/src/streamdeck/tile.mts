@@ -1,4 +1,4 @@
-import {drawSpinner, lighten, type Surface, drawText, verticalGradient, withAlpha} from './surface.mjs'
+import {drawSpinner, lighten, type Surface, drawText, verticalGradient} from './surface.mjs'
 
 export const KEY_SIZE = 120
 
@@ -14,6 +14,8 @@ export const AUDIO_WAITING_CAPTION = 'WAITING'
 
 export interface TileHost {
     invalidate(): void
+
+    openPage(name: string): void
 }
 
 export interface Tile {
@@ -21,8 +23,6 @@ export interface Tile {
 
     // The surface is reused for the next key, so hold nothing after returning; deltaTime is in ms.
     draw(surface: Surface, deltaTime: number): void
-
-    holdsDial?(): boolean
 
     mount?(host: TileHost): void
 
@@ -48,32 +48,6 @@ export function drawCaption(surface: Surface, label: string, color = '#ffffff'):
 export function drawLabelFace(surface: Surface, background: string, label: string): void {
     drawBackground(surface, background)
     drawCaption(surface, label)
-}
-
-export function drawDots(
-    surface: Surface,
-    count: number,
-    current: number,
-    y: number,
-    color: string,
-    spacing = 15,
-): void {
-    const {ctx} = surface
-    const left = surface.width / 2 - ((count - 1) * spacing) / 2
-    ctx.save()
-    ctx.lineWidth = 1.5
-    for (let position = 0; position < count; position += 1) {
-        ctx.beginPath()
-        ctx.arc(left + position * spacing, y, 3.5, 0, 2 * Math.PI)
-        if (position === current) {
-            ctx.fillStyle = color
-            ctx.fill()
-        } else {
-            ctx.strokeStyle = withAlpha(color, 0.55)
-            ctx.stroke()
-        }
-    }
-    ctx.restore()
 }
 
 const ACTIVE_GLOW = '#26c6da'

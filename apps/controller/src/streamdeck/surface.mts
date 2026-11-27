@@ -83,7 +83,7 @@ export interface BarOptions {
     y: number
     width: number
     height: number
-    color?: string
+    color?: string | Gradient
     track?: string
     rounded?: boolean
 }

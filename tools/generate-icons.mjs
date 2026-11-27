@@ -36,6 +36,8 @@ const ICONS = {
     shuffle: 'ShuffleIcon',
     play: 'PlayIcon',
     pause: 'PauseIcon',
+    back: 'ArrowLeft01Icon',
+    settings: 'Settings01Icon',
     volume: 'VolumeHighIcon',
     volumeMute: 'VolumeMute02Icon',
     voice: 'AiVoiceIcon',

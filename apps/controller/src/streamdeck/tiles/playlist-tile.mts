@@ -1,18 +1,12 @@
 import {requireEntity} from '../../actions/catalog.mjs'
-import {ArmedControl} from '../armed-control.mjs'
-import {haBinding} from '../bindings.mjs'
-import {DynamicDial} from '../dials/dynamic-dial.mjs'
-import {SelectionDial, type SelectionOption} from '../selection-dial.mjs'
-import {drawActiveGlow, drawDots, drawLabelFace, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
+import {type Binding, haBinding} from '../bindings.mjs'
+import {drawLabelFace, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
-import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
+import type {HomeAssistantService} from '../../types.mjs'
 
 export interface PlaylistTileConfig {
-    player: string,
-    playlists: readonly PlaylistChoice[],
-}
-
-export interface PlaylistChoice extends SelectionOption {
+    player: string
+    label: string
     /** Service data for `media_player.play_media`. */
     media: {
         media_content_id: string
@@ -21,93 +15,50 @@ export interface PlaylistChoice extends SelectionOption {
     }
 }
 
-const TITLE = 'PLAYLIST'
-const COLOR = '#00695c'
-const DOTS_Y = 80
+const PLAYING_COLOR = '#00695c'
+const RESTING_COLOR = '#0d2622'
 
 export class PlaylistTile implements Tile {
     readonly #ha: HomeAssistantService
-    readonly #dial: DynamicDial
     readonly #player: string
-    readonly #playlists: readonly PlaylistChoice[]
-    readonly #selection: SelectionDial<PlaylistChoice>
-    readonly #armed: ArmedControl
-    #host: TileHost | null = null
+    readonly #config: PlaylistTileConfig
+    readonly #play: Binding
     #unwatch: (() => void) | null = null
 
-    constructor(
-        ha: HomeAssistantService,
-        dial: DynamicDial,
-        config: PlaylistTileConfig,
-    ) {
+    constructor(ha: HomeAssistantService, config: PlaylistTileConfig) {
         this.#ha = ha
-        this.#dial = dial
-        this.#player = requireEntity(config.player, `${TITLE} playlist tile`)
-        this.#playlists = config.playlists
-        this.#selection = new SelectionDial(TITLE, config.playlists, {
-            onConfirm: () => this.#confirm(),
-            onChange: () => this.#host?.invalidate(),
-        })
-        this.#armed = new ArmedControl(dial, this.#selection, () => this.#confirm())
+        this.#config = config
+        this.#player = requireEntity(config.player, `${config.label} playlist tile`)
+        this.#play = haBinding(ha, 'play_media', this.#player, {...config.media})
     }
 
     press(): void {
-        this.#armed.press()
-    }
-
-    holdsDial(): boolean {
-        return this.#armed.armed
-    }
-
-    #confirm(): void {
-        const choice = this.#selection.selected
-        this.#dial.release()
-        if (!choice) return undefined
-        haBinding(this.#ha, 'play_media', this.#player, {...choice.media}).run()
+        this.#play.run()
     }
 
     mount(host: TileHost): void {
-        this.#host = host
         this.#unwatch = this.#ha.watch([this.#player], () => host.invalidate())
     }
 
     unmount(): void {
         this.#unwatch?.()
         this.#unwatch = null
-        this.#host = null
-        // Paging away must not leave the shared dial pointed at a picker the
-        // user can no longer see.
-        this.#armed.release()
     }
 
     draw(surface: Surface): void {
-        const active = this.#armed.armed
-        const playing = this.#playingIndex()
-        const lit = active || playing >= 0
-        const shown = active ? this.#selection.index : playing
-        const label = active ? this.#selection.detail() : this.#playlists[shown]?.label ?? TITLE
-
-        drawLabelFace(surface, lit ? COLOR : '#0d2622', label)
+        const playing = this.#playing()
+        drawLabelFace(surface, playing ? PLAYING_COLOR : RESTING_COLOR, this.#config.label)
         drawIcon(surface, 'playlist', {
             x: surface.width / 2,
             y: FACE_CENTER,
             size: 54,
-            color: lit ? '#ffffff' : '#4db6ac',
+            color: playing ? '#ffffff' : '#4db6ac',
         })
-
-        if (this.#playlists.length > 1) {
-            drawDots(surface, this.#playlists.length, Math.max(0, shown), DOTS_Y, lit ? '#ffffff' : '#4db6ac')
-        }
-
-        if (active) drawActiveGlow(surface)
     }
 
     // Lights only when the integration reports media_content_id back.
-    #playingIndex(): number {
-        const player: HomeAssistantEntity | undefined = this.#ha.entity(this.#player)
-        if (player?.state !== 'playing') return -1
-        const current = player.attributes['media_content_id']
-        if (typeof current !== 'string') return -1
-        return this.#playlists.findIndex((choice) => choice.media.media_content_id === current)
+    #playing(): boolean {
+        const player = this.#ha.entity(this.#player)
+        return player?.state === 'playing' && player.attributes['media_content_id'] === this.#config.media.media_content_id
     }
 }

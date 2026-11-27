@@ -6,7 +6,7 @@ import type {IconName} from '../icon-set.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {AudioState, ControlState} from '../../types.mjs'
 
-export interface KeyAppearance {
+interface KeyAppearance {
     label: string
     background: string
     active: boolean
@@ -26,7 +26,7 @@ const UNAVAILABLE_LABEL = '#546e7a'
 const ICON_SIZE = 48
 const INACTIVE_ICON = '#607d8b'
 
-export function actionAppearance(
+function actionAppearance(
     config: ActionTileConfig,
     state: ControlState,
     audio: AudioState,

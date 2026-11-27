@@ -16,6 +16,8 @@ export function tileAt(grid: PageGrid, index: number): Tile | undefined {
 export interface StreamDeckPage {
     name: string
     grid: PageGrid
+    /** What each knob controls while the page is open, by physical dial; null leaves a knob as it is. The first page is home, and every other page is a folder. */
+    controls?: readonly (Dial | null)[]
 }
 
 export interface StreamDeckLayout {

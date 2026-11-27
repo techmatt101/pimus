@@ -1,11 +1,8 @@
 import {requireEntity} from '../../actions/catalog.mjs'
 import {isEntityOn} from '../../home-assistant/entity.mjs'
-import {ArmedControl} from '../armed-control.mjs'
 import {type Binding, haBinding} from '../bindings.mjs'
-import {DynamicDial, entityDial} from '../dials/dynamic-dial.mjs'
 import {drawBar, drawIcon, drawRadialGradient, type Surface, withAlpha} from '../surface.mjs'
 import {
-    drawActiveGlow,
     drawBackground,
     drawCaption,
     drawLabelFace,
@@ -39,7 +36,6 @@ export interface EntityToggleTileConfig {
     animationMilliseconds?: number
     /** Replaces the domain's toggle, for an entity that reports a state but cannot be switched. */
     press?: Binding
-    dial?: DynamicDial
 }
 
 const UNKNOWN_COLOR = '#1a1a1a'
@@ -55,7 +51,6 @@ export class EntityToggleTile implements Tile {
     readonly #config: EntityToggleTileConfig
     readonly #entity: string
     readonly #toggle: Binding
-    readonly #armed: ArmedControl | null
     #host: TileHost | null = null
     #unwatch: (() => void) | null = null
     readonly #ticker = new Ticker(() => this.#host?.invalidate())
@@ -66,19 +61,10 @@ export class EntityToggleTile implements Tile {
         this.#config = config
         this.#entity = requireEntity(config.entity, `${config.label} tile`)
         this.#toggle = config.press ?? haBinding(ha, 'toggle', this.#entity)
-        const dial = config.dial ? entityDial(ha, config.label, this.#entity) : null
-        this.#armed = config.dial && dial
-            ? new ArmedControl(config.dial, dial, () => this.#toggle.run())
-            : null
     }
 
     press(): void {
-        if (this.#armed) this.#armed.press()
-        else this.#toggle.run()
-    }
-
-    holdsDial(): boolean {
-        return this.#armed?.armed ?? false
+        this.#toggle.run()
     }
 
     mount(host: TileHost): void {
@@ -94,7 +80,6 @@ export class EntityToggleTile implements Tile {
         this.#unwatch?.()
         this.#unwatch = null
         this.#ticker.stop()
-        this.#armed?.release()
         this.#host = null
     }
 
@@ -151,7 +136,6 @@ export class EntityToggleTile implements Tile {
     }
 
     #drawStatus(surface: Surface): void {
-        if (this.#armed?.armed) drawActiveGlow(surface)
         if (this.#ha.pending(this.#entity)) drawPending(surface, this.#phase)
     }
 }

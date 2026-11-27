@@ -3,13 +3,7 @@ import {isEntityOn, numericAttribute} from '../../home-assistant/entity.mjs'
 import {type Binding, haBinding} from '../bindings.mjs'
 import {type Dial, fraction, percent} from '../dial.mjs'
 import {EntityLevel, type LevelDomain} from './entity-level.mjs'
-import type {ControlModel} from '../../state.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
-
-const IDLE_LABEL = 'CONTROL'
-const IDLE_DETAIL = 'PICK A KEY'
-
-export const CLAIM_TIMEOUT_MILLISECONDS = 15_000
 
 // Home Assistant reports brightness on 0-255, position and fan speed as a percentage.
 const BRIGHTNESS_MAX = 255
@@ -122,104 +116,10 @@ export function entityDial(
             const reading = domain.detail?.(reported)
             if (reading !== undefined) return reading
             const level = control.level()
-            if (level === undefined) return on ? domain.on : domain.off
+            if (!on || level === undefined) return on ? domain.on : domain.off
             return percent(level)
         },
         level: () => control.level(),
-    }
-}
-
-export class DynamicDial implements Dial {
-    readonly #model: ControlModel
-    #held: Dial | null = null
-    #reveal: (() => void) | null = null
-    #transient = false
-    #idleTimer: NodeJS.Timeout | null = null
-
-    constructor(model: ControlModel) {
-        this.#model = model
-    }
-
-    get label(): string {
-        return this.#held?.label ?? IDLE_LABEL
-    }
-
-    get left(): Binding | undefined {
-        return this.#active(this.#held?.left)
-    }
-
-    get right(): Binding | undefined {
-        return this.#active(this.#held?.right)
-    }
-
-    get press(): Binding | undefined {
-        return this.#active(this.#held?.press)
-    }
-
-    detail(): string {
-        return this.#held?.detail() ?? IDLE_DETAIL
-    }
-
-    level(): number | undefined {
-        return this.#held?.level?.()
-    }
-
-    pinned(): boolean {
-        return this.#transient && this.#held !== null
-    }
-
-    /** Wired by the layout once the strip exists, since the dial is built before it. */
-    revealOn(reveal: () => void): void {
-        this.#reveal = reveal
-    }
-
-    claim(dial: Dial, transient = false): void {
-        const changed = this.#held !== dial
-        this.#held = dial
-        this.#transient = transient
-        if (transient) this.#rearm()
-        else this.#stopIdle()
-        // Reveal even on a re-press: pressing BLINDS twice means "show me where they are".
-        this.#reveal?.()
-        // Keys draw whether they hold the dial, so the whole panel is stale now.
-        if (changed) this.#model.notify()
-    }
-
-    release(): void {
-        this.#stopIdle()
-        this.#transient = false
-        if (!this.#held) return
-        this.#held = null
-        this.#model.notify()
-    }
-
-    autoRelease(): void {
-        if (this.#transient) this.release()
-    }
-
-    holds(dial: Dial): boolean {
-        return this.#held === dial
-    }
-
-    #active(binding: Binding | undefined): Binding | undefined {
-        if (!binding) return undefined
-        return {
-            action: binding.action,
-            run: () => {
-                if (this.#transient) this.#rearm()
-                return binding.run()
-            },
-        }
-    }
-
-    #rearm(): void {
-        this.#stopIdle()
-        this.#idleTimer = setTimeout(() => this.release(), CLAIM_TIMEOUT_MILLISECONDS)
-        this.#idleTimer.unref()
-    }
-
-    #stopIdle(): void {
-        if (this.#idleTimer) clearTimeout(this.#idleTimer)
-        this.#idleTimer = null
+        attach: () => ha.watch([entity], () => {}),
     }
 }

@@ -1,7 +1,5 @@
 import type {StreamDeck} from '@elgato-stream-deck/node'
 
-import {DynamicDial} from './dials/dynamic-dial.mjs'
-import {PageDial, type PageNavigator} from './dials/page-dial.mjs'
 import {changedRegion, cropRegion} from './frame.mjs'
 import {type StreamDeckLayout, type StreamDeckPage, tileAt,} from './grid.mjs'
 import {STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
@@ -22,7 +20,7 @@ export interface DeckRendererOptions {
     logger?: Pick<Console, 'error'>
 }
 
-export class DeckRenderer implements PageNavigator {
+export class DeckRenderer {
     readonly layout: StreamDeckLayout
     readonly #model: ControlModel
     readonly #dimFraction: number
@@ -38,6 +36,7 @@ export class DeckRenderer implements PageNavigator {
     #lastBrightness: number | null = null
     #pageIndex = 0
     readonly #mounted = new Map<number, Tile>()
+    #detachControls: Array<() => void> = []
     readonly #keySurface = new Surface(KEY_SIZE, KEY_SIZE)
     readonly #stripSurface = new Surface(STRIP_WIDTH, STRIP_HEIGHT)
     readonly #now: () => number = Date.now
@@ -45,8 +44,6 @@ export class DeckRenderer implements PageNavigator {
     #lastStripDrawAt = 0
     readonly #lastKeyFrame = new Map<number, Buffer>()
     #lastStripFrame: Buffer | null = null
-    readonly #sharedDial: DynamicDial | null
-    readonly #sharedDialIndex: number
 
     constructor({layout, model, dimPercent = DEFAULT_DIM_PERCENT, logger = console}: DeckRendererOptions) {
         this.layout = layout
@@ -54,14 +51,11 @@ export class DeckRenderer implements PageNavigator {
         this.#dimFraction = Math.min(100, Math.max(0, dimPercent)) / 100
         this.#logger = logger
         this.#asleep = model.state.panel === 'off'
-        for (const dial of layout.dials) if (dial instanceof PageDial) dial.connect(this)
-        this.#sharedDialIndex = layout.dials.findIndex((dial) => dial instanceof DynamicDial)
-        const shared = layout.dials[this.#sharedDialIndex]
-        this.#sharedDial = shared instanceof DynamicDial ? shared : null
         this.#model.subscribe(() => {
             const wasAsleep = this.#asleep
             void this.#applyAwake()
             if (!this.#asleep && this.#asleep === wasAsleep) void this.#applyBrightness()
+            if (model.state.panel === 'dim') this.#openHome()
             this.schedule()
         })
     }
@@ -158,14 +152,6 @@ export class DeckRenderer implements PageNavigator {
         return brightness
     }
 
-    consumeClaimEscape(index: number): boolean {
-        if (this.#sharedDial?.pinned() && index !== this.#sharedDialIndex) {
-            this.#sharedDial.autoRelease()
-            return true
-        }
-        return false
-    }
-
     showDial(index: number): void {
         this.layout.strip.showDial(index)
     }
@@ -180,14 +166,6 @@ export class DeckRenderer implements PageNavigator {
 
     currentName(): string {
         return this.#currentPage()?.name ?? ''
-    }
-
-    pageNumber(): number {
-        return this.#pageIndex + 1
-    }
-
-    pageCount(): number {
-        return this.layout.pages.length
     }
 
     // Recorded even while paused, so waking resumes an animation instead of jumping it forward.
@@ -209,25 +187,24 @@ export class DeckRenderer implements PageNavigator {
     pressAt(index: number): (() => unknown) | undefined {
         const page = this.#currentPage()
         const tile = page ? tileAt(page.grid, index) : undefined
-        if (!tile) return undefined
-        if (this.#sharedDial?.pinned() && !(tile.holdsDial?.() ?? false)) {
-            this.#sharedDial.autoRelease()
-            return undefined
-        }
-        return () => tile.press()
+        return tile ? () => tile.press() : undefined
     }
 
-    changePage(delta: number): void {
-        const count = this.layout.pages.length
-        if (count === 0) return
-        this.#pageIndex = (((this.#pageIndex + delta) % count) + count) % count
+    openPage(name: string): void {
+        const index = this.layout.pages.findIndex((page) => page.name === name)
+        if (index < 0) {
+            this.#logger.error(`no page named ${name}`)
+            return
+        }
+        if (index === this.#pageIndex) return
+        this.#pageIndex = index
         this.#mountPage()
         void this.render()
     }
 
-    showFirstPage(): void {
-        if (this.#pageIndex === 0) return
-        this.changePage(-this.#pageIndex)
+    #openHome(): void {
+        const home = this.layout.pages[0]
+        if (home) this.openPage(home.name)
     }
 
     #mountPage(): void {
@@ -235,6 +212,9 @@ export class DeckRenderer implements PageNavigator {
         if (!this.#deck) return
         const page = this.#currentPage()
         if (!page) return
+        const controls = page.controls ?? []
+        this.#detachControls = controls.flatMap((control) => control?.attach?.() ?? [])
+        this.layout.strip.showPage(this.#pageIndex === 0 ? null : controls)
         for (let index = 0; index < 8; index += 1) {
             const tile = tileAt(page.grid, index)
             if (!tile) continue
@@ -244,10 +224,12 @@ export class DeckRenderer implements PageNavigator {
     }
 
     #hostFor(index: number): TileHost {
-        return {invalidate: () => this.#invalidateKey(index)}
+        return {invalidate: () => this.#invalidateKey(index), openPage: (name) => this.openPage(name)}
     }
 
     #unmountPage(): void {
+        for (const detach of this.#detachControls) detach()
+        this.#detachControls = []
         for (const tile of this.#mounted.values()) tile.unmount?.()
         this.#mounted.clear()
         this.#lastKeyDrawAt.clear()

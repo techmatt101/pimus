@@ -1,4 +1,5 @@
 import {drawBar, BOLD, drawClipped, measureText, type Surface, drawText} from '../surface.mjs'
+import type {Dial} from '../dial.mjs'
 
 export const STRIP_WIDTH = 800
 export const STRIP_HEIGHT = 100
@@ -37,6 +38,9 @@ export interface Screen {
 
     /** A resting candidate without this always applies, so the last can be a catch-all. */
     applies?(): boolean
+
+    /** The controls this face puts over the stage's knobs, left to right. */
+    controls?(): readonly (Dial | null)[]
 }
 
 export interface StripLineOptions {

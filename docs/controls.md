@@ -39,84 +39,131 @@ strip](#the-touch-strip)).
 
 ## Pages
 
-The keys are paged; the dials are not. The **third dial pages the grid** — turn
-it to move between pages, press it to return to `HOME` — so every one of the eight keys is free to carry a
-page's tiles:
+The keys work like folders. `HOME` holds two keys you press all day and six
+**folder keys**; a folder key shows a summary of its feature and opens a page
+of that feature's keys, whose top-left key goes back:
 
 ```text
-[ 0 ][ 1 ][ 2 ][ 3 ]
-[ 4 ][ 5 ][ 6 ][ 7 ]
+HOME     [ VOICE ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
+         [ TIMER ][ MUSIC ▸  ][ DESK ▸    ][ SYSTEM ▸ ]
+
+TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
+LIGHTS   [ ← ][ DAY ][ TRON ][ ]
+CLIMATE  [ ← ][ ROOM ][ ][ ]
+MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
+DESK     [ ← ][ SIT ][ STAND ][ PC ]
+REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
+         [ 3 ][ 4 ][ 5 ][ ]
+SYSTEM   [ ← ][ LEVELS ▸ ][ TRIM ▸ ][ MIC ]
+         [ AUX ][ USB ][ ][ POWER ▸ ]
+POWER    [ ← ][ SLEEP ][ REBOOT ][ SHUTDOWN ]
+LEVELS   [ ← ][ ][ ][ ]
+TRIM     [ ← ][ ][ ][ ]
 ```
 
-Three pages ship, plus `REMOTE` on a unit with remote tiles enabled:
+`REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
+blank otherwise. `POWER`, `LEVELS` and `TRIM` are folders inside `SYSTEM`; each
+back key returns to the folder it was opened from.
+`TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
+press silences it. Every key acts on one press: nothing arms a dial or waits for
+a second press, so `SHUTDOWN` and `REBOOT` act at once, and being inside a
+folder is their only guard.
 
-```text
-HOME      [ VOICE      ][ PLAYLIST ][ PC     ][ TIMER       ]
-          [ SCENE      ][ FAN      ][ BLINDS ][ LIGHTS      ]
+### Folder controls
 
-ROOM      [ HEAT       ][ DESK     ][        ][             ]
-          [            ][          ][        ][             ]
+**The first three dials are whatever the stage shows above them.** On `HOME`
+the stage shows the track or the weather: with a track showing, the first dial
+is the media dial (turn to skip, press to play or pause), and with the weather
+it does nothing; the second and third do nothing on `HOME`. Inside a folder the
+stage shows the folder's controls, one zone per dial, each with its name, its
+value and a bar, and the dials beneath turn them:
 
-SETTINGS  [ BRIGHTNESS ][ MIC      ][ ROUTE  ][ POWER       ]
-          [ SOURCE TRIM][ MUSIC    ][ VOICE  ][ AMP CEILING ]
-```
+| Folder | Dial 1: turn / press | Dial 2: turn / press | Dial 3: turn / press |
+|---|---|---|---|
+| `TIMER` | the length of a new timer / start it | — | — |
+| `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | — |
+| `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | fan speed in its 20% steps / fan on and off | blinds position / open or close |
+| `MUSIC` | media: skip / play or pause | — | — |
+| `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | — | — |
+| `LEVELS` | the voice level | the amp ceiling, 70–100% | — |
+| `TRIM` | the first source's trim | the second's | the third's |
+| `DESK`, `POWER`, `REMOTE` | — | — | — |
 
-A page is a 2×4 array laid out like the panel — the top row of four keys, then
-the bottom — so you read where each tile sits directly. The page dial reads out
-the name of the page you land on under its place among them (`PAGE 2 OF 3`),
-and paging wraps around at either end. A panel that switches off for an empty
-room comes back on `HOME`, so nobody walks in to a page of level keys. Because
-the dials keep their bindings on every page, volume and transport are always one
-turn away whichever page is showing. Tiles keep the same
-grid positions across pages — adding a page never reshuffles the keys already
-placed. Any cell may be `null`; it renders blank.
+`TRIM`'s dials follow the sources the audio manager lists, in order
+(`SENDSPIN`, `AUX`, `USB` on the office amp), so a unit offers exactly the
+sources it has and the zone of a missing one stays blank. The fourth dial is
+the volume on every page. A notification or an announcement on the stage does
+not change what the dials do, and a tap on the stage presses the dial beneath.
 
-### The SETTINGS page
+In code, a resting face answers `controls()` with what it puts over the dials
+(`NowPlayingScreen` gives the media dial) and a folder page lists its
+`controls` in `layout.mts`; `TouchStrip.controlAt(index)` answers the control
+under each dial, and the three `StageDial`s simply ask it. The colour
+temperature control is `dials/light-temperature.mts`; a control colours its bar
+through `levelColor()`.
 
-The top row is the amp itself: the panel's brightness, the microphone mute,
-the input routes, and power. The bottom row is every gain between a player and
-the speakers, in the order sound crosses them. It exists to answer "why is this
-input louder than that one" without reading the status file over SSH:
+A folder key shows its icon, one headline reading beside it, and one short
+line underneath — the thing you most want to know, not everything inside. Its
+background carries the state too: it fills from the bottom like a gauge where
+there is a level, and takes the colour of the thing itself where it has one.
 
-```text
-[ BRIGHTNESS  ][ MIC   ][ ROUTE ][ POWER       ]
-[ SOURCE TRIM ][ MUSIC ][ VOICE ][ AMP CEILING ]
-```
+| Folder | Headline | Line beneath | Background |
+|---|---|---|---|
+| `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
+| `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
+| `MUSIC` | — | the track, or `Stopped`; a pause glyph while paused | lit while playing, dark when stopped |
+| `DESK` | the height | `PC on` / `PC off` | fills to the desk's height between its lowest and highest |
+| `REMOTE` | — | — | just its icon, for now |
+| `SYSTEM` | — | `Screen 75%`, or `Mic muted` | fills to the panel's brightness |
+| `LEVELS` (inside `SYSTEM`) | the music level, or `MUTED` | `Voice 60%` | fills to the music level; empty while muted |
+
+An unreachable Home Assistant reads `?`. A folder key carries a small arrow at
+the right of its caption, which is how to tell it from a key that acts. What a
+folder shows is its `status` in `layout.mts`: `headline`, `detail`, `tone`,
+`level` and `color`, each optional.
+
+There is no scrolling between pages and no history: a page is opened by name
+(`TileHost.openPage`), a folder key names the page it opens, and a back key
+names the page it returns to. The deck goes back to `HOME` by itself when the
+panel dims after three idle minutes, and when it switches off, so you always
+walk up to the same page.
+
+A page is a 2×4 array laid out like the panel — the top row of four
+keys, then the bottom — so you read where each tile sits directly. Any cell may
+be `null`; it renders blank.
+
+### The LEVELS page
+
+Every gain between a player and the speakers, in the order sound crosses them,
+answers "why is this input louder than that one" without reading the status
+file over SSH: the music level is the volume dial, the voice level is
+`LEVELS`'s first dial, the amp ceiling its second, and each source's share is a
+dial in `SYSTEM`'s `TRIM` folder.
 
 `AMP CEILING` is the HiFiBerry's `Digital` control — the hardware ceiling
 under every gain the manager holds, and the speaker protection: whatever
 escapes the software gains cannot reach the amplifier above it. It boots at
-`hifiberry_output_volume_percent` and this key moves it from there, between
+`hifiberry_output_volume_percent` and `LEVELS`'s second dial moves it from there, between
 70% and 100%, for a room whose amp is too quiet at music 100% or too loud a
 backstop. It is not a day-to-day volume: its scale is about a decibel a point,
 a reboot puts the inventory value back, and each move shifts the echo path the
 microphone array cancels against, so the AEC re-converges on the next thing it
 hears. Set it and leave it; make a change that should stick in `host_vars`.
 
-`MUSIC` and `VOICE` are the two levels the audio manager holds, the same
-numbers the volume dial moves. `MUSIC` captions itself
-`MUSIC MUTED` while the volume mute is on, because the mute is a gain beside
-the level and the level itself still reads where the dial left it.
+The music and voice levels are the two the audio manager holds. While the
+volume mute is on the music level still reads where the dial left it, because
+the mute is a gain beside the level; the `LEVELS` folder key says `MUTED`.
 
-`SOURCE TRIM` is every source's trim — the share of the music level that
-source plays at, for balancing them so switching source does not change how loud
-the room is. It is one `SourceTrimTile` that walks the source list the audio
-manager publishes (`SENDSPIN`, `AUX`, `USB` on the office amp) — the manager
-is a mixer and those are its channels — so the layout never names a source and
-a unit offers exactly the sources it has: an Amp100 has no aux, so `AUX` never
-comes up, and a unit with neither aux nor USB shows only `SENDSPIN`. Press to arm the dynamic dial to the source
-showing; while armed, press the key again to step to the next source (dots
-along the top say which of how many), and press the knob to finish. The name
-on the key is the source's name upper-cased; `SOURCE_FACES` in `layout.mts`
-gives the ones it knows an icon and a colour, and any other gets a plain face.
-Before the audio manager has answered it reads `TRIM` and `?`, and while the
-manager is unreachable it reads `WAITING` and cannot be armed. Trims sit at
-100% unless inventory says otherwise. A trim moved here is saved on the audio
-manager's clean exit and restored before playback on a service restart, unless
-inventory has moved that trim's default since. Reboot returns to
-`smartamp_sendspin_volume_percent`, `smartamp_aux_volume_percent`, and
-`smartamp_usb_volume_percent`, so settle on a number by ear and then bring it
-back to inventory, exactly as the `BRIGHTNESS` key's `brightLux` works.
+Each source's trim is its share of the music level, for balancing them so
+switching source does not change how loud the room is. Before the audio manager
+has answered a trim reads `?`, and while the manager is unreachable it reads
+`WAITING FOR AUDIO` and does not move. Trims sit at 100% unless inventory says
+otherwise. A trim moved here is saved on the audio manager's clean exit and
+restored before playback on a service restart, unless inventory has moved that
+trim's default since. Reboot returns to `smartamp_sendspin_volume_percent`,
+`smartamp_aux_volume_percent`, and `smartamp_usb_volume_percent`, so settle on a
+number by ear and then bring it
+back to inventory, exactly as the panel's `brightLux` works.
 
 ## Tiles
 
@@ -146,34 +193,12 @@ central dispatcher:
 | Tile               | What it is                                                                                                                                                                                                                                                                                                                                                     |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading HEARD YOU while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed OFFLINE face while LVA is unreachable. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
-| `BrightnessTile`   | The panel's own level, and what decides it (see [auto brightness](#auto-brightness)). It reads out the percent the panel is at, captioned `AUTO` while the room's light level is driving it. Press to arm the dynamic dial: turning it tunes `brightLux` — the lux this room counts as fully lit — and the panel answers each notch at once. A second press, key or knob, switches the following off; the caption reads `MANUAL`, the face dims, and the same dial now steps the panel itself in 5% notches, no lower than 5% so the deck never goes dark with no way back. Press again to hand it back to the sensor. A unit with no illuminance sensor configured is manual only. |
-| `LevelTile`        | One gain on the amp's path, as a percentage over a bar. Press to arm, turn the dynamic dial to step it live in 5% notches — clamped at 0 and 100, never wrapping — press again to finish. Shows the audio manager's reported level. While the manager is unreachable it captions itself `WAITING`, reads `?`, and the dial reads `WAITING FOR AUDIO` and refuses to move. Given no way to apply a change it is a readout instead: the same face in slate, and a press that does nothing, so a level the amp only reports never looks like one that failed to move. It is the `MUSIC`, `VOICE` and `AMP CEILING` keys on [SETTINGS](#the-settings-page). |
-| `SourceTrimTile`   | The same face and dial for every input's trim, walking the list of sources the audio services publish: press to arm, press again to step to the next source, press the knob to finish. Dots along the top say which of how many. The `SOURCE TRIM` key on [SETTINGS](#the-settings-page). |
-| `SourceRouteTile`  | Every switchable input on one key, walking the routes in that same list: press to arm, turn the dial to choose, press the key to switch the route showing, press the knob to finish. Green with ` ON` while on; dark and inert on a unit with nothing to switch. The `ROUTE` key on SETTINGS (see [audio routes](#audio-routes--type-audio-with-a-source)). |
-| `PlaylistTile`     | Picks and plays one of a short list of playlists. Press to arm (the key glows and claims the dynamic dial), turn the dynamic dial to choose, press again — the key or the knob — to confirm. A single playlist is just press-then-confirm. The armed state releases itself after 15s, or when any other dial or key is touched — that first touch only cancels the arm and does nothing else.        |
-| `SceneTile`        | Picks one of a short list of scenes. Press to arm, turn to choose, press again — key or knob — to apply. Scenes have no state to read back, so it stays dim until the first apply, then shows the one last applied.                                                                                                                                              |
-| `EntityToggleTile` | The general Home Assistant on/off key — lights, fan, blinds, PC. Its service comes from the entity's own domain, plus an icon and an optional `spin` (the fan turns while it runs) and `level` (how far the blinds are down), so the four are one class configured four ways. Its caption reads its own state rather than repeating the key's name: the icon says which device it is, so the room keys drop the label and show just `ON`/`OFF`, `OPEN`/`CLOSED`, or a percentage when part-way (fan speed, light brightness, blind position); `?` when unreachable. Given the dynamic dial, the first press arms it — glow, strip readout, 15s timeout — turning adjusts the level live and a second press toggles, so a double-press turns it on; a plain switch has nothing to adjust and just toggles at once. A key for something that reports a state but cannot be switched takes a `press` binding to run instead of the toggle: `PC` reads a device tracker and presses the wake-on-LAN button. |
-| `ClimateTile`      | A thermostat: the room temperature large, the mode and target in the caption (`HEAT 19.0°`, `AUTO 18.5°`, `OFF`), and a flame on a warmer face while the radiator is actually calling for heat. The first press arms the dynamic dial, which moves the target a step at a time (the thermostat's own, half a degree here) between its limits; the second press — key or knob — steps to the next mode the thermostat offers (off, auto, heat). An unreachable thermostat reads `--` over `HEAT ?`. The `HEAT` key on ROOM. |
-| `DeskTile`         | The standing desk: its height in centimetres, captioned with the preset it is resting at. Press to arm — it starts on the preset the desk is furthest from, so press-press swaps sitting and standing without a turn — turn to choose, press again to move. A desk in motion turns the face amber and captions it `STOP`, and a press then stops it at once, even while another key holds the dial. The `DESK` key on ROOM. |
-| `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is. Idle, press to arm the dynamic dial and set the length — it starts fresh at five minutes and the detent scales (a second under ten, five under a minute, then fifteen, thirty, a minute past ten minutes) — press again to start. While it runs the key cancels it, resumes it if a voice command paused it, and silences it while it rings. |
-| `PowerTile`        | The one key that puts the amp down: sleep, shutdown, or reboot, in two presses. The first arms the key — a ring drains over five seconds beside the remaining count — and turning the dynamic dial picks between the three, each with its own colour and icon and each earning the whole window again. The second press within that window acts: sleep returns the key to idle, while `SHUTDOWN` and `REBOOT` leave the face on `HALTING` or `REBOOTING`. Letting the ring empty, leaving the page, or touching another dial disarms it and returns the choice to `SLEEP`, which leads so that a stray double-press only sleeps a room the amp wakes from by itself. |
-
-The arm-then-confirm behaviour those keys share — playlist, scene, the levels,
-power, heating, the desk, and the room keys — is one helper,
-`streamdeck/armed-control.mts`:
-the key composes an `ArmedControl` over the dynamic dial and the `Dial` it lends
-(a `SelectionDial` picker, a `LevelDial` clamped 5% stepper for the voice
-volume, a `DurationDial` for the timer, a `BrightnessDial` for the panel, or the
-one `entityDial` builds from the entity's domain),
-which owns the transient claim, the confirm-on-second-press, and the release. The
-key keeps only its own drawing — the glow and what it shows while armed.
-
-While a claim is armed it behaves like a light modal: touching any other dial or
-key first cancels the claim, and that touch does nothing else — the dispatcher
-swallows it rather than turning the volume or toggling a different room. Only the
-owning key (`holdsDial()`) and the dynamic dial itself pass through, so the second
-press confirms and the knob keeps switching. The renderer and touch strip enforce
-this at the point a press is dispatched.
+| `PlaylistTile`     | One playlist: a press plays it on the Music Assistant player, and the key is lit while the player reports that playlist back. The `MELLOW`, `ROCK` and `FOCUS` keys on MUSIC. |
+| `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
+| `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
+| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin` and `level`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button. |
+| `DeskPresetTile`   | One stored desk height (`SIT`, `STAND`): the height it moves to, lit while the desk rests there. A press sends the desk there; while it is travelling the key turns amber, captioned `STOP`, and any press stops it. |
+| `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is. A press opens the `TIMER` folder, except while the timer is ringing, when it silences it. |
 
 A tile paints onto a `Surface` (`streamdeck/surface.mts`) the renderer owns: a
 Skia canvas (`@napi-rs/canvas`) wrapped in the operations the control surface
@@ -206,7 +231,7 @@ knowing*. An unreachable instance must never look like a fan that is simply
 switched off, so unknown gets its own dim face.
 
 A key does not wait for Home Assistant before it moves. Toggling a light, fan,
-blind or switch, turning the dynamic dial, changing the radiator's mode, and
+blind or switch, turning a folder's dial, changing the radiator's mode, and
 the strip's play/pause and shuffle all draw the result at once — a
 prediction. A key marks its prediction with a small turning arc in its top-right
 corner; the strip stays plain and simply shows the predicted value. The arc
@@ -267,8 +292,10 @@ to you, where it would take "stop the music" for a cancel rather than a request.
 
 There is one kind of timer here. "Set a timer for five minutes" and the TIMER key
 produce the same assistant timer on the same device: say it and the key picks the
-countdown up mid-air, press the key and it announces and rings on the amp exactly
-as a spoken one does.
+countdown up mid-air, or set one from the `TIMER` folder — turn the first dial to
+the length and press it (or `START`) — and it announces and rings on the amp
+exactly as a spoken one does. `CANCEL` ends a running timer or silences a ringing
+one, and `RESUME` restarts one a voice command paused.
 
 The reading comes from the voice socket, which reports a timer when it starts,
 changes, or rings rather than ticking — so the key derives the rest against the
@@ -340,31 +367,24 @@ publishes the sources it mixes, and a route is a source with an `enabled`
 toggle, so the deck reads that one list rather than pretending to switch
 something.
 
-The SETTINGS page's `ROUTE` key is a `SourceRouteTile`, which walks that list:
-press to arm the dynamic dial, turn it to choose a route (dots along the top
-say which of how many), press the key to switch the one showing, and press
-the knob to finish. The key wears the route's face — `AUX` on cable purple,
-`USB` on blue — turning green with the caption gaining ` ON` while the route
-is on. A unit with nothing to switch draws it dark and inert. While the audio
-manager is unreachable it is dark and inert too, captioned `WAITING`, so a
-manager that is merely restarting never looks like a route that failed.
-
-A fixed key still works for a route you want on its own:
+The SYSTEM page's `AUX` and `USB` keys are one plain key per route:
 
 ```ts
-key('AUX', '#4a148c', route('aux', 'toggle'), 'cable')
+key('AUX', '#4a148c', routeBinding(audio, 'aux', 'toggle'), 'cable')
 ```
 
-Such a key **draws greyed and does nothing when pressed** on a unit whose list
-has no such route — no per-unit layout edit needed. Until the manager has
-answered for the first time nothing is greyed, so an unreachable manager never
-makes a key look unsupported.
+A press switches the route; the caption gains ` ON` and the key turns green
+while it is on. Such a key **draws greyed and does nothing when pressed** on a
+unit whose list has no such route — no per-unit layout edit needed. Until the
+manager has answered for the first time nothing is greyed, so an unreachable
+manager never makes a key look unsupported.
 
 ## Panel power — `type: panel`
 
 Drives the sleep policy itself (see
 [Standby and sleep](#standby-and-sleep) below), and the two actions that end the
-session rather than pausing it. All three are choices on the one POWER key.
+session rather than pausing it. Each is a key in the `POWER` folder, and acts
+on one press.
 
 | Command    | Effect                                                                                                        |
 |------------|---------------------------------------------------------------------------------------------------------------|
@@ -373,7 +393,7 @@ session rather than pausing it. All three are choices on the one POWER key.
 | `reboot`   | Restart the Pi. It comes back on its own, which a halt does not. |
 
 ```ts
-new PowerTile(power, dynamic, clock)
+key('SLEEP', '#263238', panelBinding(power, 'sleep'), 'moon')
 ```
 
 `shutdown` runs `systemctl poweroff` and `reboot` runs `systemctl reboot`, both
@@ -462,56 +482,37 @@ reads out, so reordering the dials in `layout.mts` keeps every readout correct
 and nothing has to work out what a knob means from what it happens to be bound
 to.
 
-Unlike a tile, a dial does not paint. The four share one face, drawn across the
-whole strip by `DialScreen` while a knob is being turned; what a dial owns is
-the content of that face:
+Unlike a tile, a dial does not paint: the stage draws each control in the
+zone over its dial (`ControlsScreen`), and the panel draws the volume. What a
+dial owns is the content:
 
-- `detail(context)` is required and is the value line — `67%`, `PLAYING`,
-  `NOT IN USE`. It has to read short and true even with nothing connected, since
-  the strip shows it the instant a hand touches the knob.
-- `level(context)` is optional: a 0–1 fraction drawn as a bar under the reading,
-  for a value that really is a level. A bar is what makes a value readable while
-  the knob is still moving. A dial with nothing to plot omits it.
+- `detail()` is required and is the value line — `67%`, `PLAYING`,
+  `NOT IN USE`. It has to read short and true even with nothing connected.
+- `level()` is optional: a 0–1 fraction drawn as a bar under the reading, for a
+  value that really is a level; `levelColor()` gives that bar a colour of its own.
+- `available()` is optional: false when the thing it controls is not there,
+  which leaves its zone blank and its dial doing nothing.
+- `attach()` is optional: it keeps a Home Assistant entity subscribed while a
+  folder shows the control, since nothing else on the page may be watching it.
 
-| Dial          | What it is                                                                                                                                           |
-|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `VolumeDial`  | The music level, read from the audio manager's reported state. While the manager is unreachable it reads `WAITING FOR AUDIO` and a turn or press does nothing. `MUTED` is its own reading, and an empty bar. While Assist is live (wake through TTS, or a ringing timer) it relabels to `VOICE` and steers the voice level instead, so a shout can be turned down as it happens without touching the music. |
-| `MediaDial`   | Transport through the Music Assistant player: skip with a turn, play or pause with a press, and read `PLAYING` / `PAUSED` from the player.           |
-| `PageDial`    | Pages the key grid — turn to move between pages — and reads out the page you land on, under `PAGE 2 OF 3`.                                           |
-| `BrightnessDial` | The panel's own knob, lent by the `BRIGHTNESS` key. It turns whichever number is deciding the level: `brightLux` while auto brightness is following the room (reading `FULL AT 500 LX`, stepping through notches that crowd near an unlit room and open out towards daylight), and the panel percent itself once auto is off. Pressing switches between the two. |
-| `DynamicDial` | The shared knob. A playlist key hands it a `Dial` to delegate to; a room key hands it the `Dial` its entity's domain builds (`entityDial`).           |
+| Dial             | What it is |
+|------------------|------------|
+| `StageDial`      | The first three knobs: whatever control the stage shows above it (`TouchStrip.controlAt`), and nothing otherwise. |
+| `VolumeDial`     | The fourth knob: the music level, read from the audio manager's reported state. While the manager is unreachable it reads `WAITING FOR AUDIO` and a turn or press does nothing. `MUTED` is its own reading. While Assist is live (wake through TTS, or a ringing timer) it relabels to `VOICE` and steers the voice level instead. |
+| `MediaDial`      | Transport through the Music Assistant player: skip with a turn, play or pause with a press, reading `PLAYING`, `PAUSED` or `STOPPED`. |
+| `BrightnessDial` | The panel's own level: `brightLux` while auto brightness follows the room (reading `FULL AT 500 LX`), and the panel percent itself once auto is off. Pressing switches between the two. |
+| `LevelDial`      | A 0–100 level in 5% notches, clamped at its ends: the voice level, the amp ceiling, the trims. |
+| `DurationDial`   | A timer length, its detent growing with the length. |
+| `entityDial`     | A Home Assistant entity's level, chosen by the entity's domain (below). |
 
-The four dials as shipped, left to right:
+All media transport goes through the Music Assistant player rather than LVA:
+the LVA media player is the satellite's own announcement player, with no queue
+to skip through and no bearing on what the speakers are playing.
 
-| Dial      | Turn left / right                           | Press              | Reads out on |
-|-----------|---------------------------------------------|--------------------|--------------|
-| `MEDIA`   | Previous / next track                       | Play/pause         | nothing: the transport above it is its face |
-| *dynamic* | Whatever the key that is glowing lends it   | That key's second press | the stage |
-| `PAGE`    | Previous / next page of keys                | Back to `HOME`     | the stage |
-| `VOLUME`  | Music level down / up; the voice level while Assist is live | Mute               | the panel above it |
+### Entity dials
 
-All media transport — skip, shuffle, and play/pause alike — goes through the
-Music Assistant player rather than LVA: the LVA media player is the satellite's
-own announcement player, with no queue to skip through and no bearing on what
-the speakers are playing.
-
-### The dynamic dial
-
-Three dials are fixed, because a knob you have to look at before turning is a
-knob you stop using. The second is the opposite bargain: it has no job of its
-own and controls whatever you last pressed, so one dial covers every dimmable,
-variable-speed, part-open thing in the room without the deck growing a dial per
-device.
-
-Pressing `LIGHTS`, `FAN`, `BLINDS`, or `HEAT` hands that entity to the dial
-without changing it. The strip shows the readout straight away and the key
-glows cyan — the same colour as the dial's own bar — so you can see what the
-knob will move without turning it to find out. A second press, on the key or
-the knob, is what acts: it toggles the light, fan, or blinds, and steps the
-radiator to its next mode.
-
-What turning it does comes from the entity's own domain, which `DynamicDial`
-derives itself (`streamdeck/dials/dynamic-dial.mts`) exactly as the toggle
+What turning an entity's dial does comes from the entity's own domain
+(`DIAL_DOMAINS` in `streamdeck/dials/entity-dial.mts`), exactly as the toggle
 service does:
 
 | Domain  | Turn left / right         | Readout                            |
@@ -521,31 +522,16 @@ service does:
 | `cover` | Close / open by position  | How far open, or `OPEN` / `CLOSED` |
 | `climate` | Target temperature down / up, by the thermostat's own step | The target, `19.5°`, with ` OFF` after it while the thermostat is off |
 
-Each detent nudges the cached level so the strip and key move under your hand at
-once, but the device command is debounced (`EntityLevel` in
-`streamdeck/dials/entity-level.mts`): a quick spin settles into a single absolute
-set — `brightness_pct`, `set_percentage`, `set_cover_position` — rather than a
-burst of steps, so a fast turn never floods the light, fan, or blind. The nudge
-goes through `HomeAssistantService.patch`, which overwrites the cached state
-until Home Assistant echoes the real one back.
-
-A domain that is absent from that table has nothing worth turning, so a key for
-one — the PC key — claims no dial and acts on the first press. Give a key the dial by passing `dial: dynamic` to its
-`EntityToggleTile` in the layout; a new domain becomes turnable by adding a row
-to `DIAL_DOMAINS` with how to read, step, set, and optimistically cache its
-level.
-
-Before anything has been pressed the dial reads `CONTROL` / `PICK A KEY`, and an
-unreachable Home Assistant reads `--` rather than a light turned all the way
-down — the same rule the keys follow.
-
-Every claim is **transient**: it times out after 15 seconds without a turn, is
-dropped the instant a different dial or key is touched (that touch does nothing
-else), and is released when its key's page is left. A picker — playlist, scene,
-desk — also releases as soon as it is confirmed, while a live adjuster — a
-light, the radiator, a level — stays armed so the knob keeps working. A tile
-that wants the pick-then-confirm hands the shared dial a `SelectionDial`
-(`streamdeck/selection-dial.mts`) and draws `drawActiveGlow` while it holds it.
+Each detent nudges the cached level so the zone and folder key move under your
+hand at once, but the device command is debounced (`EntityLevel` in
+`streamdeck/dials/entity-level.mts`): a quick spin settles into a single
+absolute set — `brightness_pct`, `set_percentage`, `set_cover_position` —
+rather than a burst of steps, so a fast turn never floods the light, fan, or
+blind. The nudge goes through `HomeAssistantService.patch`, which overwrites the
+cached state until Home Assistant echoes the real one back. An unreachable Home
+Assistant reads `--` rather than a light turned all the way down — the same
+rule the keys follow. A new domain becomes turnable by adding a row to
+`DIAL_DOMAINS`.
 
 ## The touch strip
 
@@ -612,7 +598,7 @@ Which of its **screens** the stage shows is decided by
 
 | Showing      | When                                               | What it looks like                                                  |
 |--------------|----------------------------------------------------|---------------------------------------------------------------------|
-| Dial readout | For 2.5 s after dial 1, 2 or 3 was last turned or pressed, or the whole time a key is mid-pick on the shared dial | The dial's name, its readout, and a bar for a dial with a level |
+| Folder controls | Inside any folder | Each of the folder's controls over its own dial (see [folder controls](#folder-controls)) |
 | Notification | While a message pushed from Home Assistant is live | Its heading and message on its own colour, with a draining time bar |
 | Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
 | Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
@@ -623,7 +609,7 @@ A hand on a knob wins over a live notification — feedback you cannot see while
 turning is no feedback — and the notification comes back when the hold expires.
 The volume knob is the exception, because its readout is the panel's.
 
-A tap on the stage presses the dial beneath it (dials 1–3), unless the face
+A tap on the stage presses the dial beneath it (dials 1 and 2; the third has no job), unless the face
 showing owns that spot — the now-playing transport and title, the stopped-media pill — or a
 notification is showing, in which case the tap acknowledges it.
 
@@ -731,7 +717,7 @@ it, exactly as on a dark one, so a key you press without being able to read it
 does nothing until you press it again.
 
 **Sleep** is about the room. Five minutes after the presence sensor reads
-`off` — or at once when the POWER key's SLEEP choice on the SETTINGS page or the
+`off` — or at once when the POWER key's SLEEP choice on the SYSTEM page or the
 Pi's power button forces it — the panel switches off, and with
 `smartamp_sleep_usb_power_off` set the Pi also cuts VBUS on its USB ports:
 the Stream Deck and ReSpeaker power down entirely, about two watts. The wake
@@ -785,7 +771,7 @@ panel's brightness on a log scale — the eye reads light logarithmically, so th
 notch between an unlit room and a lamp is worth as much of the range as the one
 between that lamp and full daylight. Every reading lands on a 5% notch: an unlit
 room settles at 15%, a lit one somewhere in the seventies, and daylight at 100%.
-The SETTINGS page's `BRIGHTNESS` key reads out the level it picked, and is where
+The `SYSTEM` folder's first dial reads out the level it picked, and is where
 the following is tuned or switched off.
 
 The sensor moves all day and reports every step of it, which the panel must not
@@ -812,7 +798,7 @@ sleep decides how much of it the panel shows.
 The one number that has to be found rather than reasoned about is `brightLux` —
 what counts as a fully lit room here — because the same lamps read differently
 in every room, and the curve is only as good as that end of it. The
-`BRIGHTNESS` key lends the dynamic dial to it: press to arm, turn to step
+`SYSTEM` folder's first dial is it: turn to step
 through 20, 50, 100, 150, 200, 300, 400, 500, 650, 800, 1000, 1250, 1500 and
 2000 lux (crowded near an unlit room, opening out towards daylight, because
 that is how the eye reads it), and the panel answers each notch at once instead
@@ -820,12 +806,11 @@ of waiting for the settle. The strip reads `FULL AT 500 LX`. Lower it and the
 room reaches full brightness sooner; raise it and the panel stays dimmer for
 longer.
 
-A second press — the key or the knob — switches the following off. The caption
-reads `MANUAL`, the face dims, the sensor stops writing anything, and the same
-dial now steps the panel itself in 5% notches, floored at 5% so the deck can
+Pressing the dial switches the following off: the sensor stops writing
+anything, and the same dial now steps the panel itself in 5% notches, floored at 5% so the deck can
 never be dialled dark with no way back. Press again to hand it back to the
 sensor, which takes the current reading whole. A unit with no illuminance
-sensor configured is manual only, and the key stays on `MANUAL`.
+sensor configured is manual only.
 
 Neither is remembered: both are live tuning, so a restart returns to the
 compiled-in curve with auto on. Settle on a `brightLux` at the deck, then bring
@@ -846,8 +831,8 @@ export const BRIGHTNESS = {
 ```
 
 To watch it without a Pi, run `make playground`: it runs the same policy against
-the real sensor on a five-second settle, the `BRIGHTNESS` key shows the level
-and takes the same presses, and every change is logged as `panel brightness N`
+the real sensor on a five-second settle, the `SYSTEM` folder's first dial
+shows the level and takes the same presses, and every change is logged as `panel brightness N`
 in the deck log.
 
 ## Remote tiles from another computer
@@ -901,10 +886,13 @@ The layout is built by `createLayout(services)` and its `pages` and `dials` are
 ordinary TypeScript. Place a tile in a grid cell with
 `key('LABEL', '#colour', binding)`, or drop in a dynamic tile such as
 `new TimerTile(ha, clock, {…})` — each tile is handed only the domain services
-it uses, not a bag of all of them. Add a page by adding another `{ name, grid }`
-entry to `pages`; each page's `grid` is a 2×4 array (the top row of four keys,
-then the bottom, with `null` for a blank cell), and its short `name` is what the
-page dial reads out.
+it uses, not a bag of all of them. Add a folder by adding its name to
+`PageName`, a `{ name, grid }` entry to `pages`, and a `folder('NAME', {…})` key
+on `HOME` with the `status` it should show; a mistyped page name does not
+compile. Each page's `grid` is two rows of four keys (`null` for a blank cell),
+and a folder's first key is `back()`. A list such as `HA.scenes` or
+`HA.playlists` becomes one key per entry with `row(back(), ...list.map(…))`,
+which refuses a row of more than four.
 
 ## Adding a new action
 
