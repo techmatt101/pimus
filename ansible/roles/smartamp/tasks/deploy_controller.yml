@@ -1,0 +1,55 @@
+---
+# "make deploy-controller": the controller's own tasks and nothing else, for a
+# Pi that has completed a full provision. The amp says UPDATING from the
+# announcement (playbooks/controller.yml) until the new controller starts, but
+# unlike a provision the audio stack plays on throughout: only the controller
+# restarts, so music, Sendspin, and the voice assistant are never paused.
+- name: Check this unit before changing it
+  ansible.builtin.import_tasks: check_unit.yml
+
+- name: Deploy the controller with the amp saying UPDATING
+  block:
+    - name: Look up the service account's IDs
+      ansible.builtin.import_tasks: service_account_ids.yml
+
+    - name: Configure the local hardware controller
+      ansible.builtin.import_tasks: controller.yml
+
+    # Removing the flag first and restarting through the handler folds the
+    # restart a changed module asks for into the one that leaves provisioning
+    # mode, so the deck blanks once rather than twice. Reload systemd is
+    # declared before it in handlers/main.yml, so a changed unit file is read
+    # before the restart that uses it.
+    - name: Tell the controller the update has finished
+      ansible.builtin.file:
+        path: "{{ smartamp_provisioning_flag }}"
+        state: absent
+      changed_when: true
+      notify: Restart controller
+
+    - name: Restart the controller out of provisioning mode
+      ansible.builtin.meta: flush_handlers
+
+  rescue:
+    - name: Tell the controller the update has failed
+      ansible.builtin.copy:
+        dest: "{{ smartamp_provisioning_flag }}"
+        content: "failed\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Restart the controller to show the failure
+      ansible.builtin.systemd_service:
+        name: smartamp-controller.service
+        state: restarted
+      failed_when: false
+
+    # A rescue swallows the failure it caught, so say it again.
+    - name: Report the failed controller deploy
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_task.name | default('A task') }} failed:
+          {{ ansible_failed_result.msg | default('see the output above') }}.
+          The audio stack is still playing; the amp shows UPDATE FAILED until
+          the controller is deployed again, the amp is provisioned, or it reboots.

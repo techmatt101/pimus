@@ -1,40 +1,8 @@
 ---
 # Order matters: validate first, create the persistent audio user, configure the
 # physical audio graph, and only then add clients and controllers.
-# Always run validation, even in tag-limited runs such as "make deploy-controller",
-# so a targeted update cannot deploy inventory values a full provision would reject.
-#
-# The amp is already saying UPDATING by now (tasks/announce.yml, from the first
-# play in site.yml), though nothing on it has changed. A unit preflight refuses
-# is therefore put back as it was before the run stops: the flag goes and the
-# controller restarts into the app. Those two are untagged, so a tag-limited
-# run, which announced nothing, undoes nothing.
 - name: Check this unit before changing it
-  block:
-    - name: Run preflight checks
-      ansible.builtin.import_tasks: preflight.yml
-      tags: [ always ]
-
-  rescue:
-    - name: Withdraw the announcement from a unit preflight refused
-      ansible.builtin.file:
-        path: "{{ smartamp_provisioning_flag }}"
-        state: absent
-
-    - name: Restart the controller back into the app
-      ansible.builtin.systemd_service:
-        name: smartamp-controller.service
-        state: restarted
-      failed_when: false
-
-    # A rescue swallows the failure it caught, so say it again.
-    - name: Report the refused unit
-      ansible.builtin.fail:
-        msg: >-
-          {{ ansible_failed_task.name | default('A preflight check') }} failed:
-          {{ ansible_failed_result.msg | default('see the output above') }}.
-          Nothing on this amp was changed.
-      tags: [ always ]
+  ansible.builtin.import_tasks: check_unit.yml
 
 # Everything past preflight runs inside one block with the audio stack paused
 # and the controller in its provisioning mode (apps/controller/src/provisioning.mts),
@@ -43,8 +11,7 @@
 # the first two tasks find nothing to change. A failed task lands in "rescue", which leaves the stack
 # stopped and the amp saying UPDATE FAILED until it is provisioned again or
 # rebooted - the flag lives on a tmpfs. Ctrl-C on the control computer skips
-# both endings, so an interrupted run shows UPDATING until the same. All of it
-# is untagged, so "make deploy-controller" pauses and restarts nothing extra.
+# both endings, so an interrupted run shows UPDATING until the same.
 - name: Provision with the audio stack paused
   block:
     - name: Tell the controller provisioning has started
@@ -263,12 +230,11 @@
 
     - *smartamp_provisioning_heartbeat
 
-    # The controller changes far more often than the rest of the system. The tag
-    # lets "make deploy-controller" push a rebuilt controller to an already
+    # The same tasks "make deploy-controller" runs on their own
+    # (deploy_controller.yml), to push a rebuilt controller to an already
     # provisioned Pi without walking the audio, voice, and boot configuration.
     - name: Configure the local hardware controller
       ansible.builtin.import_tasks: controller.yml
-      tags: [ controller ]
 
     - *smartamp_provisioning_heartbeat
 
@@ -284,11 +250,8 @@
 
     # Apply deferred daemon reloads and restarts before Ansible reports success. This
     # also surfaces service-start problems during provisioning rather than later.
-    # "always" keeps this flush active during tag-limited runs; an untagged meta
-    # task would be skipped under --tags and defer restarts to the end of play.
     - name: Flush configuration handlers
       ansible.builtin.meta: flush_handlers
-      tags: [ always ]
 
     - name: Resume the audio stack
       ansible.builtin.systemd_service:
@@ -336,14 +299,11 @@
         state: restarted
       failed_when: false
 
-    # Tagged "always" because a rescue swallows the failure it caught: in a
-    # tag-limited run the tasks above are skipped, and without this one the run
-    # would report success. Only a run that paused the stack says so.
+    # A rescue swallows the failure it caught, so say it again.
     - name: Report the failed provision
       ansible.builtin.fail:
         msg: >-
           {{ ansible_failed_task.name | default('A task') }} failed:
           {{ ansible_failed_result.msg | default('see the output above') }}.
-          {{ 'The audio stack is stopped and the amp shows UPDATE FAILED until it is
-          provisioned again or rebooted.' if smartamp_provisioning_paused is defined else '' }}
-      tags: [ always ]
+          The audio stack is stopped and the amp shows UPDATE FAILED until it is
+          provisioned again or rebooted.

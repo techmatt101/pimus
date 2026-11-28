@@ -80,10 +80,11 @@ dev: ## Run the playground with live reload while you edit the controller
 provision: build ## Configure every Pi and reboot when boot settings change
 	ansible-playbook ansible/playbooks/site.yml $(ANSIBLE_LIMIT)
 
-# Runs only the controller-tagged tasks (plus preflight validation), so it needs
-# a Pi that has already completed a full "make provision" at least once.
+# Runs preflight and the controller's own tasks under the UPDATING announcement,
+# leaving the audio stack playing, so it needs a Pi that has already completed
+# a full "make provision" at least once.
 deploy-controller: build ## Rebuild and push only the controller to a provisioned Pi
-	ansible-playbook ansible/playbooks/site.yml --tags controller $(ANSIBLE_LIMIT)
+	ansible-playbook ansible/playbooks/controller.yml $(ANSIBLE_LIMIT)
 
 check: build ## Run an Ansible dry run (hardware/service tasks may be skipped)
 	ansible-playbook ansible/playbooks/site.yml --check --diff $(ANSIBLE_LIMIT)
@@ -122,6 +123,7 @@ test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks 
 	@command -v shellcheck >/dev/null || { echo "shellcheck is required for make test: brew install shellcheck (or apt-get install shellcheck)"; exit 1; }
 	shellcheck ansible/roles/smartamp/files/scripts/*.sh
 	ansible-playbook ansible/playbooks/site.yml --syntax-check
+	ansible-playbook ansible/playbooks/controller.yml --syntax-check
 	ansible-playbook ansible/playbooks/firmware.yml --syntax-check
 
 verify: test ## Run local checks, then inspect the configured Pi

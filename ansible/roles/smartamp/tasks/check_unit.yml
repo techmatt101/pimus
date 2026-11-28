@@ -1,0 +1,33 @@
+---
+# Preflight, for both a full provision (main.yml) and a controller deploy
+# (deploy_controller.yml), so a targeted update cannot deploy inventory values a
+# full provision would reject. Every check only reads.
+#
+# The amp is already saying UPDATING by now (tasks/announce.yml, from the first
+# play of either playbook), though nothing on it has changed. A unit preflight
+# refuses is therefore put back as it was before the run stops: the flag goes
+# and the controller restarts into the app.
+- name: Check this unit before changing it
+  block:
+    - name: Run preflight checks
+      ansible.builtin.import_tasks: preflight.yml
+
+  rescue:
+    - name: Withdraw the announcement from a unit preflight refused
+      ansible.builtin.file:
+        path: "{{ smartamp_provisioning_flag }}"
+        state: absent
+
+    - name: Restart the controller back into the app
+      ansible.builtin.systemd_service:
+        name: smartamp-controller.service
+        state: restarted
+      failed_when: false
+
+    # A rescue swallows the failure it caught, so say it again.
+    - name: Report the refused unit
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_task.name | default('A preflight check') }} failed:
+          {{ ansible_failed_result.msg | default('see the output above') }}.
+          Nothing on this amp was changed.

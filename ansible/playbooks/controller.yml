@@ -1,0 +1,24 @@
+---
+# "make deploy-controller": push a rebuilt controller to a provisioned Pi. The
+# announcement is the same first play as site.yml's, so the amp says UPDATING
+# within seconds of the run reaching it; the second play runs preflight and the
+# controller's tasks only (roles/smartamp/tasks/deploy_controller.yml).
+- name: Tell every amp an update is starting
+  hosts: smartamp
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Put the controller into provisioning mode
+      ansible.builtin.import_role:
+        name: smartamp
+        tasks_from: announce.yml
+
+- name: Deploy the Smart Amp controller
+  hosts: smartamp
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Deploy only the controller
+      ansible.builtin.import_role:
+        name: smartamp
+        tasks_from: deploy_controller.yml

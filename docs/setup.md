@@ -114,10 +114,12 @@ make deploy-controller LIMIT=office-amp,bedroom-amp
 | `make update-versions` | Refresh every upstream version pin to the latest; the array's firmware pin is reported, not moved |
 
 The Node controller changes more often than anything else, so
-`make deploy-controller` recompiles and bundles the TypeScript, validates the
-inventory, copies the bundles, dependencies, and generated `controller.json`, and
-restarts `smartamp-controller` — without touching audio, voice, or boot
-configuration. Use the full `make provision` after changing anything else.
+`make deploy-controller` recompiles and bundles the TypeScript, puts the amp
+into UPDATING as a provision does, runs the same read-only preflight checks,
+copies the bundles, dependencies, and generated `controller.json`, and restarts
+`smartamp-controller` back into the app — without touching audio, voice, or boot
+configuration, and without pausing the music. Use the full `make provision`
+after changing anything else.
 
 Something wrong? [troubleshooting](troubleshooting.md), `sudo smartamp-doctor`
 on the Pi for what is there, and `sudo smartamp-selftest` for what works.

@@ -2,7 +2,7 @@
 # Before anything else, and before the facts the second play gathers: an amp
 # should say UPDATING within seconds of "make provision" reaching it, not after
 # the half-minute of fact gathering and preflight checks that precede the first
-# change. Untagged, so "make deploy-controller" announces nothing.
+# change. playbooks/controller.yml opens with the same play.
 - name: Tell every amp an update is starting
   hosts: smartamp
   become: true
