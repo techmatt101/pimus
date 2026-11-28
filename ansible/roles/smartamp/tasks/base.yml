@@ -19,7 +19,7 @@
 
 # Debian ships Node 20, but the controller's native JPEG encoder
 # (@julusian/jpeg-turbo) needs Node >= 22.18, so nodejs comes from NodeSource's
-# 24.x LTS repository instead. apt accepts an armored key when signed-by points
+# 26.x LTS repository instead. apt accepts an armored key when signed-by points
 # at an .asc file.
 - name: Add the NodeSource repository signing key
   ansible.builtin.get_url:
@@ -27,11 +27,20 @@
     dest: /etc/apt/keyrings/nodesource.asc
     mode: "0644"
 
-- name: Add the NodeSource Node 24 repository
+- name: Add the NodeSource Node 26 repository
+  ansible.builtin.apt_repository:
+    repo: deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_26.x nodistro main
+    filename: nodesource
+    state: present
+
+# apt_repository adds a line to nodesource.list rather than replacing it, so
+# the previous major's line would linger beside the new one and keep its
+# packages installable. Take it out so the file names only the line in use.
+- name: Remove the NodeSource Node 24 repository
   ansible.builtin.apt_repository:
     repo: deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main
     filename: nodesource
-    state: present
+    state: absent
 
 # NodeSource's nodejs bundles npm. Debian's separate npm package depends on
 # Debian's nodejs and blocks the upgrade, so it goes first; a Pi imaged before
@@ -43,9 +52,9 @@
 
 # Runs the local, headless Stream Deck+ and ReSpeaker controller and installs
 # its exactly pinned dependencies (the NodeSource package bundles npm). latest
-# moves an already-imaged Pi from Debian's nodejs 20 onto the repository's 24.x
-# line; the running controller keeps its old runtime until restarted, so an
-# upgrade notifies the restart handler.
+# moves an already-imaged Pi from Debian's nodejs 20, or NodeSource's 24.x, onto
+# the repository's 26.x line; the running controller keeps its old runtime
+# until restarted, so an upgrade notifies the restart handler.
 - name: Install Node.js from NodeSource
   ansible.builtin.apt:
     name: nodejs

@@ -1,7 +1,7 @@
 {
     "compilerOptions": {
-        // The Pi runs NodeSource's Node 24 LTS and package.json allows >=22.18;
-        // ES2022 stays well inside what both support natively.
+        // The Pi runs NodeSource's Node 26 LTS, the floor package.json declares;
+        // ES2022 stays well inside what it supports natively.
         "target": "ES2022",
         "lib": [
             "ES2022"

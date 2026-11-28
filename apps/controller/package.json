@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "engines": {
-        "node": ">=22.18"
+        "node": ">=26"
     },
     "scripts": {
         "build": "pnpm run clean && tsc && cp -R assets dist/assets",
@@ -22,8 +22,8 @@
         "@napi-rs/canvas": "1.2.1"
     },
     "devDependencies": {
-        "@types/node": "20.19.43",
+        "@types/node": "26.6.11",
         "@types/ws": "8.18.1",
-        "typescript": "5.9.3"
+        "typescript": "7.0.2"
     }
 }
