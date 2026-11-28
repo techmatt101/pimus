@@ -128,9 +128,10 @@ bridge at nothing before the idle teardown unloads it: the next one is then born
 before the fade, and only a bridge that died some other way comes up at the music's level behind the mute. A fresh
 bridge is held at nothing while the guard lifts, and only then faded up to
 its level over a quarter of a second, so the first moment of music after an idle spell, a manager restart, or a
-bridge PipeWire recreated arrives as a ramp rather than a step. The inputs app's streams need no guard: each is
+bridge PipeWire recreated arrives as a ramp rather than a step. The inputs app's streams need no guard for their level: each is
 created at volume zero inside its own PipeWire client, and the manager's first sight of it fades it up to its
-source's trim, so it is never audible before its gain lands and never arrives as a step. Direct hardware clients
+source's trim, so it is never audible before its gain lands and never arrives as a step. (Opening the aux capture
+device is another matter, and does hold the guard; see below.) Direct hardware clients
 still follow the manager's gain enforcement. An AEC-only connection does not need the speaker guard.
 An unpublished playback stream keeps the guard held and schedules another pass a second later while the rest of the
 graph is reconciled and published. A failed command removes readiness status. The guard releases only after playback
@@ -154,7 +155,8 @@ pop landed on `pcm512x_hw_params`, 0.7 s after the unmute, every time). So the i
 keeps a connection to the manager's control socket and holds `set-output-hold` on it for as long as the aux device
 is present and not running, which includes the whole of an idle spell, so the hold is in place before a wake
 begins. The manager says it is awake, to the status file and to its clients, before it rebuilds rather than after;
-the inputs app starts its loopback on that word, alongside the bridges, and lets go once PipeWire reports the
+the inputs app starts its loopback on that word, alongside the bridges (a wake or an idle is the only thing in the
+manager's broadcasts it acts on; a level moving on each detent of the dial is ignored), and lets go once PipeWire reports the
 capture node running (the loopback's stream is listed before the device under it is opened, so the stream is not the
 signal). Letting go runs the pass that unmutes. The hold only delays lifting a guard that is already up: it never
 mutes an open output, it is dropped with the connection that held it, and the manager opens the output regardless

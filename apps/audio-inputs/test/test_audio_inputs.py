@@ -404,11 +404,25 @@ class ManagerLinkTests(unittest.TestCase):
         self.link.hold(True)
         self.link.hold(False)
         self.assertEqual(manager.recv(4096), released)
-        # Anything the manager says is a reason to look at its status now.
+        # The graph waking or going idle is a reason to look at the status
+        # file now; a level moving on every detent of the dial is not.
         self.events.reset_mock()
-        manager.sendall(b'{"event": "state"}\n')
+        def state(idle: bool, level: int) -> bytes:
+            bus = {"sink": "music", "volume": level}
+            return json.dumps({"event": "state", "idle": idle, "music_bus": bus}).encode() + b"\n"
+
+        manager.sendall(state(False, 40))
         self.pump()
         self.events.assert_called_once_with()
+        for level in (45, 50):
+            manager.sendall(state(False, level))
+            self.pump()
+        manager.sendall(b'{"event": "voice_level", "level": 0.2}\nnot json\n')
+        self.pump()
+        self.events.assert_called_once_with()
+        manager.sendall(state(True, 50))
+        self.pump()
+        self.assertEqual(self.events.call_count, 2)
         # The lease died with the connection, so a new one states it again.
         manager.close()
         self.pump()

@@ -212,10 +212,11 @@ keep the HiFiBerry DAC/ADC path clocked and the XVF3800 playback endpoint awake 
 at the wall. After that many seconds with nothing playing — no client stream on any sink (including USB playback), no
 voice session, and the streams of a switched-off source not counting — the audio manager unloads the music and voice
 bus bridges and the AEC reference, the inputs app drops its aux loopback, and the devices suspend. The null sinks stay loaded so Sendspin and LVA keep
-their PULSE_SINK targets, and the wake-word capture path is untouched. Everything rebuilds within about a second of a
+their PULSE_SINK targets, and the wake-word capture path is untouched. Everything rebuilds within about a second and a half of a
 client stream appearing, a voice session opening (the controller's duck/meter request arrives before the first TTS
 audio), the USB host starting to stream, or a route being toggled on. The rebuild happens behind a mute on the output sink,
-held until every fresh bridge stream is seen; each bridge is held at nothing as soon as it is seen (it is usually born there,
+held until every fresh bridge stream is seen and, on a unit with an aux input, until the inputs app has its capture
+running (opening it resets the DAC's clocks, which only a muted output hides; the wait is bounded at three seconds); each bridge is held at nothing as soon as it is seen (it is usually born there,
 the teardown having parked the last one at nothing before unloading it), and faded up to its level
 over a quarter of a second only after that mute has lifted, so the first moment of music after a long quiet spell
 arrives as a ramp rather than a pop, a little delayed. Connections into the music bus are also guarded until their

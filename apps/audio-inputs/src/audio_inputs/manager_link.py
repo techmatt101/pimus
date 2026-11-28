@@ -13,7 +13,11 @@ connection: if this daemon dies the kernel closes the socket and the manager
 lets go at once. The manager bounds it as well, so a device that never starts
 delays a wake and does not silence the amp. Everything the manager broadcasts
 comes back down the same socket, which is how this daemon hears that the
-graph woke without waiting for its next look.
+graph woke without waiting for its next look. Most of what it broadcasts is
+not for this daemon, though: a level moving on every detent of the dial is
+not a reason to look at anything, and a look can cost processes (the USB
+input asks ALSA whether its host is streaming). Only the graph going idle or
+waking, or the bus changing, is passed on.
 """
 
 from __future__ import annotations
@@ -24,12 +28,16 @@ import selectors
 import socket
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable, cast
 
 
 LOG = logging.getLogger(__name__)
 
 RECONNECT_SECONDS = 1.0
+
+# The manager's state is a line of about a kilobyte; one that grows past this
+# without a newline is not the manager.
+MAX_BUFFER_BYTES = 256 * 1024
 
 
 class ManagerLink:
@@ -45,6 +53,9 @@ class ManagerLink:
         self._socket: socket.socket | None = None
         self._holding: bool | None = None
         self._retry_at = 0.0
+        self._buffer = b""
+        # What the last state line said that this daemon acts on.
+        self._seen: tuple[object, object] | None = None
 
     def hold(self, active: bool) -> None:
         """Say whether the output should stay shut. Sent when it changes, and
@@ -77,6 +88,8 @@ class ManagerLink:
     def close(self) -> None:
         connection = self._socket
         self._socket = None
+        self._buffer = b""
+        self._seen = None
         if connection is None:
             return
         try:
@@ -103,11 +116,35 @@ class ManagerLink:
             return
         except OSError:
             data = b""
-        if not data:
+        self._buffer += data
+        if not data or len(self._buffer) > MAX_BUFFER_BYTES:
             # The manager went away, and the lease with it; the next
             # connection states it again.
             self.close()
             return
-        # What the manager says is read from its status file, which it writes
-        # before it broadcasts; a line here only means now is the time to look.
-        self._on_event()
+        *lines, self._buffer = self._buffer.split(b"\n")
+        seen = self._seen
+        for line in lines:
+            seen = _acted_on(line) or seen
+        if seen != self._seen:
+            self._seen = seen
+            # What the manager says is read from its status file, which it
+            # writes before it broadcasts; this only says now is the time.
+            self._on_event()
+
+
+def _acted_on(line: bytes) -> tuple[object, object] | None:
+    """The part of a state line this daemon acts on: whether the graph is
+    idle and which bus is published. None for any other line."""
+    try:
+        event: object = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(event, dict):
+        return None
+    document = cast(dict[str, Any], event)
+    if document.get("event") != "state":
+        return None
+    bus: object = document.get("music_bus")
+    sink: object = cast(dict[str, Any], bus).get("sink") if isinstance(bus, dict) else None
+    return document.get("idle"), sink

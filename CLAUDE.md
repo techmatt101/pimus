@@ -85,6 +85,8 @@ Keep these boundaries clear:
 - `smartamp-audio-inputs` is a third Python daemon, deployed only on a unit
   with a local input. It brings the aux line-in and the USB gadget's capture
   onto the music bus as tagged client streams, and holds no level of its own.
+  Its one word to the manager is a hold on the output while the aux capture
+  is opening (see Hardware constraints).
 - Linux Voice Assistant and Sendspin are external upstream applications
   installed and configured by Ansible; do not duplicate their logic locally.
 
