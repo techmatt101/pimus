@@ -776,8 +776,10 @@ by one field — `state.panel`, one of `lit`, `dim`, and `off`:
 
 **Standby** is about your hands, not the room. Three minutes after the last key
 press, dial turn, strip tap, or live Assist pipeline, the panel dims to a
-quarter of its brightness — music can still be playing; the strip stays
-readable. It is a display state only: the audio manager is not told, and its
+quarter of its brightness, fading down over 3s rather than stepping — music can
+still be playing; the strip stays readable. Waking fades back up in a quarter
+of a second, quick enough to read as instant but without the glare of a jump in
+a dark room; waking from sleep is not faded at all. It is a display state only: the audio manager is not told, and its
 [idle teardown](configuration.md#audio) follows the
 quiet spell on its own, on this unit as on one with no deck.
 
@@ -828,6 +830,8 @@ export const SLEEP = {
   standbyMilliseconds: 3 * 60_000,   // idle time before dim
   sleepMilliseconds: 5 * 60_000,     // empty-room time before panel + USB power off
   dimPercent: 25,                    // dimmed brightness, as a percentage of the lit level
+  dimFadeMilliseconds: 3_000,        // how long dimming takes
+  wakeFadeMilliseconds: 250,         // how long waking from dim takes; waking from sleep lands at once
 } as const
 ```
 

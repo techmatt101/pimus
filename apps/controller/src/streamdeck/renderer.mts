@@ -7,10 +7,13 @@ import {STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
 import {KEY_SIZE, type Tile, type TileHost,} from './tile.mjs'
 import type {ControlModel} from '../state.mjs'
+import type {PanelState} from '../types.mjs'
 
 const FORMAT = {format: 'rgba'} as const
 
 const REPAINT_THROTTLE_MILLISECONDS = 50
+const DIM_FRAME_MILLISECONDS = 100
+const WAKE_FRAME_MILLISECONDS = 30
 
 // The deck can drop what it is sent in the seconds after it opens (seen at boot,
 // as the USB ports are powered), and only changed regions follow, so a face that
@@ -21,6 +24,8 @@ export interface DeckRendererOptions {
     layout: StreamDeckLayout
     model: ControlModel
     dimPercent?: number
+    dimFadeMilliseconds?: number
+    wakeFadeMilliseconds?: number
     logger?: Pick<Console, 'error'>
 }
 
@@ -28,6 +33,8 @@ export class DeckRenderer {
     readonly layout: StreamDeckLayout
     readonly #model: ControlModel
     readonly #dimFraction: number
+    readonly #dimFadeMilliseconds: number
+    readonly #wakeFadeMilliseconds: number
     readonly #logger: Pick<Console, 'error'>
     #deck: StreamDeck | null = null
     #asleep = false
@@ -38,6 +45,8 @@ export class DeckRenderer {
     #allDirty = false
     #pump: Promise<void> | null = null
     #lastBrightness: number | null = null
+    #panel: PanelState
+    #fade: { from: number; startedAt: number; milliseconds: number; timer: NodeJS.Timeout } | null = null
     #pageIndex = 0
     readonly #mounted = new Map<number, Tile>()
     #detachControls: Array<() => void> = []
@@ -50,13 +59,24 @@ export class DeckRenderer {
     #lastStripFrame: Buffer | null = null
     #settleRepaint: NodeJS.Timeout | null = null
 
-    constructor({layout, model, dimPercent = SLEEP.dimPercent, logger = console}: DeckRendererOptions) {
+    constructor({
+        layout,
+        model,
+        dimPercent = SLEEP.dimPercent,
+        dimFadeMilliseconds = SLEEP.dimFadeMilliseconds,
+        wakeFadeMilliseconds = SLEEP.wakeFadeMilliseconds,
+        logger = console,
+    }: DeckRendererOptions) {
         this.layout = layout
         this.#model = model
         this.#dimFraction = Math.min(100, Math.max(0, dimPercent)) / 100
+        this.#dimFadeMilliseconds = dimFadeMilliseconds
+        this.#wakeFadeMilliseconds = wakeFadeMilliseconds
         this.#logger = logger
         this.#asleep = model.state.panel === 'off'
+        this.#panel = model.state.panel
         this.#model.subscribe(() => {
+            this.#followPanel()
             const wasAsleep = this.#asleep
             void this.#applyAwake()
             if (!this.#asleep && this.#asleep === wasAsleep) void this.#applyBrightness()
@@ -165,8 +185,44 @@ export class DeckRenderer {
     #brightnessTarget(): number {
         const {panel, brightness} = this.#model.state
         if (panel === 'off') return 0
-        if (panel === 'dim') return Math.max(1, Math.round(brightness * this.#dimFraction))
-        return brightness
+        const settled = panel === 'dim' ? Math.max(1, Math.round(brightness * this.#dimFraction)) : brightness
+        const fade = this.#fade
+        if (!fade) return settled
+        return Math.round(fade.from + (settled - fade.from) * this.#fadeProgress(fade))
+    }
+
+    // Dimming fades slowly and waking from dim quickly; sleep and waking from it land at once.
+    #followPanel(): void {
+        const panel = this.#model.state.panel
+        if (panel === this.#panel) return
+        const was = this.#panel
+        this.#panel = panel
+        this.#stopFade()
+        if (was === 'lit' && panel === 'dim') this.#startFade(this.#dimFadeMilliseconds, DIM_FRAME_MILLISECONDS)
+        if (was === 'dim' && panel === 'lit') this.#startFade(this.#wakeFadeMilliseconds, WAKE_FRAME_MILLISECONDS)
+    }
+
+    #startFade(milliseconds: number, frameMilliseconds: number): void {
+        if (milliseconds <= 0) return
+        const timer = setInterval(() => this.#fadeFrame(), frameMilliseconds)
+        timer.unref()
+        this.#fade = {from: this.#lastBrightness ?? this.#model.state.brightness, startedAt: this.#now(), milliseconds, timer}
+    }
+
+    #fadeFrame(): void {
+        const fade = this.#fade
+        if (fade && this.#fadeProgress(fade) >= 1) this.#stopFade()
+        void this.#applyBrightness()
+    }
+
+    #fadeProgress({startedAt, milliseconds}: { startedAt: number; milliseconds: number }): number {
+        return Math.min(1, (this.#now() - startedAt) / milliseconds)
+    }
+
+    #stopFade(): void {
+        if (!this.#fade) return
+        clearInterval(this.#fade.timer)
+        this.#fade = null
     }
 
     #currentPage(): StreamDeckPage | undefined {

@@ -3,6 +3,8 @@ export const SLEEP = {
     standbyMilliseconds: 3 * 60_000, // idle time before the panel dims
     sleepMilliseconds: 5 * 60_000, // empty-room time before the panel and USB power switch off
     dimPercent: 25, // dimmed brightness, as a percentage of the lit level
+    dimFadeMilliseconds: 3_000, // how long dimming takes
+    wakeFadeMilliseconds: 250, // how long waking from dim takes; waking from sleep lands at once
 } as const
 
 export const BRIGHTNESS = {
