@@ -409,8 +409,10 @@ publishes no releases); review the diff, run `make test`, then provision to
 roll the Pi forward. `respeaker_firmware_version` pins the microphone array's
 firmware the same way, with two differences: `make update-versions` checksums
 the published images but never moves it, and provisioning only reports an array
-running something else. `make firmware LIMIT=<unit>` flashes one unit, and
-`make tune` follows it — see [xvf3800](xvf3800.md#firmware). The upstream setup script installs its declared Python dependencies into
+running something else. `make firmware LIMIT=<unit>` flashes one unit, and on
+an XVF3800 `make tune` follows it — see [xvf3800](xvf3800.md#firmware). The
+default is an XVF3800 version; a unit with a ReSpeaker Lite pins its own beside
+`respeaker_board` ([respeaker-lite](respeaker-lite.md#firmware)). The upstream setup script installs its declared Python dependencies into
 `/opt/smartamp/linux-voice-assistant/.venv`; no container runtime is used.
 `voice_assistant_wake_model` defaults to `okay_nabu`. Custom OpenWakeWord model
 files can be placed in `/var/lib/smartamp/lva/wakewords` and selected by name.

@@ -203,12 +203,16 @@ tests inside the app that owns them.
   them all and is the only way the generated vars file is written; never
   hand-edit it, and never point a download at a moving branch.
 - Device firmware is pinned too, and provisioning never changes it. The
-  XVF3800's is `respeaker_firmware_version`, whose images
-  `make update-versions` checksums into the generated vars file without ever
-  moving the version: the echo canceller's measured set belongs to the
-  firmware it was measured on, so the pin moves by hand, one unit's
-  `host_vars` first, with `make firmware LIMIT=<unit>` and then
-  `make tune LIMIT=<unit>`. The Stream Deck's is `streamdeck_firmware_version`,
+  microphone array's is `respeaker_firmware_version`, whose images
+  `make update-versions` checksums into the generated vars file, by array,
+  without ever moving the version: the echo canceller's measured set belongs
+  to the firmware it was measured on, so the pin moves by hand, one unit's
+  `host_vars` first, with `make firmware LIMIT=<unit>` and then, on an
+  XVF3800, `make tune LIMIT=<unit>`. The default is an XVF3800 version; a Lite
+  unit pins its own beside `respeaker_board`, and preflight refuses one that
+  does not. Both arrays' versions are read from the USB descriptor
+  (`files/scripts/usb-firmware-version.sh`), never through `xvf_host`, so one
+  reader serves both. The Stream Deck's is `streamdeck_firmware_version`,
   a record only, since nothing but Elgato's app can flash a deck. The end of a
   provision (`tasks/firmware.yml`) and `smartamp-doctor` warn when a device
   reports something else; neither fails, and neither flashes. Do not fold the
@@ -763,7 +767,8 @@ controller opens whichever USB ids it is given.
   USB, and a WS2812 the USB firmware releases at boot. A Lite unit keeps
   `respeaker_led_enabled` off — preflight refuses it on — and gets no
   `xvf_host`, no ring, and no listening ripples. Do not add a Lite LED driver
-  or DSP reader; there is no interface to build one on.
+  or DSP reader; there is no interface to build one on. Its firmware is
+  pinned, checked, and flashed like the XVF3800's, with no tuning to follow.
 - **ReSpeaker XVF3800** (`respeaker_board: xvf3800`, the default):
   `docs/xvf3800.md` is the guide — the pipeline, what the Pi sees, which module
   owns each part, the AEC health check, the measurement traps, the wake-word

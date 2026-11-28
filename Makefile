@@ -151,14 +151,15 @@ tune: ## Measure one amp's echo canceller and recommend its tuning (loud; LIMIT=
 	@[ -n "$(LIMIT)" ] || { echo "make tune plays loud noise in the room: name one unit, e.g. make tune LIMIT=office-amp"; exit 2; }
 	node tools/e2e/src/tune.mjs --limit $(LIMIT) $(TUNE_ARGS)
 
-# Flashes one amp's XVF3800 microphone array to the firmware its inventory
-# pins (respeaker_firmware_version), from the image make update-versions
-# checksummed. Provisioning and the doctor only report a mismatch; this is the
-# one command that changes it. The array reboots, the voice assistant and the
-# controller are stopped while it flashes, and the unit's echo-canceller
-# values then belong to the firmware it used to run, so make tune follows.
-# That is why it refuses to run without LIMIT naming one unit. Nothing here
-# flashes a Stream Deck: Elgato updates one only through its own app.
+# Flashes one amp's microphone array - an XVF3800 or a ReSpeaker Lite - to the
+# firmware its inventory pins (respeaker_firmware_version), from the image
+# make update-versions checksummed. Provisioning and the doctor only report a
+# mismatch; this is the one command that changes it. The array reboots, the
+# voice assistant (and on an XVF3800 the controller) is stopped while it
+# flashes, and an XVF3800's echo-canceller values then belong to the firmware
+# it used to run, so make tune follows. That is why it refuses to run without
+# LIMIT naming one unit. Nothing here flashes a Stream Deck: Elgato updates
+# one only through its own app.
 firmware: ## Flash one amp's microphone array to its pinned firmware (LIMIT=<unit> required)
 	@[ -n "$(LIMIT)" ] || { echo "make firmware flashes one microphone array and is followed by make tune: name one unit, e.g. make firmware LIMIT=office-amp"; exit 2; }
 	ansible-playbook ansible/playbooks/firmware.yml --limit $(LIMIT)

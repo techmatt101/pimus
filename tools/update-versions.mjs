@@ -11,10 +11,11 @@
 //     releases or tags, so the pin is the latest master commit plus per-file
 //     sha256 checksums, generated into ansible/roles/smartamp/vars/main.yml.
 //
-// The array's firmware images live in that same repository, so every one
-// published at the pinned commit is checksummed into the same file. Which one
-// a unit should run is respeaker_firmware_version in the inventory, and that
-// is deliberately not moved here: flashing an array (make firmware) means
+// The microphone arrays' firmware images are checksummed into the same file,
+// by array: the XVF3800's from that same repository and commit, the ReSpeaker
+// Lite's from its own repository's latest master commit. Which one a unit
+// should run is respeaker_firmware_version in the inventory, and that is
+// deliberately not moved here: flashing an array (make firmware) means
 // measuring its echo canceller again (make tune), so the version changes by
 // hand. A newer image is reported, not adopted.
 //
@@ -42,10 +43,23 @@ const RESPEAKER_FILES = [
     'transport_config.yaml',
     'dfu_cmds.yaml',
 ]
-// The USB build at 16 kHz with two capture channels, which is what the capture
-// channel map and the echo reference assume. The 48 kHz and six-channel
-// variants carry a suffix after the version and are left out.
-const RESPEAKER_FIRMWARE = /^xmos_firmwares\/usb\/(?:old_firmwares\/)?respeaker_xvf3800_usb_dfu_firmware_v(\d+\.\d+\.\d+)\.bin$/
+// The firmware a Pi can use, by the array's name in roles/smartamp/vars/boards.yml:
+// the USB build at 16 kHz with two capture channels, which is what the capture
+// channel map and the echo reference assume. Variants carry a suffix after the
+// version (the XVF3800's 48 kHz and six-channel builds) or a different prefix
+// (the Lite's I2S builds, which are no sound card at all) and are left out.
+const FIRMWARE_SOURCES = [
+    {
+        board: 'xvf3800',
+        repository: RESPEAKER_REPO,
+        image: /^xmos_firmwares\/usb\/(?:old_firmwares\/)?respeaker_xvf3800_usb_dfu_firmware_v(\d+\.\d+\.\d+)\.bin$/,
+    },
+    {
+        board: 'lite',
+        repository: 'respeaker/ReSpeaker_Lite',
+        image: /^xmos_firmwares\/respeaker_lite_usb_dfu_firmware_v(\d+\.\d+\.\d+)\.bin$/,
+    },
+]
 
 async function fetchOk(url, accept) {
     const response = await fetch(url, {headers: {accept, 'user-agent': 'pimus-update-versions'}})
@@ -80,32 +94,45 @@ async function pinInventory(key, version) {
     return true
 }
 
-const rawRespeakerFile = async (commit, path) =>
-    Buffer.from(await (await fetchOk(`https://raw.githubusercontent.com/${RESPEAKER_REPO}/${commit}/${path}`, '*/*')).arrayBuffer())
+const rawFile = async (repository, commit, path) =>
+    Buffer.from(await (await fetchOk(`https://raw.githubusercontent.com/${repository}/${commit}/${path}`, '*/*')).arrayBuffer())
 
 const sha256 = (body) => createHash('sha256').update(body).digest('hex')
 
 const compareVersions = (left, right) =>
     left.localeCompare(right, undefined, {numeric: true})
 
-async function respeakerFirmwareImages(commit) {
-    const tree = await fetchJson(`https://api.github.com/repos/${RESPEAKER_REPO}/git/trees/${commit}?recursive=1`)
+const masterCommit = async (repository) =>
+    (await fetchJson(`https://api.github.com/repos/${repository}/commits/master`)).sha
+
+/** Every image a source publishes at a commit, oldest first, each with the commit-pinned URL it is fetched from. */
+async function firmwareImages({repository, image}, commit) {
+    const tree = await fetchJson(`https://api.github.com/repos/${repository}/git/trees/${commit}?recursive=1`)
     const images = []
     for (const {path} of tree.tree) {
-        const version = path.match(RESPEAKER_FIRMWARE)?.[1]
-        if (version) images.push({version, path, sha256: sha256(await rawRespeakerFile(commit, path))})
+        const version = path.match(image)?.[1]
+        if (!version) continue
+        images.push({
+            version,
+            url: `https://raw.githubusercontent.com/${repository}/${commit}/${path}`,
+            sha256: sha256(await rawFile(repository, commit, path)),
+        })
     }
     return images.sort((left, right) => compareVersions(left.version, right.version))
 }
 
-/** The generated file is a pure function of the commit, so it is rebuilt and compared rather than patched. */
+/** The generated file is a pure function of the commits, so it is rebuilt and compared rather than patched. */
 async function pinRespeaker() {
-    const commit = (await fetchJson(`https://api.github.com/repos/${RESPEAKER_REPO}/commits/master`)).sha
+    const commit = await masterCommit(RESPEAKER_REPO)
     const checksums = []
     for (const name of RESPEAKER_FILES) {
-        checksums.push(`  ${name}: "${sha256(await rawRespeakerFile(commit, `host_control/rpi_64bit/${name}`))}"`)
+        checksums.push(`  ${name}: "${sha256(await rawFile(RESPEAKER_REPO, commit, `host_control/rpi_64bit/${name}`))}"`)
     }
-    const images = await respeakerFirmwareImages(commit)
+    const firmware = []
+    for (const source of FIRMWARE_SOURCES) {
+        const sourceCommit = source.repository === RESPEAKER_REPO ? commit : await masterCommit(source.repository)
+        firmware.push({board: source.board, images: await firmwareImages(source, sourceCommit)})
+    }
     const generated = [
         '---',
         '# Generated by tools/update-versions.mjs (make update-versions); do not edit.',
@@ -114,40 +141,53 @@ async function pinRespeaker() {
         `respeaker_host_control_commit: "${commit}"`,
         'respeaker_host_control_checksums:',
         ...checksums,
-        '# Every XVF3800 USB firmware image (16 kHz, two capture channels) published',
-        '# at that commit. respeaker_firmware_version in the inventory names the one',
+        '# Every USB firmware image (16 kHz, two capture channels) each array\'s',
+        '# repository publishes, keyed by respeaker_board and then by version, at a',
+        '# pinned commit. respeaker_firmware_version in the inventory names the one',
         '# a unit should run, and make firmware flashes it.',
         'respeaker_firmware_images:',
-        ...images.flatMap((image) => [
-            `  "${image.version}":`,
-            `    path: "${image.path}"`,
-            `    sha256: "${image.sha256}"`,
+        ...firmware.flatMap(({board, images}) => [
+            `  ${board}:`,
+            ...images.flatMap((image) => [
+                `    "${image.version}":`,
+                `      url: "${image.url}"`,
+                `      sha256: "${image.sha256}"`,
+            ]),
         ]),
         '',
     ].join('\n')
+    const count = firmware.reduce((total, {images}) => total + images.length, 0)
     const current = await readFile(GENERATED_VARS, 'utf8').catch(() => '')
     if (current === generated) {
         console.log(`respeaker_host_control_commit: ${commit.slice(0, 12)} is already the latest`)
     } else {
         await mkdir(dirname(GENERATED_VARS), {recursive: true})
         await writeFile(GENERATED_VARS, generated)
-        console.log(`respeaker_host_control_commit: -> ${commit.slice(0, 12)} (${RESPEAKER_FILES.length} checksums, ${images.length} firmware images)`)
+        console.log(`respeaker_host_control_commit: -> ${commit.slice(0, 12)} (${RESPEAKER_FILES.length} checksums, ${count} firmware images)`)
     }
-    return images
+    return firmware
 }
 
 /** Reports the array firmware pin without moving it: a flash is followed by a loud re-measurement. */
-async function reportRespeakerFirmware(images) {
-    const pinned = (await readFile(INVENTORY, 'utf8')).match(/^respeaker_firmware_version: "([^"]*)"$/m)?.[1]
-    if (pinned === undefined) throw new Error(`respeaker_firmware_version not found in ${INVENTORY}`)
-    const latest = images.at(-1)?.version
-    if (!images.some((image) => image.version === pinned)) {
-        console.log(`respeaker_firmware_version: ${pinned} is not published at the pinned commit; preflight will refuse it`)
-    } else if (latest === pinned) {
-        console.log(`respeaker_firmware_version: ${pinned} is already the latest`)
-    } else {
-        console.log(`respeaker_firmware_version: ${pinned} is pinned and ${latest} is published`)
-        console.log('  (not changed here: set it by hand, then make firmware and make tune on each unit)')
+async function reportRespeakerFirmware(firmware) {
+    const inventory = await readFile(INVENTORY, 'utf8')
+    const defaultBoard = inventory.match(/^respeaker_board: "?([a-z0-9]+)"?$/m)?.[1]
+    const pinned = inventory.match(/^respeaker_firmware_version: "([^"]*)"$/m)?.[1]
+    if (defaultBoard === undefined || pinned === undefined) {
+        throw new Error(`respeaker_board and respeaker_firmware_version not found in ${INVENTORY}`)
+    }
+    for (const {board, images} of firmware) {
+        const latest = images.at(-1)?.version ?? 'nothing'
+        if (board !== defaultBoard) {
+            console.log(`respeaker_firmware_version (${board}): ${latest} is published; a ${board} unit pins it in its host_vars`)
+        } else if (!images.some((image) => image.version === pinned)) {
+            console.log(`respeaker_firmware_version (${board}): ${pinned} is not published at the pinned commit; preflight will refuse it`)
+        } else if (latest === pinned) {
+            console.log(`respeaker_firmware_version (${board}): ${pinned} is already the latest`)
+        } else {
+            console.log(`respeaker_firmware_version (${board}): ${pinned} is pinned and ${latest} is published`)
+            console.log('  (not changed here: set it by hand, then make firmware and make tune on each unit)')
+        }
     }
 }
 

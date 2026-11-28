@@ -101,16 +101,17 @@
 
 # The pin is only useful if "make firmware" can act on it: a version with no
 # checksummed image (vars/main.yml, written by make update-versions) could be
-# warned about for ever and never flashed. Only an array with a host-control
-# interface is read or flashed at all.
+# warned about for ever and never flashed. The two arrays do not share
+# versions, so a unit that names the other array has to name its firmware too.
 - name: Check the pinned ReSpeaker firmware is one that can be flashed
   ansible.builtin.assert:
-    that: (respeaker_firmware_version | string) in respeaker_firmware_images
+    that: (respeaker_firmware_version | string) in (respeaker_firmware_images[respeaker_board] | default({}))
     fail_msg: >-
       respeaker_firmware_version is "{{ respeaker_firmware_version }}", which is
-      not one of the images make update-versions checksummed:
-      {{ respeaker_firmware_images.keys() | join(', ') }}.
-  when: smartamp_respeaker_caps.host_control | bool
+      not one of the {{ smartamp_respeaker_caps.label }} images make
+      update-versions checksummed:
+      {{ (respeaker_firmware_images[respeaker_board] | default({})).keys() | join(', ') }}.
+      Set it in this unit's host_vars beside respeaker_board.
 
 # The ring is painted over USB vendor commands the XVF3800 firmware answers. An
 # array without that interface would leave the controller retrying a device it

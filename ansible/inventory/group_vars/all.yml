@@ -156,16 +156,19 @@ smartamp_aux_match: "HiFiBerry|snd_rpi_hifiberry|soc_sound"
 # USB ids, the doctor's check, whether xvf_host is installed - is read from
 # roles/smartamp/vars/boards.yml. See docs/xvf3800.md and docs/respeaker-lite.md.
 respeaker_board: xvf3800
-# The firmware an XVF3800 array should be running. Provisioning and
-# smartamp-doctor read the array's own answer and name a unit whose array
-# differs, but neither flashes it: "make firmware LIMIT=<unit>" does, one unit
-# at a time, from the image make update-versions checksummed for this version
-# (respeaker_firmware_images in roles/smartamp/vars/main.yml lists them). The
-# echo canceller's measured values below belong to the firmware they were
-# measured on, so a flash is followed by "make tune" on that unit - which is
-# also why make update-versions reports a newer image and leaves this alone.
-# A unit goes first by overriding it in its host_vars. The Lite has no host
-# control and is never flashed from here. See docs/xvf3800.md.
+# The firmware the array should be running: an XVF3800's here, since that is
+# the default array. Provisioning and smartamp-doctor read the version the
+# array declares over USB and name a unit whose array differs, but neither
+# flashes it: "make firmware LIMIT=<unit>" does, one unit at a time, from the
+# image make update-versions checksummed for this version
+# (respeaker_firmware_images in roles/smartamp/vars/main.yml lists them by
+# array). The echo canceller's measured values below belong to the firmware
+# they were measured on, so flashing an XVF3800 is followed by "make tune" on
+# that unit - which is also why make update-versions reports a newer image and
+# leaves this alone. A unit goes first by overriding it in its host_vars. The
+# two arrays share no versions, so a unit that sets respeaker_board to lite
+# sets this beside it (to "2.0.7" today) or preflight refuses it by name. See
+# docs/xvf3800.md and docs/respeaker-lite.md.
 respeaker_firmware_version: "2.0.10"
 # The three settings below default to the chosen array's own row in boards.yml
 # and rarely need touching; override them only if a firmware exposes different

@@ -44,9 +44,12 @@ In the unit's `host_vars`:
 ```yaml
 respeaker_board: lite
 respeaker_led_enabled: false
+respeaker_firmware_version: "2.0.7"
 ```
 
-Then `make provision LIMIT=<unit>`. Provisioning removes the XVF3800 host tool
+The third line is there because the two arrays share no firmware versions:
+the default pin is an XVF3800's, and preflight refuses a Lite left on it, with
+the Lite's images listed. Then `make provision LIMIT=<unit>`. Provisioning removes the XVF3800 host tool
 and its udev rule, points the device match and the capture channel at the Lite,
 and `smartamp-doctor` looks for `2886:0019` on the bus. Placement matters more
 than on the four-microphone array: the Lite is directional, so face the
@@ -75,12 +78,39 @@ in the Lite's jack should carry the music), and the firmware is the second.
 Seeed publishes the USB firmware as a DFU image in the
 [reSpeaker_Lite](https://github.com/respeaker/reSpeaker_Lite) repository and
 flashes it with `dfu-util`; the board must be on the USB-C port beside the
-3.5 mm jack for that. This recipe does not flash a Lite, and has no version to
-check one against: `make firmware` and the firmware pin are the
-[XVF3800's](xvf3800.md#firmware), whose host control reports what it runs. If a unit's Lite is on
-an older build, note that v2.0.6 is where the LED was released and v2.0.7 adds
-support for a newer flash part; the wiki's FAQ says a board that does not
-appear as a sound device at all is on the I2S build or below v2.0.5.
+3.5 mm jack for that, which is the port a Pi uses it through anyway.
+
+A Lite's firmware is pinned, checked, and flashed exactly as
+[an XVF3800's is](xvf3800.md#firmware), with the same four commands:
+`respeaker_firmware_version` in the unit's `host_vars` names the version,
+`make update-versions` checksums the USB image Seeed publishes (one today,
+v2.0.7; the I2S builds are left out), the end of a provision and
+`smartamp-doctor` warn when the array reports something else, and
+`make firmware LIMIT=<unit>` flashes it with Seeed's documented
+`dfu-util -R -e -a 1 -D <image>`. The Lite has no host control to ask, but it
+does not need one: the checks read the version from the USB descriptor's
+`bcdDevice`, which Seeed's DFU guide shows as `ver=0205` on v2.0.5 and
+`dfu-util -l` prints. There is no `make tune` to follow a Lite's flash, since
+its DSP cannot be measured from the Pi.
+
+None of this has been run against a Lite, because no amp has one. Three things
+to expect the first time:
+
+- Seeed's guide says to restart the board after flashing, where the XVF3800's
+  says `-R` restarts it. If `make firmware` ends with the array still on its old
+  version, unplug it, plug it back in, and run `make doctor`.
+- A board on the I2S build is not a sound card, and may not report a version
+  the checks recognise. Seeed says the USB build is the default on a bare
+  Lite, and that the XIAO ESP32-S3 needs the I2S one, so a board bought with a
+  XIAO fitted may arrive on I2S and need its first flash done by hand from the
+  guide.
+- The `bcdDevice` reading is taken from Seeed's guide, not from a board.
+
+If a unit's Lite is on an older build, note that v2.0.6 is where the LED was
+released and v2.0.7 adds support for a newer flash part; the wiki's FAQ says a
+board that does not appear as a sound device at all is on the I2S build or
+below v2.0.5. Seeed has removed the older USB images from the repository, so
+v2.0.7 is the only version that can be pinned.
 
 ## References
 

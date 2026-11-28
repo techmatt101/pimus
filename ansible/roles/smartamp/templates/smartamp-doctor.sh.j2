@@ -96,25 +96,17 @@ lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp
 {% else %}
 lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp_respeaker_caps.label ~ ' connected') | quote }} || warn {{ ('Optional ' ~ smartamp_respeaker_caps.label ~ ' (' ~ respeaker_usb_id ~ ') is not connected') | quote }}
 {% endif %}
-{% if voice_assistant_enabled and smartamp_respeaker_caps.host_control %}
 {# Firmware is pinned in inventory and never flashed by provisioning. A unit
-   whose array differs works, but its echo-canceller values were measured on
-   the pinned firmware, so say which command settles it. The controller shares
-   the control endpoint and can garble one answer, hence the second ask. #}
-RESPEAKER_FIRMWARE=''
-for _ in 1 2 3; do
-    RESPEAKER_FIRMWARE="$(/usr/local/bin/xvf_host VERSION 2>/dev/null | sed -n 's/^VERSION  *\([0-9][0-9]*\)  *\([0-9][0-9]*\)  *\([0-9][0-9]*\).*/\1.\2.\3/p')"
-    [ -n "$RESPEAKER_FIRMWARE" ] && break
-    sleep 1
-done
-if [ -z "$RESPEAKER_FIRMWARE" ]; then
-    warn {{ (smartamp_respeaker_caps.label ~ ' firmware could not be read; inventory pins ' ~ respeaker_firmware_version) | quote }}
-elif [ "$RESPEAKER_FIRMWARE" = {{ respeaker_firmware_version | string | quote }} ]; then
-    pass "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE, as pinned"
-else
-    warn "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE but inventory pins {{ respeaker_firmware_version }}: make firmware LIMIT={{ inventory_hostname }}, then make tune LIMIT={{ inventory_hostname }}"
+   whose array differs works, but an XVF3800's echo-canceller values were
+   measured on the pinned firmware, so say which commands settle it. An array
+   that is not on the bus has already been reported above. #}
+if RESPEAKER_FIRMWARE="$({{ (smartamp_app_dir ~ '/usb-firmware-version.sh') | quote }} {{ smartamp_respeaker_caps.usb_vendor_id | quote }} {{ smartamp_respeaker_caps.usb_product_id | quote }} 2>/dev/null)"; then
+    if [ "$RESPEAKER_FIRMWARE" = {{ respeaker_firmware_version | string | quote }} ]; then
+        pass "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE, as pinned"
+    else
+        warn "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE but inventory pins {{ respeaker_firmware_version }}: make firmware LIMIT={{ inventory_hostname }}{{ (', then make tune LIMIT=' ~ inventory_hostname) if smartamp_respeaker_caps.host_control else '' }}"
+    fi
 fi
-{% endif %}
 {% if streamdeck_enabled %}
 lsusb 2>/dev/null | grep -qi '0fd9:0084' && pass 'Elgato Stream Deck+ connected' || fail 'Required Elgato Stream Deck+ is not connected'
 {# Nothing here can flash a deck: Elgato updates one only through its own app.

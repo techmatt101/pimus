@@ -1,6 +1,6 @@
 ---
 # Provisioning checks the firmware of the two USB devices it cannot build
-# itself, and never changes it. The array's is pinned by
+# itself, and never changes it. The array's - either array's - is pinned by
 # respeaker_firmware_version and flashed by "make firmware LIMIT=<unit>"
 # (flash_respeaker.yml), kept out of this run because a flash reboots the
 # array and leaves the unit's echo-canceller values measured on firmware it no
@@ -12,21 +12,16 @@
 # Both reads are safe beside the running controller and run in check mode too,
 # so "make check" reports the same thing.
 
-# The controller shares the array's control endpoint from its own process, and
-# an answer read between its exchanges can be the wrong one (docs/xvf3800.md),
-# so the read is repeated until it looks like a version.
+# Either array declares its firmware in its USB descriptor, so one reader
+# serves both and needs neither xvf_host nor the voice assistant installed.
 - name: Read the ReSpeaker firmware version
-  ansible.builtin.command: /usr/local/bin/xvf_host VERSION
+  ansible.builtin.command: >-
+    {{ smartamp_app_dir }}/usb-firmware-version.sh
+    {{ smartamp_respeaker_caps.usb_vendor_id }} {{ smartamp_respeaker_caps.usb_product_id }}
   register: smartamp_respeaker_firmware_read
-  until: (smartamp_respeaker_firmware_read.stdout | default('')) is search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
-  retries: 3
-  delay: 2
   changed_when: false
   failed_when: false
   check_mode: false
-  when:
-    - voice_assistant_enabled | bool
-    - smartamp_respeaker_caps.host_control | bool
 
 - name: Read the Stream Deck firmware version
   ansible.builtin.command: "{{ smartamp_app_dir }}/smartamp_deck_firmware.py"
@@ -44,19 +39,19 @@
         + ([streamdeck_finding] if streamdeck_finding else [])
       }}
   vars:
-    # "VERSION 2 0 10" after the tool's own line about the device it found.
-    respeaker_running: >-
-      {{ smartamp_respeaker_firmware_read.stdout | default('')
-         | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+') | default('', true)
-         | regex_findall('[0-9]+') | join('.') }}
+    respeaker_running: "{{ smartamp_respeaker_firmware_read.stdout | default('') | trim }}"
+    # Only an array with host control has an echo canceller this recipe can
+    # measure, so only that one is sent on to make tune.
+    respeaker_fix: >-
+      {{ 'run "make firmware LIMIT=' ~ inventory_hostname ~ '"'
+         ~ (', then "make tune LIMIT=' ~ inventory_hostname ~ '"' if (smartamp_respeaker_caps.host_control | bool) else '') }}
     respeaker_finding: >-
       {{
-        '' if smartamp_respeaker_firmware_read is skipped
-        else (smartamp_respeaker_caps.label ~ ' firmware could not be read (asleep or unplugged?); pinned at ' ~ respeaker_firmware_version)
-          if not respeaker_running
+        (smartamp_respeaker_caps.label ~ ' firmware could not be read (asleep or unplugged?); pinned at ' ~ respeaker_firmware_version)
+          if (smartamp_respeaker_firmware_read.rc | default(1)) != 0 or not respeaker_running
         else '' if respeaker_running == (respeaker_firmware_version | string)
         else (smartamp_respeaker_caps.label ~ ' firmware is ' ~ respeaker_running ~ ' but inventory pins ' ~ respeaker_firmware_version
-              ~ ': run "make firmware LIMIT=' ~ inventory_hostname ~ '", then "make tune LIMIT=' ~ inventory_hostname ~ '"')
+              ~ ': ' ~ respeaker_fix)
       }}
     streamdeck_running: "{{ smartamp_streamdeck_firmware_read.stdout | default('') | trim }}"
     streamdeck_finding: >-

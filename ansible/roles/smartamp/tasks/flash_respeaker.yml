@@ -1,15 +1,19 @@
 ---
 # "make firmware LIMIT=<unit>" (playbooks/firmware.yml): flash one unit's
-# XVF3800 to the image respeaker_firmware_version pins. Provisioning only
-# reports a mismatch (firmware.yml) and leaves the flash to this, run on
-# purpose for one unit, because it reboots the array and leaves the unit's
-# echo-canceller values measured on firmware it no longer runs: "make tune"
-# follows it (docs/xvf3800.md).
+# microphone array - an XVF3800 or a ReSpeaker Lite - to the image
+# respeaker_firmware_version pins. Provisioning only reports a mismatch
+# (firmware.yml) and leaves the flash to this, run on purpose for one unit,
+# because it reboots the array and leaves an XVF3800's echo-canceller values
+# measured on firmware it no longer runs: "make tune" follows it
+# (docs/xvf3800.md).
 #
 # The flash writes the device's upgrade slot only. Seeed's factory image stays
 # in the other, and XMOS's bootloader is designed to boot that one when the
 # upgrade fails its check; the version read back afterwards is what says
 # which of the two the array came up on.
+#
+# Proven on an XVF3800 (office-amp, 2.0.10 to 2.1.1). The Lite follows Seeed's
+# identical procedure but has not been flashed from here: no unit runs one.
 
 - name: Load the supported board capabilities
   ansible.builtin.include_vars:
@@ -26,60 +30,44 @@
   ansible.builtin.set_fact:
     smartamp_respeaker_caps: "{{ smartamp_respeaker_boards[respeaker_board] }}"
 
-# The ReSpeaker Lite is flashed from its other USB-C port and reports nothing
-# to check the result against, so it is not flashed from here.
-- name: Check this array can be flashed from the Pi
+- name: Check the pinned firmware is one that can be flashed
   ansible.builtin.assert:
-    that:
-      - smartamp_respeaker_caps.host_control | bool
-      - (respeaker_firmware_version | string) in respeaker_firmware_images
+    that: (respeaker_firmware_version | string) in (respeaker_firmware_images[respeaker_board] | default({}))
     fail_msg: >-
-      {{ inventory_hostname }} cannot be flashed: its array is the
-      {{ smartamp_respeaker_caps.label }} and respeaker_firmware_version is
-      "{{ respeaker_firmware_version }}". Only an array with host control is
-      flashed, to one of {{ respeaker_firmware_images.keys() | join(', ') }}.
+      respeaker_firmware_version is "{{ respeaker_firmware_version }}", which is
+      not one of the {{ smartamp_respeaker_caps.label }} images make
+      update-versions checksummed:
+      {{ (respeaker_firmware_images[respeaker_board] | default({})).keys() | join(', ') }}.
 
-# xvf_host is how the running version is read before and after, and it is
-# provisioning that installs it.
-- name: Look for the host-control tool
-  ansible.builtin.stat:
-    path: /usr/local/bin/xvf_host
-  register: smartamp_flash_xvf_host
-
-- name: Check the unit has been provisioned
-  ansible.builtin.assert:
-    that: smartamp_flash_xvf_host.stat.exists
-    fail_msg: >-
-      xvf_host is not installed on {{ inventory_hostname }}: run
-      "make provision LIMIT={{ inventory_hostname }}" with
-      voice_assistant_enabled on first.
-
-# The controller shares the array's control endpoint and can garble one
-# answer, so the read is repeated until it looks like a version.
+# Run from this computer's copy rather than the one provisioning installs, so
+# a unit that has not been provisioned since can still be flashed.
 - name: Read the running firmware version
-  ansible.builtin.command: /usr/local/bin/xvf_host VERSION
+  ansible.builtin.script: >-
+    scripts/usb-firmware-version.sh
+    {{ smartamp_respeaker_caps.usb_vendor_id }} {{ smartamp_respeaker_caps.usb_product_id }}
   register: smartamp_flash_before
-  until: (smartamp_flash_before.stdout | default('')) is search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
-  retries: 5
-  delay: 2
   changed_when: false
   failed_when: false
 
-- name: Check the array answered
+- name: Check the array is on the bus
   ansible.builtin.assert:
-    that: (smartamp_flash_before.stdout | default('')) is search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
+    that:
+      - smartamp_flash_before.rc == 0
+      - smartamp_flash_before.stdout | trim | length > 0
     fail_msg: >-
-      The {{ smartamp_respeaker_caps.label }} on {{ inventory_hostname }} did not
-      answer. A sleeping amp cuts its USB power: wake it, check the array is
+      No {{ smartamp_respeaker_caps.label }} is on {{ inventory_hostname }}'s USB
+      bus. A sleeping amp cuts its USB power: wake it, check the array is
       plugged in, and run this again.
 
 - name: Note the running and the pinned firmware
   ansible.builtin.set_fact:
-    smartamp_flash_from: >-
-      {{ smartamp_flash_before.stdout | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
-         | regex_findall('[0-9]+') | join('.') }}
+    smartamp_flash_from: "{{ smartamp_flash_before.stdout | trim }}"
     smartamp_flash_to: "{{ respeaker_firmware_version | string }}"
-    smartamp_flash_image: "{{ respeaker_firmware_images[respeaker_firmware_version | string] }}"
+    smartamp_flash_image: "{{ respeaker_firmware_images[respeaker_board][respeaker_firmware_version | string] }}"
+    # The one-shot that writes the echo canceller's registers exists only for
+    # an array with host control on a unit running the assistant, exactly as
+    # its handler says.
+    smartamp_flash_tuned: "{{ (voice_assistant_enabled | bool) and (smartamp_respeaker_caps.host_control | bool) }}"
 
 - name: Say so when there is nothing to flash
   ansible.builtin.debug:
@@ -96,8 +84,8 @@
 # array has actually been flashed from it.
 - name: Install the USB firmware-upgrade tool
   ansible.builtin.apt:
-    # The USB Device Firmware Upgrade client Seeed's own guide flashes the
-    # array with; the XVF3800 exposes a DFU interface beside its audio ones.
+    # The USB Device Firmware Upgrade client Seeed's own guides flash both
+    # arrays with; each exposes a DFU interface beside its audio ones.
     name: dfu-util
     state: present
     update_cache: true
@@ -106,16 +94,16 @@
 - name: Create a scratch directory for the image
   ansible.builtin.tempfile:
     state: directory
-    suffix: .xvf3800-firmware
+    suffix: .respeaker-firmware
   register: smartamp_flash_scratch
 
 - name: Flash the array and bring the unit back
   block:
-    # From the same pinned commit as xvf_host, and refused unless it matches
-    # the checksum make update-versions recorded for this version.
+    # From a pinned commit of Seeed's repository, and refused unless it
+    # matches the checksum make update-versions recorded for this version.
     - name: Download the pinned firmware image
       ansible.builtin.get_url:
-        url: "https://raw.githubusercontent.com/respeaker/reSpeaker_XVF3800_USB_4MIC_ARRAY/{{ respeaker_host_control_commit }}/{{ smartamp_flash_image.path }}"
+        url: "{{ smartamp_flash_image.url }}"
         dest: "{{ smartamp_flash_scratch.path }}/firmware.bin"
         checksum: "sha256:{{ smartamp_flash_image.sha256 }}"
         mode: "0600"
@@ -138,6 +126,7 @@
         owner: root
         group: root
         mode: "0755"
+      when: smartamp_flash_tuned | bool
 
     - name: Hold the tuning service off the array
       ansible.builtin.copy:
@@ -148,11 +137,12 @@
         owner: root
         group: root
         mode: "0644"
+      when: smartamp_flash_tuned | bool
 
-    # The controller paints the ring and reads the DSP over the same control
-    # endpoint the flash uses, and the assistant is recording from the array.
-    # The mixer and the music keep running: to them a rebooting array is a
-    # microphone unplugged and plugged back in.
+    # The assistant is recording from the array, and on an XVF3800 the
+    # controller paints the ring and reads the DSP over the same control
+    # endpoint the flash uses. The mixer and the music keep running: to them
+    # a rebooting array is a microphone unplugged and plugged back in.
     - name: Stop the array's clients
       ansible.builtin.systemd_service:
         name: "{{ item }}"
@@ -161,30 +151,30 @@
       loop: "{{ smartamp_flash_clients }}"
       failed_when: false
 
-    # Seeed's documented command (xmos_firmwares/dfu_guide.md): alternate
-    # setting 1 is the upgrade slot, and -R resets the array into the new
-    # image when the download is done. That reset is the last thing dfu-util
-    # does, and the array answers it by re-enumerating as a new device, so
-    # dfu-util 0.11 loses the handle it was resetting and exits 251 after a
-    # flash that worked (seen on office-amp). The download finishing is what
-    # this task judges; the version read back below is the proof.
+    # Seeed's documented command for both arrays (xmos_firmwares/dfu_guide.md
+    # in each repository): alternate setting 1 is the upgrade slot, and -R
+    # resets the array into the new image when the download is done. That
+    # reset is the last thing dfu-util does, and the XVF3800 answers it by
+    # re-enumerating as a new device, so dfu-util 0.11 loses the handle it was
+    # resetting and exits 251 after a flash that worked (seen on office-amp).
+    # The download finishing is what this task judges; the version read back
+    # below is the proof.
     - name: Flash the firmware image
       ansible.builtin.command: "dfu-util -R -e -a 1 -D {{ smartamp_flash_scratch.path }}/firmware.bin"
       register: smartamp_flash_result
       changed_when: true
       failed_when: "'Download done.' not in smartamp_flash_result.stdout"
 
-    # dfu-util returns as it asks for the reset, so the array can still answer
-    # from the old image for a moment. Waiting for any answer would read that;
-    # wait for the pinned version itself, and let the check below say what the
+    # dfu-util returns as it asks for the reset, so the old image can still be
+    # on the bus for a moment. Waiting for any answer would read that; wait
+    # for the pinned version itself, and let the check below say what the
     # array settled on if it never arrives.
     - name: Wait for the array to come back on the pinned firmware
-      ansible.builtin.command: /usr/local/bin/xvf_host VERSION
+      ansible.builtin.script: >-
+        scripts/usb-firmware-version.sh
+        {{ smartamp_respeaker_caps.usb_vendor_id }} {{ smartamp_respeaker_caps.usb_product_id }}
       register: smartamp_flash_after
-      until: >-
-        (smartamp_flash_after.stdout | default('')
-         | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+') | default('', true)
-         | regex_findall('[0-9]+') | join('.')) == smartamp_flash_to
+      until: (smartamp_flash_after.stdout | default('') | trim) == smartamp_flash_to
       retries: 45
       delay: 2
       changed_when: false
@@ -192,27 +182,28 @@
 
     - name: Check the array runs the pinned firmware
       ansible.builtin.assert:
-        that: smartamp_flash_now == smartamp_flash_to
+        that: (smartamp_flash_after.stdout | default('') | trim) == smartamp_flash_to
         fail_msg: >-
-          The array reports "{{ smartamp_flash_now }}" after the flash, not
-          {{ smartamp_flash_to }}. If that is a version it is running
-          something, most likely its factory image after rejecting the
-          upgrade; if it is empty the array has not come back. The dfu-util
-          output above says what happened.
-      vars:
-        smartamp_flash_now: >-
-          {{ smartamp_flash_after.stdout | default('')
-             | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+') | default('', true)
-             | regex_findall('[0-9]+') | join('.') }}
+          The array reports "{{ smartamp_flash_after.stdout | default('') | trim }}"
+          after the flash, not {{ smartamp_flash_to }}. Still the old version
+          means it has not restarted into the new image: Seeed's guide for the
+          Lite says to restart the board after flashing, so unplug the array,
+          plug it back in, and run "make doctor LIMIT={{ inventory_hostname }}".
+          Another version is most likely its factory image, after rejecting
+          the upgrade, and nothing at all means it has not come back. The
+          dfu-util output above says what happened.
 
   always:
     - name: Release the tuning service
       ansible.builtin.file:
         path: /run/systemd/system/smartamp-xvf3800-tuning.service.d
         state: absent
+      when: smartamp_flash_tuned | bool
 
     # The rebooted array has lost every register the one-shot writes, and the
-    # enumeration that would have started it was held off above.
+    # enumeration that would have started it was held off above. The script
+    # waits for the control interface itself, which answers a little after
+    # the device is back on the bus.
     - name: Write the echo-canceller tuning to the rebooted array
       ansible.builtin.systemd_service:
         name: smartamp-xvf3800-tuning.service
@@ -222,6 +213,7 @@
       # Not fatal here, so the clients below are started either way; a clean
       # flash whose tuning failed is reported once the unit is back.
       ignore_errors: true
+      when: smartamp_flash_tuned | bool
 
     # Controller first, as at boot; only what was running before is started,
     # so a service inventory has switched off stays off.
@@ -246,12 +238,15 @@
       The array runs {{ smartamp_flash_to }}, but
       smartamp-xvf3800-tuning.service did not finish: read
       "journalctl -u smartamp-xvf3800-tuning.service" on {{ inventory_hostname }}.
+  when: smartamp_flash_tuned | bool
 
 - name: Say what to do next
   ansible.builtin.debug:
-    msg:
-      - "{{ smartamp_respeaker_caps.label }} on {{ inventory_hostname }}: {{ smartamp_flash_from }} -> {{ smartamp_flash_to }}."
-      - >-
-        Its echo-canceller values in inventory were measured on {{ smartamp_flash_from }}.
-        Measure them again when loud noise in that room is fine:
-        make tune LIMIT={{ inventory_hostname }}
+    msg: >-
+      {{
+        [smartamp_respeaker_caps.label ~ ' on ' ~ inventory_hostname ~ ': ' ~ smartamp_flash_from ~ ' -> ' ~ smartamp_flash_to ~ '.']
+        + ([
+            'Its echo-canceller values in inventory were measured on ' ~ smartamp_flash_from
+            ~ '. Measure them again when loud noise in that room is fine: make tune LIMIT=' ~ inventory_hostname
+          ] if (smartamp_respeaker_caps.host_control | bool) else [])
+      }}

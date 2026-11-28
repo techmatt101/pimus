@@ -12,11 +12,13 @@
 hifiberry_board: dac2adcpro
 
 # The microphone array is the shared default, the XVF3800. To move this unit to
-# a ReSpeaker Lite, name it and give up the ring in the same change - the Lite
-# has no LED the Pi can drive, so preflight refuses the flag - then provision:
+# a ReSpeaker Lite, name it, give up the ring - the Lite has no LED the Pi can
+# drive, so preflight refuses the flag - and pin a Lite firmware in place of
+# the XVF3800's below, all in the same change, then provision:
 #
 #   respeaker_board: lite
 #   respeaker_led_enabled: false
+#   respeaker_firmware_version: "2.0.7"
 
 # First unit onto the firmware whose Mute button a USB host can read and take
 # over (docs/xvf3800.md). The others follow the default in all.yml once this

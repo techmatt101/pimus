@@ -9,6 +9,17 @@
     group: root
     mode: "0755"
 
+# What the microphone array declares as its firmware version, for the doctor
+# and for provisioning's firmware check (firmware.yml). Every unit has an
+# array, so every unit gets it.
+- name: Install the ReSpeaker firmware reader
+  ansible.builtin.copy:
+    src: scripts/usb-firmware-version.sh
+    dest: "{{ smartamp_app_dir }}/usb-firmware-version.sh"
+    owner: root
+    group: root
+    mode: "0755"
+
 # The deck's firmware version is a HID feature report, which nothing in the
 # shell can ask for; this reads it for the doctor and for provisioning's
 # firmware check (firmware.yml). It goes with the deck: a unit without one has
