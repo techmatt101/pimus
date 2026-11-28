@@ -9,6 +9,25 @@
     group: root
     mode: "0755"
 
+# The deck's firmware version is a HID feature report, which nothing in the
+# shell can ask for; this reads it for the doctor and for provisioning's
+# firmware check (firmware.yml). It goes with the deck: a unit without one has
+# nothing to ask.
+- name: Install the Stream Deck firmware reader
+  ansible.builtin.copy:
+    src: smartamp_deck_firmware.py
+    dest: "{{ smartamp_app_dir }}/smartamp_deck_firmware.py"
+    owner: root
+    group: root
+    mode: "0755"
+  when: streamdeck_enabled | bool
+
+- name: Remove the Stream Deck firmware reader when the deck is disabled
+  ansible.builtin.file:
+    path: "{{ smartamp_app_dir }}/smartamp_deck_firmware.py"
+    state: absent
+  when: not (streamdeck_enabled | bool)
+
 # Centralising boot enablement here guarantees all optional unit templates have
 # already been installed before systemd is asked to enable them.
 - name: Enable configured Smart Amp services

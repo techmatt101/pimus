@@ -1,0 +1,23 @@
+---
+# make firmware LIMIT=<unit>: flash one unit's microphone array to the firmware
+# its inventory pins. Never part of a provision, which only reports a mismatch;
+# see roles/smartamp/tasks/flash_respeaker.yml for why and what it does.
+- name: Flash the microphone array's firmware
+  hosts: smartamp
+  become: true
+  gather_facts: false
+  tasks:
+    # The Makefile insists on LIMIT, but a limit can still name several units,
+    # and each flash ends in a loud re-measurement of that room.
+    - name: Refuse to flash more than one unit at a time
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+        fail_msg: >-
+          make firmware flashes one unit at a time; LIMIT matched
+          {{ ansible_play_hosts_all | join(', ') }}.
+      run_once: true
+
+    - name: Flash the array
+      ansible.builtin.import_role:
+        name: smartamp
+        tasks_from: flash_respeaker.yml

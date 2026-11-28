@@ -96,8 +96,37 @@ lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp
 {% else %}
 lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp_respeaker_caps.label ~ ' connected') | quote }} || warn {{ ('Optional ' ~ smartamp_respeaker_caps.label ~ ' (' ~ respeaker_usb_id ~ ') is not connected') | quote }}
 {% endif %}
+{% if voice_assistant_enabled and smartamp_respeaker_caps.host_control %}
+{# Firmware is pinned in inventory and never flashed by provisioning. A unit
+   whose array differs works, but its echo-canceller values were measured on
+   the pinned firmware, so say which command settles it. The controller shares
+   the control endpoint and can garble one answer, hence the second ask. #}
+RESPEAKER_FIRMWARE=''
+for _ in 1 2 3; do
+    RESPEAKER_FIRMWARE="$(/usr/local/bin/xvf_host VERSION 2>/dev/null | sed -n 's/^VERSION  *\([0-9][0-9]*\)  *\([0-9][0-9]*\)  *\([0-9][0-9]*\).*/\1.\2.\3/p')"
+    [ -n "$RESPEAKER_FIRMWARE" ] && break
+    sleep 1
+done
+if [ -z "$RESPEAKER_FIRMWARE" ]; then
+    warn {{ (smartamp_respeaker_caps.label ~ ' firmware could not be read; inventory pins ' ~ respeaker_firmware_version) | quote }}
+elif [ "$RESPEAKER_FIRMWARE" = {{ respeaker_firmware_version | string | quote }} ]; then
+    pass "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE, as pinned"
+else
+    warn "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE but inventory pins {{ respeaker_firmware_version }}: make firmware LIMIT={{ inventory_hostname }}, then make tune LIMIT={{ inventory_hostname }}"
+fi
+{% endif %}
 {% if streamdeck_enabled %}
 lsusb 2>/dev/null | grep -qi '0fd9:0084' && pass 'Elgato Stream Deck+ connected' || fail 'Required Elgato Stream Deck+ is not connected'
+{# Nothing here can flash a deck: Elgato updates one only through its own app.
+   The pin records the firmware the layout was last proven on. #}
+STREAMDECK_FIRMWARE="$({{ (smartamp_app_dir ~ '/smartamp_deck_firmware.py') | quote }} 2>/dev/null || true)"
+if [ -z "$STREAMDECK_FIRMWARE" ]; then
+    warn {{ ('Stream Deck+ firmware could not be read; inventory records ' ~ streamdeck_firmware_version) | quote }}
+elif [ "$STREAMDECK_FIRMWARE" = {{ streamdeck_firmware_version | string | quote }} ]; then
+    pass "Stream Deck+ firmware is $STREAMDECK_FIRMWARE, as recorded"
+else
+    warn "Stream Deck+ firmware is $STREAMDECK_FIRMWARE but inventory records {{ streamdeck_firmware_version }}: update the deck with Elgato's Stream Deck app, or record the new version in streamdeck_firmware_version"
+fi
 {% else %}
 {# No deck by configuration, so its absence is the expected answer rather than
    something to warn about every run. One plugged in anyway is worth saying:

@@ -307,6 +307,11 @@
         state: restarted
       when: smartamp_controller_enabled | bool
 
+    # Last, so what it reports is the end of this unit's output, and after the
+    # resume, so a device that would not answer cannot leave the stack paused.
+    - name: Check the microphone array's and the deck's firmware
+      ansible.builtin.import_tasks: firmware.yml
+
   rescue:
     # Stopped again because a handler may have restarted part of the stack
     # before the failure, and a half-running amp reads as a working one.

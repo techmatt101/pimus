@@ -35,7 +35,7 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 | Which service owns what, how audio and voice flow | `docs/architecture.md` |
 | What a setting does, and where it lives | `docs/configuration.md`, then `ansible/inventory/group_vars/all.yml` (every setting is commented there) |
 | A key, dial, strip screen, or action | `docs/controls.md`, then `apps/controller/src/actions/catalog.mts`, `streamdeck/layout.mts`, and `streamdeck/features/` |
-| The microphone array: capture channels, echo reference, `xvf_host`, tuning | `docs/xvf3800.md`; `docs/respeaker-lite.md` for the two-mic array |
+| The microphone array: capture channels, echo reference, `xvf_host`, tuning, firmware | `docs/xvf3800.md`; `docs/respeaker-lite.md` for the two-mic array |
 | Boards, power, wiring, what each Pi can do | `docs/hardware.md`, then `ansible/roles/smartamp/vars/boards.yml` |
 | A symptom on a live amp | `docs/troubleshooting.md` |
 | Proving a live amp works end to end | `docs/e2e.md`, then `tools/e2e/selftest/tiers/` |
@@ -47,14 +47,17 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 None contacts a Pi.
 
 **Commands that touch the real amps.** `make provision`, `make check`,
-`make verify`, `make doctor`, `make e2e`, `make tune`, `make deploy-controller`,
-and anything over SSH. They run against every unit unless `LIMIT` names one
-(`make tune` refuses to run without exactly one). Do not run them unless the
+`make verify`, `make doctor`, `make e2e`, `make tune`, `make firmware`,
+`make deploy-controller`, and anything over SSH. They run against every unit
+unless `LIMIT` names one (`make tune` and `make firmware` refuse to run without
+exactly one). Do not run them unless the
 user asks for remote deployment or verification; provisioning can reboot a Pi,
 `make e2e` moves levels, plays sound, and with `--restart` or `--reboot`
 restarts daemons or the Pi, and `make tune` plays bursts of loud noise for four minutes, stops
 the controller and the voice assistant, and reboots the microphone array's
-DSP. Stopping `smartamp-audio-manager` on a Pi
+DSP. `make firmware` rewrites the microphone array's firmware, and leaves the
+unit's echo-canceller values measured on a firmware it no longer runs until
+`make tune` has been run again. Stopping `smartamp-audio-manager` on a Pi
 also stops Sendspin and the voice assistant, and they do not come back on their
 own.
 
@@ -199,6 +202,17 @@ tests inside the app that owns them.
   `ansible/roles/smartamp/vars/main.yml`. `make update-versions` refreshes
   them all and is the only way the generated vars file is written; never
   hand-edit it, and never point a download at a moving branch.
+- Device firmware is pinned too, and provisioning never changes it. The
+  XVF3800's is `respeaker_firmware_version`, whose images
+  `make update-versions` checksums into the generated vars file without ever
+  moving the version: the echo canceller's measured set belongs to the
+  firmware it was measured on, so the pin moves by hand, one unit's
+  `host_vars` first, with `make firmware LIMIT=<unit>` and then
+  `make tune LIMIT=<unit>`. The Stream Deck's is `streamdeck_firmware_version`,
+  a record only, since nothing but Elgato's app can flash a deck. The end of a
+  provision (`tasks/firmware.yml`) and `smartamp-doctor` warn when a device
+  reports something else; neither fails, and neither flashes. Do not fold the
+  flash (`tasks/flash_respeaker.yml`) into provisioning.
 - Node apps are a pnpm workspace (`pnpm-workspace.yaml`, root `pnpm-lock.yaml`)
   on the control computer only. Every controller dependency is pinned to an
   exact version in `apps/controller/package.json`, because that file is the only
@@ -784,8 +798,9 @@ controller opens whichever USB ids it is given.
   different processes, so an implausible reading during tuning may be the
   other's answer; repeat it.
 
-Reference documentation (XMOS firmware v3.2.1; the Seeed units report 2.0.10,
-so read a default back before relying on it):
+Reference documentation (XMOS firmware v3.2.1; the Seeed units are pinned to
+2.0.10 by `respeaker_firmware_version`, so read a default back before relying
+on it):
 
 - Datasheet overview: <https://www.xmos.com/documentation/XM-014888-PC/html/modules/fwk_xvf/doc/datasheet/02_overview.html>
 - Voice processing pipeline: <https://www.xmos.com/documentation/XM-014888-PC/html/modules/fwk_xvf/doc/datasheet/03_audio_pipeline.html>

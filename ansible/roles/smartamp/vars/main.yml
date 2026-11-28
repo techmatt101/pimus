@@ -10,3 +10,25 @@ respeaker_host_control_checksums:
   libdevice_i2c.so: "7acb02a6ae14c34e3291fb55ec91d681d2902b79916df9fef53b5501fc2d1b3b"
   transport_config.yaml: "071f1fb87cfbdeffd3ba624713fa0745f27debfbde0544e8ac1af3863c29034d"
   dfu_cmds.yaml: "67f6a982567b8d23da85c5806c40344094d21071c631344a47164cd085dddba3"
+# Every XVF3800 USB firmware image (16 kHz, two capture channels) published
+# at that commit. respeaker_firmware_version in the inventory names the one
+# a unit should run, and make firmware flashes it.
+respeaker_firmware_images:
+  "2.0.6":
+    path: "xmos_firmwares/usb/old_firmwares/respeaker_xvf3800_usb_dfu_firmware_v2.0.6.bin"
+    sha256: "c95fd3dec7597c72a24bc7e5212e6db136144956d5569f24b518ecfc1540ef09"
+  "2.0.7":
+    path: "xmos_firmwares/usb/old_firmwares/respeaker_xvf3800_usb_dfu_firmware_v2.0.7.bin"
+    sha256: "57c9557602b57596fc88fbc3e2af99df4a58098cb078f5facbbcb0ff610d602b"
+  "2.0.9":
+    path: "xmos_firmwares/usb/old_firmwares/respeaker_xvf3800_usb_dfu_firmware_v2.0.9.bin"
+    sha256: "fd7f6da9db0bd1b60bd943f849f8283f071dae4e3af301490f342afbe470dd07"
+  "2.0.10":
+    path: "xmos_firmwares/usb/old_firmwares/respeaker_xvf3800_usb_dfu_firmware_v2.0.10.bin"
+    sha256: "81593709500cf02ca209fbfb028030ddc5438763ceaf5fe9019a3164705af843"
+  "2.1.0":
+    path: "xmos_firmwares/usb/old_firmwares/respeaker_xvf3800_usb_dfu_firmware_v2.1.0.bin"
+    sha256: "60fee566253489709946a77b3fece58fbeb64ea1455279031ec84a87ca7b78d6"
+  "2.1.1":
+    path: "xmos_firmwares/usb/respeaker_xvf3800_usb_dfu_firmware_v2.1.1.bin"
+    sha256: "85e9a89d859f0a73c52df661190adf77a6fb655c58d8bf4162924d45849c5057"

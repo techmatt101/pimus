@@ -156,6 +156,17 @@ smartamp_aux_match: "HiFiBerry|snd_rpi_hifiberry|soc_sound"
 # USB ids, the doctor's check, whether xvf_host is installed - is read from
 # roles/smartamp/vars/boards.yml. See docs/xvf3800.md and docs/respeaker-lite.md.
 respeaker_board: xvf3800
+# The firmware an XVF3800 array should be running. Provisioning and
+# smartamp-doctor read the array's own answer and name a unit whose array
+# differs, but neither flashes it: "make firmware LIMIT=<unit>" does, one unit
+# at a time, from the image make update-versions checksummed for this version
+# (respeaker_firmware_images in roles/smartamp/vars/main.yml lists them). The
+# echo canceller's measured values below belong to the firmware they were
+# measured on, so a flash is followed by "make tune" on that unit - which is
+# also why make update-versions reports a newer image and leaves this alone.
+# A unit goes first by overriding it in its host_vars. The Lite has no host
+# control and is never flashed from here. See docs/xvf3800.md.
+respeaker_firmware_version: "2.0.10"
 # The three settings below default to the chosen array's own row in boards.yml
 # and rarely need touching; override them only if a firmware exposes different
 # names or a different channel layout. The input match is what WirePlumber
@@ -409,6 +420,14 @@ respeaker_led_brightness: 128 # 0 - 255
 # Off unless a unit says otherwise: an amp with no deck is the plainer build,
 # and the LEDs, ducking, routing, and voice all run without one.
 streamdeck_enabled: false
+
+# The firmware a Stream Deck+ should be running: the one the layout and the
+# panel were last proven on. Provisioning and smartamp-doctor read the deck's
+# own answer and name a unit whose deck differs. Nothing here can flash a
+# deck - Elgato publishes no images and updates one only through its Stream
+# Deck app on a Mac or PC - so a mismatch is settled by updating the deck
+# there or by recording what it now runs here.
+streamdeck_firmware_version: "2.0.3.4"
 
 # While the amp sleeps (the room empty for five minutes, or the SLEEP key),
 # power off the Pi's USB-A ports so the Stream Deck and ReSpeaker go dark -

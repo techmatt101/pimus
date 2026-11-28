@@ -406,7 +406,11 @@ exactly as `sendspin_version` pins the Sendspin client. `make update-versions`
 refreshes both to the latest release, along with the pinned `xvf_host`
 commit and checksums generated into the role's `vars/main.yml` (that upstream
 publishes no releases); review the diff, run `make test`, then provision to
-roll the Pi forward. The upstream setup script installs its declared Python dependencies into
+roll the Pi forward. `respeaker_firmware_version` pins the microphone array's
+firmware the same way, with two differences: `make update-versions` checksums
+the published images but never moves it, and provisioning only reports an array
+running something else. `make firmware LIMIT=<unit>` flashes one unit, and
+`make tune` follows it — see [xvf3800](xvf3800.md#firmware). The upstream setup script installs its declared Python dependencies into
 `/opt/smartamp/linux-voice-assistant/.venv`; no container runtime is used.
 `voice_assistant_wake_model` defaults to `okay_nabu`. Custom OpenWakeWord model
 files can be placed in `/var/lib/smartamp/lva/wakewords` and selected by name.
@@ -591,6 +595,15 @@ models under `/var/lib/smartamp` are retained for a later re-enable.
 `streamdeck_enabled` turns the control surface on or off for one unit, in its
 `host_vars` file. It is off by default — an LED-only amp with no deck attached
 is the plainer build — and `office-amp` is the one that turns it on.
+
+`streamdeck_firmware_version` records the firmware the deck should be running,
+`2.0.3.4` today: the one the layout and the panel were last proven on. The end
+of a provision and `smartamp-doctor` both read the deck's own answer
+(`/opt/smartamp/smartamp_deck_firmware.py`, a HID feature-report read that is
+safe beside the running controller) and warn when it differs. Nothing here can
+flash a deck: Elgato publishes no firmware images and updates one only through
+its Stream Deck app on a Mac or PC. A mismatch is settled by updating the deck
+there, or by recording what it now runs.
 
 The deck is an addon rather than a part of the controller that happens to be
 idle. `index.mts` reaches it through one dynamic import of

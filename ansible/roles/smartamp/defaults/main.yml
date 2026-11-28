@@ -30,6 +30,13 @@ smartamp_audio_inputs_enabled: "{{ (usb_audio_gadget_enabled | bool) or (smartam
 # while it exists, calling the run stalled once the flag has gone untouched for
 # fifteen minutes.
 smartamp_provisioning_flag: /run/smartamp-provisioning
+# What "make firmware" stops while it flashes the microphone array, in the
+# order it stops them: the assistant recording from the array, then the
+# controller painting its ring and reading its DSP. Whichever were running are
+# started again afterwards in the opposite order.
+smartamp_flash_clients:
+  - smartamp-voice-assistant.service
+  - smartamp-controller.service
 # What a provision pauses at its start, and stops again if it fails: every
 # player, then the mixer they play into. All of them, whatever the flags say,
 # because a disabled one is about to be stopped for good anyway and a stop of a

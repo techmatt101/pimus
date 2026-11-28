@@ -75,7 +75,9 @@ in the Lite's jack should carry the music), and the firmware is the second.
 Seeed publishes the USB firmware as a DFU image in the
 [reSpeaker_Lite](https://github.com/respeaker/reSpeaker_Lite) repository and
 flashes it with `dfu-util`; the board must be on the USB-C port beside the
-3.5 mm jack for that. This recipe does not flash arrays. If a unit's Lite is on
+3.5 mm jack for that. This recipe does not flash a Lite, and has no version to
+check one against: `make firmware` and the firmware pin are the
+[XVF3800's](xvf3800.md#firmware), whose host control reports what it runs. If a unit's Lite is on
 an older build, note that v2.0.6 is where the LED was released and v2.0.7 adds
 support for a newer flash part; the wiki's FAQ says a board that does not
 appear as a sound device at all is on the I2S build or below v2.0.5.

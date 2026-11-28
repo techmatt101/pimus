@@ -1,0 +1,78 @@
+---
+# Provisioning checks the firmware of the two USB devices it cannot build
+# itself, and never changes it. The array's is pinned by
+# respeaker_firmware_version and flashed by "make firmware LIMIT=<unit>"
+# (flash_respeaker.yml), kept out of this run because a flash reboots the
+# array and leaves the unit's echo-canceller values measured on firmware it no
+# longer runs. The deck's is pinned by streamdeck_firmware_version and can only
+# be changed with Elgato's own app. A device that is not answering - an amp
+# asleep with its USB power cut, an array unplugged - is reported as unread
+# rather than failing the run: smartamp-doctor asks again whenever it is run.
+#
+# Both reads are safe beside the running controller and run in check mode too,
+# so "make check" reports the same thing.
+
+# The controller shares the array's control endpoint from its own process, and
+# an answer read between its exchanges can be the wrong one (docs/xvf3800.md),
+# so the read is repeated until it looks like a version.
+- name: Read the ReSpeaker firmware version
+  ansible.builtin.command: /usr/local/bin/xvf_host VERSION
+  register: smartamp_respeaker_firmware_read
+  until: (smartamp_respeaker_firmware_read.stdout | default('')) is search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
+  retries: 3
+  delay: 2
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - voice_assistant_enabled | bool
+    - smartamp_respeaker_caps.host_control | bool
+
+- name: Read the Stream Deck firmware version
+  ansible.builtin.command: "{{ smartamp_app_dir }}/smartamp_deck_firmware.py"
+  register: smartamp_streamdeck_firmware_read
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: streamdeck_enabled | bool
+
+- name: Compare each device's firmware with its pin
+  ansible.builtin.set_fact:
+    smartamp_firmware_findings: >-
+      {{
+        ([respeaker_finding] if respeaker_finding else [])
+        + ([streamdeck_finding] if streamdeck_finding else [])
+      }}
+  vars:
+    # "VERSION 2 0 10" after the tool's own line about the device it found.
+    respeaker_running: >-
+      {{ smartamp_respeaker_firmware_read.stdout | default('')
+         | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+') | default('', true)
+         | regex_findall('[0-9]+') | join('.') }}
+    respeaker_finding: >-
+      {{
+        '' if smartamp_respeaker_firmware_read is skipped
+        else (smartamp_respeaker_caps.label ~ ' firmware could not be read (asleep or unplugged?); pinned at ' ~ respeaker_firmware_version)
+          if not respeaker_running
+        else '' if respeaker_running == (respeaker_firmware_version | string)
+        else (smartamp_respeaker_caps.label ~ ' firmware is ' ~ respeaker_running ~ ' but inventory pins ' ~ respeaker_firmware_version
+              ~ ': run "make firmware LIMIT=' ~ inventory_hostname ~ '", then "make tune LIMIT=' ~ inventory_hostname ~ '"')
+      }}
+    streamdeck_running: "{{ smartamp_streamdeck_firmware_read.stdout | default('') | trim }}"
+    streamdeck_finding: >-
+      {{
+        '' if smartamp_streamdeck_firmware_read is skipped
+        else ('Stream Deck+ firmware could not be read (asleep or unplugged?); pinned at ' ~ streamdeck_firmware_version)
+          if (smartamp_streamdeck_firmware_read.rc | default(1)) != 0 or not streamdeck_running
+        else '' if streamdeck_running == (streamdeck_firmware_version | string)
+        else ('Stream Deck+ firmware is ' ~ streamdeck_running ~ ' but inventory records ' ~ streamdeck_firmware_version
+              ~ ": update the deck with Elgato's Stream Deck app on a Mac or PC, or set streamdeck_firmware_version to what it now runs")
+      }}
+
+# The last thing a provision prints for the unit, so it is not lost in the run
+# above it. Deliberately not a failure: the amp works on either firmware, and
+# refusing to provision a unit would also refuse the fix for anything else.
+- name: Report firmware that differs from its pin or could not be read
+  ansible.builtin.debug:
+    msg: "{{ ['WARNING: firmware on ' ~ inventory_hostname ~ ' needs attention'] + smartamp_firmware_findings }}"
+  when: smartamp_firmware_findings | length > 0

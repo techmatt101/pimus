@@ -99,6 +99,19 @@
   ansible.builtin.set_fact:
     smartamp_respeaker_caps: "{{ smartamp_respeaker_boards[respeaker_board] }}"
 
+# The pin is only useful if "make firmware" can act on it: a version with no
+# checksummed image (vars/main.yml, written by make update-versions) could be
+# warned about for ever and never flashed. Only an array with a host-control
+# interface is read or flashed at all.
+- name: Check the pinned ReSpeaker firmware is one that can be flashed
+  ansible.builtin.assert:
+    that: (respeaker_firmware_version | string) in respeaker_firmware_images
+    fail_msg: >-
+      respeaker_firmware_version is "{{ respeaker_firmware_version }}", which is
+      not one of the images make update-versions checksummed:
+      {{ respeaker_firmware_images.keys() | join(', ') }}.
+  when: smartamp_respeaker_caps.host_control | bool
+
 # The ring is painted over USB vendor commands the XVF3800 firmware answers. An
 # array without that interface would leave the controller retrying a device it
 # can never open, so the flag is refused rather than quietly doing nothing.
@@ -450,3 +463,14 @@
       - (respeaker_led_brightness | int) <= 255
     fail_msg: "respeaker_led_brightness must be a byte (0-255)."
   when: respeaker_led_enabled | bool
+
+# Compared as text against what the deck reports, so a value that could never
+# match - a stray "v", an empty string - is refused rather than warned about
+# on every run.
+- name: Validate the pinned Stream Deck firmware
+  ansible.builtin.assert:
+    that: (streamdeck_firmware_version | string) is match('^[0-9]+(\\.[0-9]+)+$')
+    fail_msg: >-
+      streamdeck_firmware_version is "{{ streamdeck_firmware_version }}"; write
+      it as the deck reports it, e.g. "2.0.3.4".
+  when: streamdeck_enabled | bool

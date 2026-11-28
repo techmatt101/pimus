@@ -110,7 +110,8 @@ make deploy-controller LIMIT=office-amp,bedroom-amp
 | `make check` | Ansible dry run |
 | `make test` | Every local check, without contacting a Pi |
 | `make playground` / `make dev` | Run the controller here against fake hardware — see [playground](playground.md) |
-| `make update-versions` | Refresh every upstream version pin to the latest |
+| `make firmware LIMIT=<unit>` | Flash one amp's microphone array to its pinned firmware; follow it with `make tune` — see [xvf3800](xvf3800.md#firmware) |
+| `make update-versions` | Refresh every upstream version pin to the latest; the array's firmware pin is reported, not moved |
 
 The Node controller changes more often than anything else, so
 `make deploy-controller` recompiles and bundles the TypeScript, validates the

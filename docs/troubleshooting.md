@@ -527,6 +527,17 @@ for; provisioning now refuses it, but an EEPROM flashed before that check went i
 `smartamp_wake_on_gpio: false` for the unit and re-provision. This is a Pi 4B trait — on a Pi 5 the two are
 independent, which is why the same inventory measured near 0W there.
 
+## The doctor or a provision warns about firmware
+
+Both compare what the microphone array and the Stream Deck report with the
+versions inventory pins, and neither changes anything. An array that differs
+is flashed with `make firmware LIMIT=<unit>` and then re-measured with
+`make tune LIMIT=<unit>` ([xvf3800](xvf3800.md#firmware)); a deck that differs
+was updated or replaced, and `streamdeck_firmware_version` should record what
+it now runs once the deck has been seen working. "Could not be read" means the
+device did not answer: a sleeping amp has cut its USB power, so wake it and run
+`make doctor` again.
+
 ## Stream Deck is dark
 
 Unplug/replug it once after the initial udev rule installation, then check `lsusb | grep 0fd9` and the controller
