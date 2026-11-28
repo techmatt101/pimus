@@ -2,11 +2,10 @@ import {readFileSync, statSync} from 'node:fs'
 
 import {keepAlive, releaseOnExit} from './lifecycle.mjs'
 import {logger} from './log.mjs'
-import type {ControllerConfig, ProvisioningStatus} from './types.mjs'
-import {LedRenderer} from './voice/led-renderer.mjs'
+import type {ProvisioningStatus} from './types.mjs'
+import type {LedRenderer} from './voice/led-renderer.mjs'
 import {PROVISIONING_FACES} from './voice/led-states.mjs'
 import {Dark} from './voice/leds/dark.mjs'
-import {Xvf3800Device} from './voice/xvf3800-device.mjs'
 
 const log = logger('provisioning')
 
@@ -74,22 +73,17 @@ export interface ProvisioningSurface {
     run(): Promise<never>
 }
 
-export function runProvisioning(
-    config: ControllerConfig,
-    watch: ProvisioningWatch,
-    createSurface: (status: () => ProvisioningStatus) => ProvisioningSurface | null,
-): Promise<never> {
+export interface ProvisioningOptions {
+    watch: ProvisioningWatch
+    /** Null on a unit whose ring the controller does not drive. */
+    ring: LedRenderer | null
+    /** Null on a unit with no deck. */
+    createSurface(status: () => ProvisioningStatus): ProvisioningSurface | null
+}
+
+export function runProvisioning({watch, ring, createSurface}: ProvisioningOptions): Promise<never> {
     let status = watch.status() ?? 'updating'
     log.info(`provisioning mode: ${status}`)
-    const ring = config.respeaker?.enabled
-        ? new LedRenderer({
-            device: new Xvf3800Device({
-                vendorId: Number(config.respeaker.vendor_id),
-                productId: Number(config.respeaker.product_id),
-            }),
-            brightness: config.respeaker.brightness ?? 64,
-        })
-        : null
     const surface = createSurface(() => status)
 
     releaseOnExit(() => Promise.all([surface?.releasePanel(), ring?.show(new Dark())]))

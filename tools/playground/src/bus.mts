@@ -54,6 +54,8 @@ export interface PlaygroundSnapshot {
     ducked: boolean
     /** Whether the real Home Assistant WebSocket is connected and authenticated. */
     homeAssistant: boolean
+    /** What provisioning mode shows, or null while the controller runs the app. */
+    provisioning: string | null
 }
 
 /**

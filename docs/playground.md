@@ -110,6 +110,16 @@ The controller configuration is written out and then read back through the real
 - **Event log** — every command the controller sends, every event it receives,
   and the local decisions in between, colour-coded by module. The same lines go
   to the terminal, so the playground is still useful with the browser closed.
+- **Provisioning** — plays `make provision` at the controller. **start update**
+  restarts it into its real provisioning mode, as the run's first step does on
+  an amp: every key dark, dials and strip inert, the strip saying `UPDATING`,
+  the ring blinking amber. **progress** touches the flag the way the playbook
+  does before each long stretch; left alone, the run reads as `UPDATE STALLED`
+  after 30 seconds here (`--stall=<seconds>`; fifteen minutes on an amp, which
+  is what the strip's caption still says). **fail** writes `failed` into the
+  flag, as the playbook's rescue does, and **finish** removes it and restarts
+  the controller back into the app. The flag is a file of the playground's own
+  in the system temp folder, never `/run/smartamp-provisioning`.
 - **Notifications** — the buttons hand the strip the same payload a real
   automation's `smartamp_notify` event would.
 - **Show an entity as** — draws one entity in a state the house is not in
@@ -134,7 +144,8 @@ The controller configuration is written out and then read back through the real
 
 Options: `--port=<n>` to move the web server, `--no-open` to skip launching a
 browser, `--dry-run` to start with Home Assistant calls logged rather than sent,
-`--standby=<seconds>` for the idle time before the panel dims. Pass them through pnpm, e.g.
+`--standby=<seconds>` for the idle time before the panel dims, `--stall=<seconds>`
+for how long an update may go untouched before it reads as stalled. Pass them through pnpm, e.g.
 `pnpm --filter pimus-playground start -- --port=9000`.
 
 ## Working on the layout
@@ -151,8 +162,9 @@ in the same terminal while the last good build keeps running.
 Reach for it when you want a fixed build rather than a moving one.
 
 Both targets run `tools/playground/src/supervisor.mts`, which runs the session
-(`main.mts`, the controller and its fakes) as a child process and starts
-another when a rebuild lands or the cold boot button is pressed. Nothing in the
+(`main.mts`, the controller and its fakes, or `provisioning-session.mts`, its
+provisioning mode) as a child process and starts another when a rebuild lands,
+the cold boot button is pressed, or an update starts or finishes. Nothing in the
 controller can be torn down and rebuilt inside one process, so a fresh start is
 a fresh process; the supervisor is also what carries dry run across it.
 

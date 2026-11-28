@@ -9,8 +9,10 @@ import {logger} from './log.mjs'
 import {ProvisioningWatch, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
 import {SystemPower} from './system-power.mjs'
+import {LedRenderer} from './voice/led-renderer.mjs'
 import {LvaClient} from './voice/lva-client.mjs'
 import {ReSpeakerController} from './voice/respeaker.mjs'
+import {Xvf3800Device} from './voice/xvf3800-device.mjs'
 
 const log = logger('main')
 
@@ -29,7 +31,19 @@ const config = loadConfig()
 const provisioning = new ProvisioningWatch()
 if (provisioning.status()) {
     const deck = config.streamdeck?.enabled ? await import('./streamdeck/control-surface.mjs') : null
-    await runProvisioning(config, provisioning, (status) => deck?.createProvisioningSurface(status) ?? null)
+    await runProvisioning({
+        watch: provisioning,
+        ring: config.respeaker?.enabled
+            ? new LedRenderer({
+                device: new Xvf3800Device({
+                    vendorId: Number(config.respeaker.vendor_id),
+                    productId: Number(config.respeaker.product_id),
+                }),
+                brightness: config.respeaker.brightness ?? 64,
+            })
+            : null,
+        createSurface: (status) => deck?.createProvisioningSurface(status) ?? null,
+    })
 }
 
 const state = createState()

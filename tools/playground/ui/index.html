@@ -367,6 +367,12 @@
             color: var(--accent);
         }
 
+        .row button:disabled {
+            opacity: .35;
+            cursor: default;
+            pointer-events: none;
+        }
+
         .row button.danger:hover {
             border-color: var(--bad);
             color: var(--bad);
@@ -592,6 +598,16 @@
                 <label class="check"><input type="checkbox" id="simulate" checked> simulate pipeline</label>
             </div>
 
+            <h2 style="margin-top:14px">Provisioning <span id="provisioning-status" style="float:right;letter-spacing:.04em"></span></h2>
+            <div class="row">
+                <button data-provision="start"
+                        title="Restarts the controller into its provisioning mode, as make provision does the moment it reaches an amp">start update</button>
+                <button data-provision="progress"
+                        title="Touches the flag, as the playbook does before each long stretch; an update left alone reads as stalled after 30 s here, fifteen minutes on an amp">progress</button>
+                <button data-provision="fail" class="danger" title="Writes failed into the flag, as the playbook's rescue does">fail</button>
+                <button data-provision="finish" title="Removes the flag and restarts the controller into the app, as the end of a run does">finish</button>
+            </div>
+
             <h2 style="margin-top:14px">Notifications</h2>
             <div class="row" id="notify"></div>
 
@@ -800,6 +816,9 @@
             else post({kind: 'drop', target: fault === 'drop-lva' ? 'lva' : 'audio'})
         })
     })
+    document.querySelectorAll('[data-provision]').forEach((button) => {
+        button.addEventListener('click', () => post({kind: 'provision', step: button.dataset.provision}))
+    })
     document.getElementById('simulate').addEventListener('change', (event) => {
         post({kind: 'simulate', enabled: event.target.checked})
     })
@@ -912,6 +931,10 @@
         document.getElementById('panel').textContent = state.deckAttached
             ? `${state.page} · panel ${state.panel} ${state.deckBrightness}%`
             : 'unplugged'
+        document.getElementById('provisioning-status').textContent = state.provisioning ?? 'not running'
+        document.querySelectorAll('[data-provision]').forEach((button) => {
+            button.disabled = button.dataset.provision !== 'start' && !state.provisioning
+        })
         dryRun = Boolean(state.dryRun)
         houseEl.classList.toggle('live', !dryRun)
         houseEl.lastElementChild.textContent = dryRun ? 'house: dry run' : 'house: live'

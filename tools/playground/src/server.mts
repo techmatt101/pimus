@@ -42,6 +42,8 @@ export type PlaygroundInput =
     | { kind: 'entity'; entity: string; state: string; attributes?: Record<string, unknown> }
     /** Starts the controller again as a cold boot, with what it talks to arriving late. */
     | { kind: 'boot' }
+    /** Plays `make provision` at the controller: start a run, move it on, fail it, or finish it. */
+    | { kind: 'provision'; step: 'start' | 'progress' | 'fail' | 'finish' }
 
 export interface PlaygroundServerOptions {
     bus: PlaygroundBus

@@ -2,7 +2,7 @@
 // its fakes, and nothing in the controller can be torn down and built again in
 // one process — its deck loop never returns and its sockets have no close — so
 // starting afresh means a new process. This runs the session as a child and
-// starts another when the page's boot button asks for a cold start or, with
+// starts another when the page asks for a cold start or a provision, or, with
 // `--watch`, when a rebuild lands in dist/.
 //
 // It also carries dry run across those restarts: a session that came back
@@ -17,8 +17,8 @@ import {fileURLToPath} from 'node:url'
 export interface SessionMessage {
     /** The house switch moved; the next session starts the same way. */
     dryRun?: boolean
-    /** Start the next session as a cold boot, once this one has exited. */
-    boot?: boolean
+    /** Start the next session with these arguments, once this one has exited: `--boot`, `--provision`. */
+    restartWith?: string[]
 }
 
 const SESSION = fileURLToPath(new URL('./main.mjs', import.meta.url))
@@ -45,7 +45,7 @@ function start(extra: string[]): void {
     session = child
     child.on('message', (message: SessionMessage) => {
         if (typeof message.dryRun === 'boolean') dryRun = message.dryRun
-        if (message.boot) next = ['--boot']
+        if (message.restartWith) next = message.restartWith
     })
     child.on('exit', (code) => {
         session = null

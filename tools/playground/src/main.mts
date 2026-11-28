@@ -32,6 +32,7 @@ import {FakeLedRing} from './fake-led.mjs'
 import {FakeLvaServer} from './fake-lva.mjs'
 import {FakeVoiceSensor} from './fake-voice-sensor.mjs'
 import {GuardedHomeAssistant} from './guarded-home-assistant.mjs'
+import {runProvisioningSession} from './provisioning-session.mjs'
 import {type PlaygroundInput, PlaygroundServer} from './server.mjs'
 import type {SessionMessage} from './supervisor.mjs'
 
@@ -111,6 +112,9 @@ const standbySeconds = Number(argument('standby', '30'))
 // fake stays away for its share of that, so the start-up face, the keys and
 // the ring are seen coming to life in the order they do on a Pi.
 const booting = process.argv.includes('--boot')
+// `--provision` runs the controller's provisioning mode instead of the app, as
+// an amp does while `make provision` holds its flag (provisioning-session.mts).
+const provisioning = process.argv.includes('--provision')
 const BOOT_MILLISECONDS = {network: 4000, audio: 9000, voice: 14000} as const
 
 // Asked of the environment rather than of `process.send`: under `node --watch`
@@ -130,6 +134,19 @@ const audioManager = new FakeAudioService({bus, socketPath})
 const lvaServer = new FakeLvaServer({bus})
 const ledRing = new FakeLedRing(bus)
 const hardware = new FakeDeckHardware(bus)
+
+if (provisioning) {
+    await runProvisioningSession({
+        bus,
+        hardware,
+        ledRing,
+        port: Number(argument('port', '8787')),
+        flag: temporary('provisioning'),
+        stallSeconds: Number(argument('stall', '30')),
+        dryRun: startDry,
+        restart: supervised ? tellSupervisor : null,
+    })
+}
 
 let networkUp = !booting
 if (booting) {
@@ -392,9 +409,18 @@ function handleInput(input: PlaygroundInput): void {
             bus.log('system', 'note', 'a cold boot needs the supervisor: restart the playground with make dev or make playground')
             return
         }
-        tellSupervisor({boot: true, dryRun: house.dryRun})
+        tellSupervisor({restartWith: ['--boot'], dryRun: house.dryRun})
         // After this turn, so the page's request is answered before the process goes.
         setTimeout(shutdown, 50)
+    } else if (input.kind === 'provision') {
+        if (input.step !== 'start') {
+            bus.log('system', 'note', 'no provision is running: start one first')
+        } else if (!supervised) {
+            bus.log('system', 'note', 'a provision needs the supervisor: restart the playground with make dev or make playground')
+        } else {
+            tellSupervisor({restartWith: ['--provision'], dryRun: house.dryRun})
+            setTimeout(shutdown, 50)
+        }
     }
 }
 
@@ -422,6 +448,7 @@ const snapshotTimer = setInterval(() => {
         sources: audio.state.sources,
         ducked: audioManager.ducked,
         homeAssistant: homeAssistant.connected,
+        provisioning: null,
     }
     const serialized = JSON.stringify(snapshot)
     if (serialized === lastSnapshot) return
