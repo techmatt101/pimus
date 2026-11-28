@@ -42,6 +42,13 @@ export interface FakeLvaOptions {
 
 export class FakeLvaServer {
     simulate: boolean
+    /**
+     * False while the assistant has not started: the port is bound, because the
+     * controller's configuration needs its address, but every connection is
+     * turned away, which is what the controller's reconnect loop sees on a Pi
+     * until LVA is up.
+     */
+    available = true
     private readonly bus: PlaygroundBus
     private readonly server: WebSocketServer
     // Subscribed in the constructor: the socket can bind before start() is
@@ -102,6 +109,10 @@ export class FakeLvaServer {
     }
 
     private accept(socket: WebSocket): void {
+        if (!this.available) {
+            socket.terminate()
+            return
+        }
         this.clients.add(socket)
         this.bus.log('lva', 'note', 'controller connected to the voice assistant')
         socket.on('message', (raw) => this.receive(String(raw)))

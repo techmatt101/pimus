@@ -33,10 +33,12 @@ import {FakeLvaServer} from './fake-lva.mjs'
 import {FakeVoiceSensor} from './fake-voice-sensor.mjs'
 import {GuardedHomeAssistant} from './guarded-home-assistant.mjs'
 import {type PlaygroundInput, PlaygroundServer} from './server.mjs'
+import type {SessionMessage} from './supervisor.mjs'
 
 import {VoiceDucker} from '../../../apps/controller/src/audio/ducking.mjs'
 import {AudioClient} from '../../../apps/controller/src/audio/client.mjs'
 import {loadConfig} from '../../../apps/controller/src/config.mjs'
+import {HealthMonitor} from '../../../apps/controller/src/health.mjs'
 import {OFFICE_HOUSE, OFFICE_ROOM} from './office.mjs'
 import {HomeAssistantClient} from '../../../apps/controller/src/home-assistant/client.mjs'
 import {NotificationCenter} from '../../../apps/controller/src/home-assistant/notifications.mjs'
@@ -102,6 +104,23 @@ const startDry = process.argv.includes('--dry-run') || process.env.PLAYGROUND_DR
 // between clicks and short enough to watch happen.
 const standbySeconds = Number(argument('standby', '30'))
 
+// `--boot` plays a cold start, which is how the supervisor starts the session
+// the page's boot button asks for. On an amp the controller is up long before
+// what it talks to: the network arrives, then PipeWire and the audio manager,
+// and the voice assistant last, once the graph it records from exists. Each
+// fake stays away for its share of that, so the start-up face, the keys and
+// the ring are seen coming to life in the order they do on a Pi.
+const booting = process.argv.includes('--boot')
+const BOOT_MILLISECONDS = {network: 4000, audio: 9000, voice: 14000} as const
+
+// Asked of the environment rather than of `process.send`: under `node --watch`
+// that channel exists too, and belongs to the watcher.
+const supervised = process.env.PLAYGROUND_SUPERVISED === '1'
+
+const tellSupervisor = (message: SessionMessage): void => {
+    if (supervised) process.send?.(message)
+}
+
 const bus = new PlaygroundBus()
 const temporary = (suffix: string): string => path.join(os.tmpdir(), `pimus-playground-${process.pid}.${suffix}`)
 const socketPath = temporary('sock')
@@ -112,7 +131,13 @@ const lvaServer = new FakeLvaServer({bus})
 const ledRing = new FakeLedRing(bus)
 const hardware = new FakeDeckHardware(bus)
 
-await audioManager.start()
+let networkUp = !booting
+if (booting) {
+    lvaServer.available = false
+    bus.log('system', 'note', 'cold boot: no network, no audio manager, no voice assistant yet')
+} else {
+    await audioManager.start()
+}
 const lvaUri = await lvaServer.start()
 
 // Round-tripping the configuration through the real loader means the playground
@@ -148,7 +173,11 @@ const state = createState()
 
 const audio = new AudioClient({
     socketPath: config.audio_socket,
-    onStateChange: () => model.notify(),
+    onStateChange: () => {
+        // The deck refuses audio changes while the manager is away; say so now, not at the next sample.
+        if (audio.connected !== state.health.audio) health.sample()
+        else model.notify()
+    },
     logger: busLogger(bus, 'audio'),
 })
 
@@ -267,10 +296,45 @@ const layout = createLayout({
 
 const renderer = new DeckRenderer({layout, model, logger: busLogger(bus, 'deck')})
 
+// The real health monitor, as index.mts wires it; only the network is a
+// stand-in, since this computer's own route says nothing about an amp's.
+const health = new HealthMonitor({
+    model,
+    notifications,
+    // A cold boot keeps the amp's own pace, where a subsystem reads as ready at
+    // the next five-second sample. Any other start settles at once, so the
+    // start-up face does not sit on the strip after every rebuild.
+    ...(booting ? {} : {intervalMilliseconds: 250}),
+    sources: {
+        network: () => networkUp,
+        ha: () => homeAssistant.connected,
+        audio: () => audio.connected,
+        usbPlayback: () => audio.state.sources.usb?.available === true,
+    },
+})
+
 respeaker?.start()
 audio.connect()
-homeAssistant.connect()
 notifications.start()
+health.start()
+if (booting) {
+    const later = (milliseconds: number, what: string, arrive: () => void): void => {
+        setTimeout(() => {
+            bus.log('system', 'note', `cold boot: ${what}`)
+            arrive()
+        }, milliseconds).unref()
+    }
+    later(BOOT_MILLISECONDS.network, 'the network is up', () => {
+        networkUp = true
+        homeAssistant.connect()
+    })
+    later(BOOT_MILLISECONDS.audio, 'the audio manager is up', () => void audioManager.start())
+    later(BOOT_MILLISECONDS.voice, 'the voice assistant is up', () => {
+        lvaServer.available = true
+    })
+} else {
+    homeAssistant.connect()
+}
 remote?.start()
 lva.connect()
 sleep.start()
@@ -318,10 +382,19 @@ function handleInput(input: PlaygroundInput): void {
         bus.log('system', 'note', `pipeline simulation ${lvaServer.simulate ? 'on' : 'off'}`)
     } else if (input.kind === 'dry-run') {
         house.dryRun = Boolean(input.enabled)
+        tellSupervisor({dryRun: house.dryRun})
         bus.log('home-assistant', 'note', house.dryRun ? 'dry run on: calls are logged, not sent' : 'dry run off: keys act on the real house')
     } else if (input.kind === 'entity') {
         house.show(String(input.entity), String(input.state), input.attributes ?? {})
         bus.log('home-assistant', 'note', `showing ${input.entity} as ${input.state}`, input.attributes ? JSON.stringify(input.attributes) : undefined)
+    } else if (input.kind === 'boot') {
+        if (!supervised) {
+            bus.log('system', 'note', 'a cold boot needs the supervisor: restart the playground with make dev or make playground')
+            return
+        }
+        tellSupervisor({boot: true, dryRun: house.dryRun})
+        // After this turn, so the page's request is answered before the process goes.
+        setTimeout(shutdown, 50)
     }
 }
 
@@ -373,7 +446,7 @@ if (!process.argv.includes('--no-open') && (process.platform === 'darwin' || pro
 
 // Every step here is synchronous: process.exit does not wait for a promise, so
 // an async unlink would leave the socket and config file behind on every run.
-const shutdown = (): void => {
+function shutdown(): void {
     server.close()
     lvaServer.close()
     audioManager.close()

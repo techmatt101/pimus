@@ -587,6 +587,8 @@
                 <button data-fault="plug">plug deck back in</button>
                 <button data-fault="drop-lva" class="danger">drop voice socket</button>
                 <button data-fault="drop-audio" class="danger">drop audio socket</button>
+                <button data-fault="boot" class="danger"
+                        title="Starts the controller again as a cold start: the network, the audio manager and the voice assistant arrive one after another over about fifteen seconds">cold boot</button>
                 <label class="check"><input type="checkbox" id="simulate" checked> simulate pipeline</label>
             </div>
 
@@ -792,7 +794,8 @@
     document.querySelectorAll('[data-fault]').forEach((button) => {
         button.addEventListener('click', () => {
             const fault = button.dataset.fault
-            if (fault === 'unplug') post({kind: 'deck', plugged: false})
+            if (fault === 'boot') post({kind: 'boot'})
+            else if (fault === 'unplug') post({kind: 'deck', plugged: false})
             else if (fault === 'plug') post({kind: 'deck', plugged: true})
             else post({kind: 'drop', target: fault === 'drop-lva' ? 'lva' : 'audio'})
         })

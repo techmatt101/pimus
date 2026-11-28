@@ -11,10 +11,10 @@
         "build": "pnpm run clean && tsc",
         "typecheck": "tsc --noEmit",
         "clean": "rm -rf dist",
-        "start": "pnpm run build && node dist/tools/playground/src/main.mjs",
+        "start": "pnpm run build && node dist/tools/playground/src/supervisor.mjs",
         "dev": "pnpm run build && pnpm run --parallel \"/^dev:/\"",
         "dev:compile": "tsc --watch --preserveWatchOutput",
-        "dev:serve": "node --watch dist/tools/playground/src/main.mjs"
+        "dev:serve": "node dist/tools/playground/src/supervisor.mjs --watch"
     },
     "dependencies": {
         "@elgato-stream-deck/node": "7.6.3",

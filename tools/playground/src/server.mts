@@ -40,6 +40,8 @@ export type PlaygroundInput =
     | { kind: 'dry-run'; enabled: boolean }
     /** Shows an entity in a state the house is not in, until the house next reports it. */
     | { kind: 'entity'; entity: string; state: string; attributes?: Record<string, unknown> }
+    /** Starts the controller again as a cold boot, with what it talks to arriving late. */
+    | { kind: 'boot' }
 
 export interface PlaygroundServerOptions {
     bus: PlaygroundBus

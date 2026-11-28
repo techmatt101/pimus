@@ -30,6 +30,7 @@ own code, imported straight from `apps/controller/src/`:
 | Stream Deck+ over USB HID  | a canvas in the browser                         | the deck loop, reconnects, dispatch queue, paging, tiles and their `mount`/`unmount`, the renderer and the faces it paints |
 | LVA peripheral WebSocket   | a loopback WebSocket server                     | `LvaClient`, its reconnect, the action catalog, voice-state handling                                                       |
 | Audio manager Unix socket  | a Unix socket server speaking the same protocol | `AudioManagerClient`'s optimistic route cache, its refusal while disconnected, ducking, the voice bus level, the volume mute |
+| Network, for the health monitor | a flag that is up, except early in a cold boot | `HealthMonitor`, its `LOST` banners, the status column's fault flash, and the start-up face it settles |
 | ReSpeaker XVF3800 USB LEDs | a ring drawn in the browser, one dot per LED    | `ReSpeakerController`'s state-to-face mapping, every animation's own drawing, and write de-duplication                     |
 | XVF3800 DSP microphone readouts | a speaker circling the array, talking in phrases | `MicSensor`'s levelling and direction hold, and the ripples `listenWave` paints from them                              |
 
@@ -45,7 +46,9 @@ plays music, the desk key moves the desk — unless dry run is on. The `house`
 pill in the page header switches it: **dry run** logs every service call and
 intent the deck would send (`dry run, not sent: button.press …`) and sends
 nothing, while everything the keys read stays live. Start in dry run with
-`--dry-run`, or `PLAYGROUND_DRY_RUN=1 make dev`.
+`--dry-run`, or `PLAYGROUND_DRY_RUN=1 make dev`. The switch stays where you
+left it across every restart — a rebuild under `make dev`, or a cold boot —
+so a playground you put in dry run does not come back acting on the house.
 
 The other is the remote-tile server, real code with no
 hardware behind it, so the playground runs it on `ws://127.0.0.1:8470` with the
@@ -95,6 +98,15 @@ The controller configuration is written out and then read back through the real
 - **Fault injection** — unplug the deck, plug it back in, or drop either socket
   to watch the reconnect paths run. An unplug is delivered the way a real one
   is: an error on the open handle plus an empty device list.
+- **Cold boot** — starts the controller again as it starts on an amp, where it
+  is up long before what it talks to. The network arrives after about four
+  seconds (and Home Assistant with it), the audio manager after nine, and the
+  voice assistant after fourteen, so the strip's `STARTING UP` face ticks its
+  three subsystems off one by one, the keys go from `?`, `OFFLINE` and
+  `WAITING` to live readings, and the ring holds its start-up face until the
+  assistant connects. The health monitor samples every five seconds during a
+  cold boot, as on the Pi, so a subsystem reads as ready a moment after it
+  arrives. The page reloads itself onto the new session.
 - **Event log** — every command the controller sends, every event it receives,
   and the local decisions in between, colour-coded by module. The same lines go
   to the terminal, so the playground is still useful with the browser closed.
@@ -137,6 +149,12 @@ in the same terminal while the last good build keeps running.
 
 `make playground` does the same thing without the watchers: one build, one run.
 Reach for it when you want a fixed build rather than a moving one.
+
+Both targets run `tools/playground/src/supervisor.mts`, which runs the session
+(`main.mts`, the controller and its fakes) as a child process and starts
+another when a rebuild lands or the cold boot button is pressed. Nothing in the
+controller can be torn down and rebuilt inside one process, so a fresh start is
+a fresh process; the supervisor is also what carries dry run across it.
 
 The browser reconnects to the event stream on its own and reloads whenever it
 finds a playground that has restarted underneath it, so nothing needs a manual
