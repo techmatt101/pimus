@@ -857,6 +857,15 @@ Waking from sleep, in the order you will meet them:
 A forced sleep holds while you remain in the room; leave and return (or press
 the power button) and it wakes as usual.
 
+A test is not somebody in the room, and the loud ones are run from another
+one. So `make tune` and `make listen` ask the controller to hold an empty room
+awake: `systemctl kill --signal=SIGUSR2 smartamp-controller`, which wakes a
+sleeping amp to a dimmed panel and keeps it from sleeping for ten minutes
+(`SLEEP.holdMilliseconds`), asked again before each scene of a run. It
+changes nothing while someone is there, a forced sleep still wins, and when
+the last request lapses the room's own five minutes have long passed, so the
+amp sleeps at once.
+
 Sleep fails towards a lit panel in every direction. An unreachable Home
 Assistant, a sensor that has never reported, one reporting `unavailable`, an
 LED-only unit, and a deployment with no `home_assistant_url` at all each mean

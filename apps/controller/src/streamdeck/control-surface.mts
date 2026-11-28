@@ -42,6 +42,8 @@ export interface ControlSurface {
     /** The deck retains its last image, so the panel must be handed back before exit. */
     releasePanel(): Promise<void>
 
+    holdAwake(): void
+
     run(): Promise<never>
 }
 
@@ -109,6 +111,7 @@ export function createControlSurface({
 
     return {
         releasePanel: () => renderer.releasePanel(),
+        holdAwake: () => sleep.holdAwake(),
         run: () => {
             remote?.start()
             sleep.start()

@@ -4,7 +4,7 @@ import {loadConfig} from './config.mjs'
 import {defaultRouteExists, HealthMonitor} from './health.mjs'
 import {createOfflineHomeAssistant, HomeAssistantClient} from './home-assistant/client.mjs'
 import {NotificationCenter} from './home-assistant/notifications.mjs'
-import {keepAlive, releaseOnExit} from './lifecycle.mjs'
+import {keepAlive, onHoldAwakeRequest, releaseOnExit} from './lifecycle.mjs'
 import {logger} from './log.mjs'
 import {ProvisioningWatch, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
@@ -127,6 +127,7 @@ const surface = config.streamdeck?.enabled && notifications
     : null
 
 releaseOnExit(() => Promise.all([surface?.releasePanel(), respeaker?.release()]))
+onHoldAwakeRequest(() => surface?.holdAwake())
 
 const health = new HealthMonitor({
     model,

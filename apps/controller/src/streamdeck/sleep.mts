@@ -21,6 +21,7 @@ export class SleepController {
     #absentSince: number | null = null
     #present: boolean | null = null
     #forced = false
+    #heldUntil = 0
     #running = false
     #timer: NodeJS.Timeout | null = null
     readonly #subscriptions: Unsubscribe[] = []
@@ -71,6 +72,13 @@ export class SleepController {
         this.#evaluate()
     }
 
+    holdAwake(milliseconds: number = SLEEP.holdMilliseconds, now = Date.now()): void {
+        if (!this.#running) return
+        this.#forced = false
+        this.#heldUntil = now + milliseconds
+        this.#evaluate(now)
+    }
+
     pressPowerButton(now = Date.now()): void {
         if (!this.#running) return
         if (this.#model.state.panel === 'off') this.touch(now)
@@ -83,7 +91,8 @@ export class SleepController {
         this.#readPresence(now)
         const emptied =
             this.#absentSince !== null && now - this.#absentSince >= this.#sleepMilliseconds
-        const sleeping = this.#forced || (emptied && !live)
+        const held = now < this.#heldUntil
+        const sleeping = this.#forced || (emptied && !live && !held)
         const panel: PanelState = sleeping
             ? 'off'
             : now - this.#interactedAt >= this.#standbyMilliseconds
@@ -131,6 +140,7 @@ export class SleepController {
         if (this.#absentSince !== null) {
             const sleepAt = this.#absentSince + this.#sleepMilliseconds
             if (sleepAt > now) deadlines.push(sleepAt)
+            if (this.#heldUntil > now) deadlines.push(this.#heldUntil)
         }
         if (deadlines.length === 0) return
         this.#timer = setTimeout(() => {
