@@ -3,14 +3,44 @@
 # physical audio graph, and only then add clients and controllers.
 # Always run validation, even in tag-limited runs such as "make deploy-controller",
 # so a targeted update cannot deploy inventory values a full provision would reject.
-- name: Run preflight checks
-  ansible.builtin.import_tasks: preflight.yml
-  tags: [ always ]
+#
+# The amp is already saying UPDATING by now (tasks/announce.yml, from the first
+# play in site.yml), though nothing on it has changed. A unit preflight refuses
+# is therefore put back as it was before the run stops: the flag goes and the
+# controller restarts into the app. Those two are untagged, so a tag-limited
+# run, which announced nothing, undoes nothing.
+- name: Check this unit before changing it
+  block:
+    - name: Run preflight checks
+      ansible.builtin.import_tasks: preflight.yml
+      tags: [ always ]
+
+  rescue:
+    - name: Withdraw the announcement from a unit preflight refused
+      ansible.builtin.file:
+        path: "{{ smartamp_provisioning_flag }}"
+        state: absent
+
+    - name: Restart the controller back into the app
+      ansible.builtin.systemd_service:
+        name: smartamp-controller.service
+        state: restarted
+      failed_when: false
+
+    # A rescue swallows the failure it caught, so say it again.
+    - name: Report the refused unit
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_task.name | default('A preflight check') }} failed:
+          {{ ansible_failed_result.msg | default('see the output above') }}.
+          Nothing on this amp was changed.
+      tags: [ always ]
 
 # Everything past preflight runs inside one block with the audio stack paused
 # and the controller in its provisioning mode (apps/controller/src/provisioning.mts),
 # which it picks at startup from the flag below: the ring flashes amber and the
-# strip says UPDATING. A failed task lands in "rescue", which leaves the stack
+# strip says UPDATING. The announcement has normally put it there already, so
+# the first two tasks find nothing to change. A failed task lands in "rescue", which leaves the stack
 # stopped and the amp saying UPDATE FAILED until it is provisioned again or
 # rebooted - the flag lives on a tmpfs. Ctrl-C on the control computer skips
 # both endings, so an interrupted run shows UPDATING until the same. All of it
@@ -54,12 +84,15 @@
       loop: "{{ smartamp_paused_services }}"
 
     # The controller reads the flag only as it starts. Any restart the handlers
-    # make later in the run comes back into the same mode.
+    # make later in the run comes back into the same mode. Skipped when the
+    # announcement already wrote the flag and restarted it, so the deck does
+    # not blank a second time.
     - name: Restart the controller into provisioning mode
       ansible.builtin.systemd_service:
         name: smartamp-controller.service
         state: restarted
       failed_when: false
+      when: smartamp_provisioning_paused is changed
 
     - name: Configure the base system
       ansible.builtin.import_tasks: base.yml

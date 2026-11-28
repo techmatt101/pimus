@@ -50,11 +50,14 @@ make doctor                 # health report once it finishes
 
 Boot-configuration changes trigger one reboot along the way.
 
-For the length of the run each amp stops its audio stack (the voice assistant,
-Sendspin, the audio inputs, and the audio manager) and restarts its controller
-into provisioning mode: the ReSpeaker ring flashes amber and the Stream Deck's
-strip shows **UPDATING** over dark keys. The stack and the normal controller
-come back at the end. If a task fails, the stack stays stopped and the amp shows
+The first thing the run does to each amp, within a few seconds of reaching it,
+is restart its controller into provisioning mode: the ReSpeaker ring flashes
+amber and the Stream Deck's strip shows **UPDATING** over dark keys, so nobody
+plays with an amp that is about to change. The preflight checks come next, and
+a unit they refuse goes straight back to normal. Past them, the amp stops its
+audio stack (the voice assistant, Sendspin, the audio inputs, and the audio
+manager) for the rest of the run. The stack and the normal controller come back
+at the end. If a task fails, the stack stays stopped and the amp shows
 **UPDATE FAILED** in red until it is provisioned again or rebooted. A run that
 is interrupted instead leaves **UPDATING** showing, which turns to an orange
 **UPDATE STALLED** after fifteen minutes without progress; see

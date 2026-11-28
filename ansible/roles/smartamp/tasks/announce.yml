@@ -1,0 +1,34 @@
+---
+# The first thing a provision does to an amp, from its own play in site.yml.
+# The controller picks its provisioning mode as it starts, from this flag
+# (apps/controller/src/provisioning.mts), so writing it and restarting the
+# controller is the whole announcement: the strip says UPDATING over dark keys
+# and the ring blinks amber. Nothing else is touched yet - the audio stack plays
+# on until the main play's preflight checks have passed - and a unit preflight
+# then refuses is put straight back (tasks/main.yml).
+- name: Tell the controller provisioning has started
+  ansible.builtin.copy:
+    dest: "{{ smartamp_provisioning_flag }}"
+    content: "updating\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+# A flag an interrupted run left behind already says "updating", so the copy
+# above leaves its age alone, and the controller would come back calling this
+# run stalled.
+- name: Mark the provisioning flag as fresh
+  ansible.builtin.file:
+    path: "{{ smartamp_provisioning_flag }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+  changed_when: false
+
+# A fresh Pi has no controller yet, and has nothing to say it on either.
+- name: Restart the controller into provisioning mode
+  ansible.builtin.systemd_service:
+    name: smartamp-controller.service
+    state: restarted
+  failed_when: false

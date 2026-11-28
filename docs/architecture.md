@@ -178,8 +178,11 @@ policy and readiness gate to reopen the device. Silent or blocked capture withou
   `--hardware-volume`, so it sets, reads, and subscribes to its output sink's volume — the music bus register — rather
   than applying a gain of its own.
 - `smartamp-voice-assistant`: pinned OHF Linux Voice Assistant checkout and Python virtual environment.
-- `make provision` stops the voice assistant, Sendspin, the audio inputs, and the audio manager for its whole run, and
-  writes `/run/smartamp-provisioning` before restarting the controller. A controller that starts while that flag exists
+- `make provision` announces itself before it does anything else: its first play, ahead of fact gathering and the
+  preflight checks, writes `/run/smartamp-provisioning` and restarts the controller, so an amp says UPDATING within
+  seconds of the run reaching it. A unit preflight then refuses has the flag removed and its controller restarted back
+  into the app, untouched. Past preflight the run stops the voice assistant, Sendspin, the audio inputs, and the audio
+  manager for the rest of its length. A controller that starts while that flag exists
   runs its provisioning mode (`apps/controller/src/provisioning.mts`) instead of the app — the ring and the strip say
   UPDATING, or UPDATE FAILED once a task has failed — and starts nothing else, so the app itself never has to know a
   provision is running. The run touches the flag as it goes, and the controller (`ProvisioningWatch`) shows UPDATE
