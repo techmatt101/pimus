@@ -143,7 +143,7 @@ there is a level, and takes the colour of the thing itself where it has one.
 | `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
 | `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
 | `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped |
-| `DESK` | the height | `PC on` / `PC off`; `Moving` while the desk travels | fills to the desk's height between its lowest and highest; solid amber while it travels, as the preset keys turn |
+| `DESK` | the preset the desk is at (`SIT`, `STAND`), or its height between presets and while it travels | `PC on` / `PC off`; `Moving` while the desk travels | none; solid amber while it travels, as the preset keys turn |
 | `REMOTE` | — | — | just its icon, for now |
 | `SYSTEM` | — | — | just its icon: the brightness is the folder's first dial, and a muted microphone is on `VOICE` beside it |
 

@@ -29,6 +29,10 @@ export const DESK_AT_REST = new Set(['idle', 'unknown', 'unavailable'])
 
 const AT_PRESET_CENTIMETRES = 1
 
+export function isAtPreset(height: number | undefined, preset: number | undefined): boolean {
+    return height !== undefined && preset !== undefined && Math.abs(preset - height) <= AT_PRESET_CENTIMETRES
+}
+
 /** One stored desk height: a press sends the desk there, and any press while it travels stops it. */
 export class DeskPresetTile implements Tile {
     readonly #ha: HomeAssistantService
@@ -71,7 +75,7 @@ export class DeskPresetTile implements Tile {
         const target = numericState(this.#ha.entity(this.#config.height))
         const height = numericState(this.#ha.entity(this.#desk.height))
         const moving = this.#moving()
-        const here = target !== undefined && height !== undefined && Math.abs(target - height) <= AT_PRESET_CENTIMETRES
+        const here = isAtPreset(height, target)
         drawReadingFace(surface, {
             background: target === undefined ? UNKNOWN_COLOR : moving ? DESK_MOVING_COLOR : here ? AT_PRESET_COLOR : RESTING_COLOR,
             icon: 'desk',
