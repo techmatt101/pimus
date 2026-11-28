@@ -9,7 +9,6 @@ import type {HomeAssistantEntity} from '../../types.mjs'
 import {back, type Feature, folder, row} from './feature.mjs'
 
 const FAN_TURN_MILLISECONDS = 1200
-const FAN_FRAME_MILLISECONDS = 80
 
 // Room temperature in Celsius to a key colour, coldest first.
 const TEMPERATURE_COLORS: ReadonlyArray<readonly [below: number, color: string]> = [
@@ -64,7 +63,6 @@ export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Fe
                         offColor: '#0d2622',
                         level: (entity) => fraction(numericAttribute(entity, 'percentage'), 100),
                         spin: (entity, phase) => (phase / FAN_TURN_MILLISECONDS) * Math.max(0.25, (numericAttribute(entity, 'percentage') ?? 100) / 100),
-                        animationMilliseconds: FAN_FRAME_MILLISECONDS,
                     }) : null,
                 ),
             ],

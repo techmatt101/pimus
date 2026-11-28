@@ -1,7 +1,8 @@
 import {drawBar, drawText, fittingSize, measureText, REGULAR, type Surface} from '../surface.mjs'
 import {type ClockFormat, formatDate, formatTime, minuteTick, type Screen} from './screen.mjs'
-import {drawStatusColumn, hasFault, STATUS_FLASH_FRAME_MILLISECONDS} from './status-icons.mjs'
+import {drawStatusColumn, hasFault} from './status-icons.mjs'
 import type {Dial} from '../dial.mjs'
+import {FRAMES} from '../frames.mjs'
 import type {ControlModel} from '../../state.mjs'
 
 const BACKDROP = '#000000'
@@ -63,9 +64,8 @@ export class ClockPanel implements Screen {
         return minuteTick(this.#clock())
     }
 
-    animationMilliseconds(): number {
-        const tick = this.tickMilliseconds()
-        return hasFault(this.#model) && !this.#quiet() ? Math.min(tick, STATUS_FLASH_FRAME_MILLISECONDS) : tick
+    animationMilliseconds(): number | undefined {
+        return hasFault(this.#model) && !this.#quiet() ? FRAMES.pulseMilliseconds : undefined
     }
 
     draw(surface: Surface, deltaTime: number): void {

@@ -188,8 +188,11 @@ export class HomeAssistantClient implements HomeAssistantService {
     patch(entityId: string, state: string, attributes: Record<string, unknown>): void {
         const current = this.#store.get(entityId)
         if (!current) return
-        if (!this.#store.set({entity_id: entityId, state, attributes: {...current.attributes, ...attributes}})) return
+        const predicted = {entity_id: entityId, state, attributes: {...current.attributes, ...attributes}}
+        if (!this.#store.differs(predicted)) return
+        // Held before the store tells its watchers, so the repaint they ask for already reads pending.
         this.#predictions.hold(current, () => this.#rollBack(entityId))
+        this.#store.set(predicted)
         this.#onStateChange()
     }
 

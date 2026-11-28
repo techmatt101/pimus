@@ -1,10 +1,7 @@
 import {formatDuration} from '../../home-assistant/entity.mjs'
 import type {Dial} from '../dial.mjs'
-import {Ticker} from '../tile.mjs'
-import {type ControlModel, timerRemainingSeconds} from '../../state.mjs'
+import {type ControlModel, timerRemainingSeconds, timerTickMilliseconds} from '../../state.mjs'
 import type {TimerState} from '../../types.mjs'
-
-const TICK_MILLISECONDS = 500
 
 const COLORS = {running: '#ff9100', held: '#ffd54f', ringing: '#ff8a80'} as const
 
@@ -44,18 +41,8 @@ export class TimerDial implements Dial {
         return COLORS[timer.ringing ? 'ringing' : timer.active ? 'running' : 'held']
     }
 
-    attach(changed: () => void): () => void {
-        const ticker = new Ticker(changed)
-        const follow = (): void => {
-            const timer = this.#timer()
-            ticker.every(timer?.active && !timer.ringing ? TICK_MILLISECONDS : undefined)
-        }
-        const unsubscribe = this.#model.subscribe(follow)
-        follow()
-        return () => {
-            unsubscribe()
-            ticker.stop()
-        }
+    tickMilliseconds(): number | undefined {
+        return timerTickMilliseconds(this.#timer(), this.#clock())
     }
 
     #timer(): TimerState | null {

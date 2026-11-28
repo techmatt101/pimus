@@ -98,9 +98,17 @@ export function createControlSurface({
 
     const renderer = new DeckRenderer({layout, model})
 
-    const usbPower = new UsbPower({
-        enabled: sleepConfig?.usb_power_off === true,
-        ports: sleepConfig?.usb_ports ?? [],
+    const cutsUsbPower = sleepConfig?.usb_power_off === true
+    const usbPower = new UsbPower({enabled: cutsUsbPower, ports: sleepConfig?.usb_ports ?? []})
+
+    const deckPowered = (): Promise<void> => new Promise((resolve) => {
+        const powered = (): boolean => !cutsUsbPower || model.state.panel !== 'off'
+        if (powered()) return resolve()
+        const unsubscribe = model.subscribe(() => {
+            if (!powered()) return
+            unsubscribe()
+            resolve()
+        })
     })
 
     return {
@@ -118,7 +126,7 @@ export function createControlSurface({
             })
             usbPower.set(model.state.panel !== 'off')
             new PowerButton({onPress: () => sleep.pressPowerButton()}).start()
-            return runDeckLoop({layout, renderer, onActivity: () => sleep.touch()})
+            return runDeckLoop({layout, renderer, onActivity: () => sleep.touch(), powered: deckPowered})
         },
     }
 }

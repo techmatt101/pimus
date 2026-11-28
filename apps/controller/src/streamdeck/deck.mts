@@ -29,6 +29,11 @@ export function findStreamDeckPlus(devices: StreamDeckDeviceInfo[]): StreamDeckD
     return devices.find((device) => device.model === DeviceModelId.PLUS)
 }
 
+// A deck whose port has just been powered takes a moment to enumerate; looking
+// often for a short while keeps waking from sleep quick.
+const WAKE_SEARCH_MILLISECONDS = 10_000
+const WAKE_RETRY_MILLISECONDS = 500
+
 export type Dispatch = (run: (() => unknown) | undefined) => Promise<unknown>
 
 export function createDispatcher(logger: Pick<Console, 'error'> = console): Dispatch {
@@ -50,6 +55,8 @@ export interface DeckLoopOptions {
     renderer: DeckRenderer
     /** True when the input was spent waking the deck and must not also run; a dial acts regardless. */
     onActivity?: (input: DeckInput) => boolean
+    /** Settles once the deck's port has power, so a sleeping amp is not searched for a deck that cannot be there. */
+    powered?: () => Promise<void>
     listDevices?: () => Promise<StreamDeckDeviceInfo[]>
     openDevice?: (path: string) => Promise<StreamDeck>
     retryMilliseconds?: number
@@ -60,21 +67,27 @@ export async function runDeckLoop({
     layout,
     renderer,
     onActivity,
+    powered = () => Promise.resolve(),
     listDevices = listStreamDecks,
     openDevice = openStreamDeckPlus,
     retryMilliseconds = 3000,
     logger = console,
 }: DeckLoopOptions): Promise<never> {
     let deck: StreamDeck | null = null
+    let wokeAt = 0
     const dispatch = createDispatcher(logger)
     const spentWaking = (input: DeckInput): boolean => onActivity?.(input) === true
 
     while (true) {
         try {
+            const asked = Date.now()
+            await powered()
+            if (Date.now() - asked >= retryMilliseconds) wokeAt = Date.now()
             const devices = await listDevices()
             const device = findStreamDeckPlus(devices)
             if (!device) {
-                await sleep(retryMilliseconds)
+                const waking = Date.now() - wokeAt < WAKE_SEARCH_MILLISECONDS
+                await sleep(waking ? Math.min(WAKE_RETRY_MILLISECONDS, retryMilliseconds) : retryMilliseconds)
                 continue
             }
 

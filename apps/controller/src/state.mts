@@ -45,6 +45,12 @@ export function timerRemainingSeconds(timer: TimerState, now: number): number {
     return Math.max(0, (timer.endsAt - now) / 1000)
 }
 
+export function timerTickMilliseconds(timer: TimerState | null, now: number): number | undefined {
+    if (!timer || !timer.active || timer.ringing) return undefined
+    const left = timer.endsAt - now
+    return left > 0 ? ((left - 1) % 1000) + 1 : undefined
+}
+
 export function createState(overrides: Partial<ControlState> = {}): ControlState {
     return {
         assist: 'DISCONNECTED',

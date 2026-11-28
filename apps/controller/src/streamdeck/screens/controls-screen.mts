@@ -1,6 +1,7 @@
 import {drawBar, drawText, fittingSize, type Surface} from '../surface.mjs'
 import {DIAL_ZONE_WIDTH, type Screen} from './screen.mjs'
 import type {Dial} from '../dial.mjs'
+import {soonest} from '../frames.mjs'
 
 const BACKDROP = '#000000'
 const DIVIDER = '#1c262d'
@@ -21,6 +22,10 @@ export class ControlsScreen implements Screen {
 
     show(controls: readonly (Dial | null)[]): void {
         this.#controls = controls
+    }
+
+    tickMilliseconds(): number | undefined {
+        return soonest(this.#controls.map((control) => control?.tickMilliseconds?.()))
     }
 
     draw(surface: Surface): void {

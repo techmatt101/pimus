@@ -18,7 +18,6 @@ const ZONE_DIVIDER = '#1c262d'
 // The strip only reports a tap once the finger lifts, so a fading flash stands
 // in for a pressed state.
 const FLASH_MILLISECONDS = 200
-export const FLASH_FRAME_MILLISECONDS = 30
 const FLASH_PEAK = 0.24
 const PRESSED_ICON = '#ffffff'
 const LIT = '#26c6da'

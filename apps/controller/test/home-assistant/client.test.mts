@@ -164,8 +164,10 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
     const socket = FakeWebSocket.instances.at(-1)
     assert.ok(socket)
     let repaints = 0
+    let pendingWhenTold = false
     client.watch(['fan.office'], () => {
         repaints += 1
+        pendingWhenTold = client.pending('fan.office')
     })
     socket.deliver({type: 'auth_required'})
     socket.deliver({type: 'auth_ok'})
@@ -176,6 +178,7 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
     assert.equal(socket.lastOf('call_service')?.service, 'toggle')
     assert.equal(client.entity('fan.office')?.state, 'on')
     assert.equal(client.pending('fan.office'), true)
+    assert.equal(pendingWhenTold, true)
 
     // The diff is against what Home Assistant last reported, not the prediction,
     // and any report of the entity answers it.

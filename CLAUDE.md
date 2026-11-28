@@ -332,13 +332,22 @@ runtime validation, and relevant documentation together.
 - A tile that reacts to changes or animates uses the lifecycle: `mount(host)`
   when it becomes visible on an attached deck, `unmount()` when hidden. While
   mounted it may hold state, subscribe to the `ControlModel` (`state.mts`), and
-  repaint just its key via `host.invalidate()` — e.g. a timer for animation,
-  accumulating the `deltaTime` its `draw(surface, deltaTime)` is handed into its
-  own phase. `draw` takes only the surface and that delta: a tile reads the live
+  repaint just its key via `host.invalidate()`. `draw` takes only the surface
+  and a `deltaTime` to accumulate into its own phase: a tile reads the live
   state it paints from directly (its injected services, or the `ControlModel` it
   holds), never a passed-in context. A tile that needs true wall-clock time (the
   time of day, a countdown to an instant) reads the injected `clock` service so a
-  test can pin it. Drop every timer and subscription in `unmount`.
+  test can pin it. Drop every subscription in `unmount`.
+- No face runs a timer. The renderer keeps the one frame clock
+  (`streamdeck/frames.mts`) and asks each tile, and the strip, after every draw
+  what it needs next: `animationMilliseconds()` while it is moving — one of the
+  two shared rates in `FRAMES`, `motion` for what travels and `pulse` for what
+  fades in place — and `tickMilliseconds()` for when what it says goes out of
+  date (the minute, a countdown's next second). Animation is asked for only on
+  a lit panel; ticks survive dimming; a dark panel has neither. Do not add a
+  `setInterval` to a tile, dial, or screen, and do not invent a third rate:
+  frames on the shared grid are painted in one pass, which is what keeps a
+  spinner on a key and a scroll on the strip in step.
 - Each dial is a `Dial` — an interface in `streamdeck/dial.mts`, with one
   implementing class per file in `streamdeck/dials/`, exactly as tiles are
   arranged. A dial owns what turning and pressing it does — `left`, `right`, and
@@ -360,7 +369,9 @@ runtime validation, and relevant documentation together.
   `EntityToggleTile` derives its toggle service. Add a domain by adding a row
   to `DIAL_DOMAINS` — do not give a device its own dial. A folder's controls
   keep their entities subscribed through `attach(changed)`, since nothing else
-  on the page may be watching them, and `changed` repaints the strip.
+  on the page may be watching them, and `changed` repaints the strip; one
+  that follows the clock instead answers `tickMilliseconds()`, as `TimerDial`
+  does.
 - The touch strip is a 600x100 stage and a fixed 200x100 panel, not four dial
   labels. The panel (`screens/clock-panel.mts`) always shows the time, the
   status column, and the volume bar, belongs to the volume dial, and ignores
@@ -373,9 +384,9 @@ runtime validation, and relevant documentation together.
   them over the same dial (a folder with none, or `MUSIC` while a track shows).
   While a timer exists the panel shows its countdown in place of the date. A screen paints its whole surface (the
   stage, or the full strip in provisioning mode) and may use the same
-  `mount`/`unmount` lifecycle a tile does, including asking for animation
-  frames; keep strip rendering there rather than in the renderer, exactly as
-  for keys.
+  `mount`/`unmount` lifecycle a tile does, and answers the same
+  `animationMilliseconds()` and `tickMilliseconds()`; keep strip rendering
+  there rather than in the renderer, exactly as for keys.
 - The Stream Deck layout is compiled in at `streamdeck/layout.mts` as
   `createLayout(services)`, not in inventory; only the entities it binds come
   from the room. Each `HOME` feature is a function in its own module under

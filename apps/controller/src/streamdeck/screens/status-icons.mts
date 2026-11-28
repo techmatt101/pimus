@@ -8,7 +8,6 @@ const INPUT_COLOR = '#26c6da'
 
 const FLASH_PERIOD_MILLISECONDS = 1000
 const FLASH_FLOOR = 0.12
-export const STATUS_FLASH_FRAME_MILLISECONDS = 60
 
 interface StatusSlot {
     icon: IconName

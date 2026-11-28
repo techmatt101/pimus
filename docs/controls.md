@@ -294,14 +294,37 @@ disconnects. While mounted a tile may keep its own state, subscribe to the
 `ControlModel` (`state.mts`) or watch Home Assistant entities to react to
 changes, and call `host.invalidate()` to repaint just its own key. Ordinary
 repaints are event-driven — a model change repaints at once, and any further
-changes within the next 50 ms are gathered into one pass behind it — so an
-**animated** tile
-runs its own timer between state changes: `VoiceTile` subscribes to the model,
-starts an animation timer while a voice pipeline is live, and accumulates the
-`deltaTime` its `draw(surface, deltaTime)` is handed into its animation phase.
-`draw` takes only the surface and that delta — a tile reads the live state it
-paints from directly (the services it holds), never a passed-in context. Every
-timer and subscription must be dropped in `unmount`.
+changes within the next 50 ms are gathered into one pass behind it.
+
+A tile never runs a timer of its own. After each draw the renderer asks the
+face what it needs next, and keeps the one clock every key and the strip share
+(`streamdeck/frames.mts`):
+
+- `animationMilliseconds()` — the face is moving and wants repainting at this
+  interval. Answer with one of the two shared rates in `FRAMES`: `motion`
+  (33 ms) for something that travels — a spinner, the fan, a scroll — and
+  `pulse` (66 ms) for something that fades in place. Asked only while the panel
+  is lit. Frames land on multiples of the period on the wall clock, so every
+  face at one rate is painted in the same pass, and a face that cannot keep up
+  drops frames rather than falling behind.
+- `tickMilliseconds()` — how long until what the face *says* is out of date:
+  the next minute, the next second of a countdown. Honoured on a dimmed panel
+  too.
+
+Because the question follows the draw, the answer always matches what was just
+painted: a key that drew its pending spinner is asked while the command is
+still pending. `VoiceTile` answers while a voice pipeline is live and
+accumulates the `deltaTime` its `draw(surface, deltaTime)` is handed into its
+animation phase; `TimerTile` answers with the time to its countdown's next
+second. `draw` takes only the surface and that delta — a tile reads the live
+state it paints from directly (the services it holds), never a passed-in
+context. Every subscription must be dropped in `unmount`.
+
+To see what the deck is costing, run the controller with
+`SMARTAMP_LOG_LEVEL=debug`: every ten seconds it was painting, the renderer
+logs how many faces it painted, how many of those differed enough to be written
+to the deck, and the slowest write. If the slowest write is longer than a
+motion frame, raise `FRAMES.motionMilliseconds`.
 
 ## Voice actions — `voiceBinding`
 
@@ -675,7 +698,9 @@ it would put there.
 
 Each screen is a class in `streamdeck/screens/`, the strip's equivalent of a
 tile: it paints its whole surface — the 600×100 stage — and may run the same
-`mount`/`unmount` lifecycle, watching an entity and asking for animation frames.
+`mount`/`unmount` lifecycle, watching an entity and answering the same
+`animationMilliseconds()` and `tickMilliseconds()` a tile does. The strip
+answers for whichever screen and panel it last drew.
 The resting face is three screens rather than one — `StartingScreen` while the
 stack is still coming up, `NowPlayingScreen` while a track is playing or paused,
 and `IdleScreen` (the weather) once the player is stopped. The controller starts
@@ -787,8 +812,9 @@ A dimmed panel holds still. Every animation pauses where it stood — the
 scrolling title, the fan's spin, the voice pulse, a flashing fault icon — so
 there is no movement in the corner of your eye in a dark room, and each resumes
 from that point rather than jumping when the light comes back. What the faces
-*say* stays current: a state change still repaints, and the strip keeps its
-clock honest on the minute. The first key press or strip tap on a dimmed panel
+*say* stays current: a state change still repaints, the strip keeps its
+clock honest on the minute, and a running timer still counts its seconds. Those
+ticks are the only timers a dimmed deck keeps, and a dark one keeps none. The first key press or strip tap on a dimmed panel
 is spent waking it, exactly as on a dark one, so a key you press without being
 able to read it does nothing until you press it again. A dial is the exception:
 its turn or press wakes the panel and acts at once, because you reach for a knob
@@ -800,7 +826,9 @@ Pi's power button forces it — the panel switches off, and with
 `smartamp_sleep_usb_power_off` set the Pi also cuts VBUS on its USB ports:
 the Stream Deck and ReSpeaker power down entirely, about two watts. The wake
 word is off while the amp sleeps, which is the point — there is nobody in the
-room to say it.
+room to say it. With its port unpowered the deck cannot be there, so the
+controller stops looking for it until the panel wakes, then looks every half
+second for the first ten so the faces are back as soon as it enumerates.
 
 Waking from sleep, in the order you will meet them:
 

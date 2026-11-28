@@ -1,4 +1,5 @@
 import {lighten} from './color.mjs'
+import type {Framed} from './frames.mjs'
 import type {IconName} from './icon-set.mjs'
 import {drawIcon, drawSpinner, type Surface, drawText, fittingSize, verticalGradient} from './surface.mjs'
 
@@ -18,7 +19,7 @@ export interface TileHost {
     openPage(name: string): void
 }
 
-export interface Tile {
+export interface Tile extends Framed {
     press(): void
 
     // The surface is reused for the next key, so hold nothing after returning; deltaTime is in ms.
@@ -96,37 +97,6 @@ export function drawFolderMarker(surface: Surface): void {
     ctx.fill()
 }
 
-export const PENDING_FRAME_MILLISECONDS = 80
-
 export function drawPending(surface: Surface, phase: number): void {
     drawSpinner(surface, phase, surface.width - 17, 17, 8)
-}
-
-export class Ticker {
-    readonly #tick: () => void
-    #timer: NodeJS.Timeout | null = null
-    #every: number | undefined
-
-    constructor(tick: () => void) {
-        this.#tick = tick
-    }
-
-    get running(): boolean {
-        return this.#timer !== null
-    }
-
-    every(milliseconds: number | undefined): void {
-        if (milliseconds === this.#every) return
-        this.stop()
-        if (milliseconds === undefined) return
-        this.#every = milliseconds
-        this.#timer = setInterval(this.#tick, milliseconds)
-        this.#timer.unref()
-    }
-
-    stop(): void {
-        if (this.#timer) clearInterval(this.#timer)
-        this.#timer = null
-        this.#every = undefined
-    }
 }

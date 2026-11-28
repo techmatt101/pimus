@@ -1,10 +1,10 @@
 import {lighten} from '../color.mjs'
 import {drawIcon, drawText, fittingSize, measureText, REGULAR, type Surface, verticalGradient} from '../surface.mjs'
+import {FRAMES} from '../frames.mjs'
 import type {Screen, ScreenHost} from './screen.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {LvaSender} from '../../types.mjs'
 
-const FRAME_MILLISECONDS = 80
 const PULSE_PERIOD_MILLISECONDS = 1000
 
 const TITLE_SIZES = [48, 40, 34]
@@ -52,7 +52,7 @@ export class TimerAlertScreen implements Screen {
     }
 
     animationMilliseconds(): number {
-        return FRAME_MILLISECONDS
+        return FRAMES.pulseMilliseconds
     }
 
     // Silenced over LVA, not Home Assistant, so the room goes quiet without a round trip.

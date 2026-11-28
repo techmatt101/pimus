@@ -1,4 +1,5 @@
 import {drawIcon, drawText, measureText, type Surface} from '../surface.mjs'
+import {FRAMES} from '../frames.mjs'
 import type {Screen} from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ControlModel} from '../../state.mjs'
@@ -8,7 +9,6 @@ import type {HealthState} from '../../types.mjs'
 // it; after this a subsystem still down is a fault.
 const BOOT_GRACE_MILLISECONDS = 90_000
 
-const FRAME_MILLISECONDS = 250
 const PENDING_PERIOD_MILLISECONDS = 1200
 
 const TITLE = 'STARTING UP'
@@ -62,7 +62,7 @@ export class StartingScreen implements Screen {
     }
 
     animationMilliseconds(): number {
-        return FRAME_MILLISECONDS
+        return FRAMES.pulseMilliseconds
     }
 
     draw(surface: Surface, deltaTime: number): void {

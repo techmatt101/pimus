@@ -1,5 +1,6 @@
 import {drawBar, BOLD, drawClipped, measureText, type Surface, drawText} from '../surface.mjs'
 import type {Dial} from '../dial.mjs'
+import {type Framed, FRAMES} from '../frames.mjs'
 
 export const STRIP_WIDTH = 800
 export const STRIP_HEIGHT = 100
@@ -8,26 +9,17 @@ export const DIAL_ZONE_WIDTH = STRIP_WIDTH / 4
 export const PANEL_WIDTH = DIAL_ZONE_WIDTH
 export const STAGE_WIDTH = STRIP_WIDTH - PANEL_WIDTH
 
-const SCROLL_PIXELS_PER_SECOND = 55
+// Whole pixels a motion frame: an even step keeps the glyphs sharp and the travel steady.
+const SCROLL_PIXELS_PER_FRAME = 2
 const SCROLL_GAP = 80
-export const SCROLL_FRAME_MILLISECONDS = 80
 
 export interface ScreenHost {
     /** Repaints outside the shared render schedule. */
     invalidate(): void
-
-    /** False while a dimmed panel holds every animation still. */
-    animating(): boolean
 }
 
-export interface Screen {
+export interface Screen extends Framed {
     draw(surface: Surface, deltaTime: number): void
-
-    /** Undefined when the face is static. */
-    animationMilliseconds?(): number | undefined
-
-    /** The next repaint what the face says needs, kept while a dimmed panel holds animation still. */
-    tickMilliseconds?(): number | undefined
 
     mount?(host: ScreenHost): void
 
@@ -73,18 +65,14 @@ export function drawStripLine(surface: Surface, value: string, options: StripLin
         return false
     }
 
-    const cycle = measured + SCROLL_GAP
-    const offset = ((phase / 1000) * SCROLL_PIXELS_PER_SECOND) % cycle
+    const cycle = Math.round(measured) + SCROLL_GAP
+    const offset = Math.round((phase / FRAMES.motionMilliseconds) * SCROLL_PIXELS_PER_FRAME) % cycle
     const origin = start - offset
     drawClipped(surface, start, centerY - size, available, size * 2, () => {
         drawText(surface, value, {...line, x: origin})
         drawText(surface, value, {...line, x: origin + cycle})
     })
     return true
-}
-
-export function overflows(value: string, size: number, available: number): boolean {
-    return measureText(value, size) > available
 }
 
 const MINUTE = 60_000

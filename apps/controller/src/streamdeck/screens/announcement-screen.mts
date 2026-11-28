@@ -1,9 +1,9 @@
 import {lighten} from '../color.mjs'
 import {drawIcon, drawText, measureText, type Surface, verticalGradient} from '../surface.mjs'
+import {FRAMES} from '../frames.mjs'
 import {type Screen, type ScreenHost} from './screen.mjs'
 import type {ControlModel} from '../../state.mjs'
 
-const FRAME_MILLISECONDS = 80
 const PULSE_PERIOD_MILLISECONDS = 1400
 
 const TITLE = 'ANNOUNCEMENT'
@@ -44,7 +44,7 @@ export class AnnouncementScreen implements Screen {
     }
 
     animationMilliseconds(): number {
-        return FRAME_MILLISECONDS
+        return FRAMES.pulseMilliseconds
     }
 
     draw(surface: Surface, deltaTime: number): void {

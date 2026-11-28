@@ -17,6 +17,9 @@ export interface Dial {
     /** The bar's colour, for a reading that has one of its own. */
     levelColor?(): string | undefined
 
+    /** How long until the reading is out of date on its own, for one that follows the clock. */
+    tickMilliseconds?(): number | undefined
+
     /** Keep what the knob reads subscribed while it is in use, calling `changed` when it moves; returns the release. */
     attach?(changed: () => void): () => void
 }

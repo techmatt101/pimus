@@ -1,8 +1,9 @@
 import {ControlsScreen} from './screens/controls-screen.mjs'
 import {NotificationScreen} from './screens/notification-screen.mjs'
-import {DIAL_ZONE_WIDTH, minuteTick, PANEL_WIDTH, type Screen, type ScreenHost, STAGE_WIDTH, STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
+import {DIAL_ZONE_WIDTH, PANEL_WIDTH, type Screen, type ScreenHost, STAGE_WIDTH, STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
 import type {Dial} from './dial.mjs'
+import {type Framed, soonest} from './frames.mjs'
 import type {NotificationFeed} from '../types.mjs'
 
 const PANEL_HOLD_MILLISECONDS = 2500
@@ -33,7 +34,7 @@ export interface TouchStripOptions {
  * them over its knob. Either way, whatever the stage shows is what the knobs
  * under it control (`controlAt`).
  */
-export class TouchStrip {
+export class TouchStrip implements Framed {
     readonly #resting: readonly Screen[]
     readonly #alerts: readonly Screen[]
     readonly #panel: StripPanel | undefined
@@ -48,9 +49,7 @@ export class TouchStrip {
     #host: ScreenHost | null = null
     #preferred: Screen | null = null
     #panelUntil = 0
-    #frames: NodeJS.Timeout | null = null
-    #frameRate = 0
-    #wake: NodeJS.Timeout | null = null
+    #drawn: readonly Screen[] = []
 
     constructor({resting, alerts = [], panel, dials, notifications, clock = Date.now}: TouchStripOptions) {
         this.#resting = resting
@@ -84,16 +83,22 @@ export class TouchStrip {
     mount(host: ScreenHost): void {
         if (this.#host) this.unmount()
         this.#host = host
-        for (const screen of this.#screens) {
-            screen.mount?.({invalidate: () => host.invalidate(), animating: () => host.animating()})
-        }
+        for (const screen of this.#screens) screen.mount?.(host)
     }
 
     unmount(): void {
         for (const screen of this.#screens) screen.unmount?.()
-        this.#stopFrames()
-        this.#stopWake()
+        this.#drawn = []
         this.#host = null
+    }
+
+    animationMilliseconds(): number | undefined {
+        return soonest(this.#drawn.map((screen) => screen.animationMilliseconds?.()))
+    }
+
+    tickMilliseconds(): number | undefined {
+        const held = this.#panelUntil - this.#clock()
+        return soonest([...this.#drawn.map((screen) => screen.tickMilliseconds?.()), held > 0 ? held : undefined])
     }
 
     showDial(index: number, now = this.#clock()): void {
@@ -130,15 +135,14 @@ export class TouchStrip {
         surface.ctx.drawImage(this.#stage.canvas, 0, 0)
 
         const panel = this.#panel
-        const reading = now < this.#panelUntil
         if (panel) {
-            panel.showReading(reading)
+            panel.showReading(now < this.#panelUntil)
             this.#panelSurface.reset()
             panel.draw(this.#panelSurface, deltaTime)
             surface.ctx.drawImage(this.#panelSurface.canvas, STAGE_WIDTH, 0)
         }
 
-        if (this.#host) this.#arm(panel ? [screen, panel] : [screen], reading ? this.#panelUntil : undefined)
+        this.#drawn = panel ? [screen, panel] : [screen]
     }
 
     get #screens(): Screen[] {
@@ -167,39 +171,5 @@ export class TouchStrip {
         const candidates = this.#resting.filter((screen) => screen.applies?.() ?? true)
         if (this.#preferred && (candidates.length < 2 || !candidates.includes(this.#preferred))) this.#preferred = null
         return this.#preferred ?? candidates[0] ?? this.#resting[this.#resting.length - 1] ?? this.#folderScreen
-    }
-
-    #arm(screens: readonly Screen[], wakeAt: number | undefined): void {
-        const animating = this.#host?.animating() ?? true
-        const rates = screens.map((screen) => screen.animationMilliseconds?.()).filter((rate) => rate !== undefined)
-        const ticks = screens.map((screen) => screen.tickMilliseconds?.()).filter((tick) => tick !== undefined)
-        const rate = animating
-            ? (rates.length ? Math.min(...rates) : undefined)
-            : (ticks.length ? Math.min(...ticks) : minuteTick(this.#clock()))
-        if (rate !== this.#frameRate) {
-            this.#stopFrames()
-            this.#frameRate = rate ?? 0
-            if (rate) {
-                this.#frames = setInterval(() => this.#host?.invalidate(), rate)
-                this.#frames.unref()
-            }
-        }
-
-        this.#stopWake()
-        if (wakeAt !== undefined) {
-            this.#wake = setTimeout(() => this.#host?.invalidate(), Math.max(16, wakeAt - this.#clock()))
-            this.#wake.unref()
-        }
-    }
-
-    #stopFrames(): void {
-        if (this.#frames) clearInterval(this.#frames)
-        this.#frames = null
-        this.#frameRate = 0
-    }
-
-    #stopWake(): void {
-        if (this.#wake) clearTimeout(this.#wake)
-        this.#wake = null
     }
 }

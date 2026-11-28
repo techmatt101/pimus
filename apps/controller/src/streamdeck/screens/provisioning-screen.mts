@@ -1,10 +1,10 @@
 import {drawIcon, drawText, measureText, type Surface} from '../surface.mjs'
+import {FRAMES} from '../frames.mjs'
 import type {Screen} from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
 import {STALL_MILLISECONDS} from '../../provisioning.mjs'
 import type {ProvisioningStatus} from '../../types.mjs'
 
-const FRAME_MILLISECONDS = 50
 const STATUS_CHECK_MILLISECONDS = 5000
 const TURN_MILLISECONDS = 1600
 const SWEEP_MILLISECONDS = 1800
@@ -55,7 +55,7 @@ export class ProvisioningScreen implements Screen {
 
     // A still face keeps looking, since a stalled run that moves again is updating once more.
     animationMilliseconds(): number {
-        return this.#status() === 'updating' ? FRAME_MILLISECONDS : STATUS_CHECK_MILLISECONDS
+        return this.#status() === 'updating' ? FRAMES.motionMilliseconds : STATUS_CHECK_MILLISECONDS
     }
 
     draw(surface: Surface, deltaTime: number): void {

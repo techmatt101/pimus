@@ -294,10 +294,12 @@ a state that paints from it is showing, so nothing is captured between replies.
 The panel dims and then switches itself off when the room is empty. `streamdeck/sleep.mts` follows a Home Assistant
 presence sensor over that same connection and writes one field of shared state — `lit`, then `dim` as a five-second
 warning, then `off`. The renderer reacts to it exactly as it reacts to the deck being unplugged, dropping the mounted
-tiles so their animation timers and entity watches stop with the light. Dimming stops short of that: the renderer fades the deck's
+tiles so their frames and entity watches stop with the light. Dimming stops short of that: the renderer fades the deck's
 brightness down over 3s and back up over a quarter of a second, the faces stay
-mounted and current, but the renderer freezes the time it hands them and the strip drops to a once-a-minute frame, so
-every animation holds still and resumes where it stopped.
+mounted and current, but the renderer freezes the time it hands them and stops asking them for animation frames — only
+the ticks their content needs remain, the clock's minute and a running timer's second — so
+every animation holds still and resumes where it stopped. The renderer keeps the one frame clock for every key and the
+strip (`streamdeck/frames.mts`); no face runs a timer of its own.
 Nothing else sleeps: the wake word, the ReSpeaker ring, and music playback are untouched. It fails towards a lit
 panel — an unreachable Home Assistant, a sensor reporting `unavailable`, or a hand on a deck the sensor thinks nobody is
 near all keep it awake, and the first press on a dark or dimmed panel wakes it without also running the key.

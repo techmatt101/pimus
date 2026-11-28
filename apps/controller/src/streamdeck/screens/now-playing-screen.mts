@@ -3,14 +3,13 @@ import {drawSpinner, fittingSize, REGULAR, type Surface} from '../surface.mjs'
 import {
     drawStripBar,
     drawStripLine,
-    overflows,
     type Screen,
     type ScreenHost,
-    SCROLL_FRAME_MILLISECONDS,
     STAGE_WIDTH,
 } from './screen.mjs'
-import {FLASH_FRAME_MILLISECONDS, Transport, TRANSPORT_WIDTH} from './transport.mjs'
+import {Transport, TRANSPORT_WIDTH} from './transport.mjs'
 import type {Dial} from '../dial.mjs'
+import {FRAMES} from '../frames.mjs'
 import type {PlayerChoice} from '../player-choice.mjs'
 import type {TrackChange} from '../track-change.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
@@ -18,7 +17,6 @@ import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 const TITLE_SIZES = [56, 46, 36]
 const SECONDARY_SIZE = 24
 const POSITION_FRAME_MILLISECONDS = 1000
-const LOADING_FRAME_MILLISECONDS = 80
 const LOADING_SIZE = 36
 const LOADING_SPINNER_RADIUS = 13
 
@@ -66,6 +64,7 @@ export class NowPlayingScreen implements Screen {
     readonly #media: Dial
     #host: ScreenHost | null = null
     #unwatch: (() => void) | null = null
+    #scrolling = false
     #phase = 0
 
     constructor(ha: HomeAssistantService, clock: () => number, {player, tracks, media}: NowPlayingOptions) {
@@ -98,18 +97,11 @@ export class NowPlayingScreen implements Screen {
     }
 
     animationMilliseconds(): number | undefined {
-        const player = this.#ha.entity(this.#player.entity)
-        const frames: number[] = []
-        if (this.#transport.flashing()) frames.push(FLASH_FRAME_MILLISECONDS)
-        if (this.#loading()) return Math.min(LOADING_FRAME_MILLISECONDS, ...frames)
-        const {title} = nowPlayingLines(player, this.#ha.connected)
-        if (overflows(title, fittingSize(title, TITLE_SIZES, TEXT_AVAILABLE), TEXT_AVAILABLE)) {
-            frames.push(SCROLL_FRAME_MILLISECONDS)
-        }
+        if (this.#transport.flashing() || this.#loading() || this.#scrolling) return FRAMES.motionMilliseconds
         // Music Assistant reports a track's position once and then goes quiet, so
         // the bar needs its own tick to creep forward.
-        if (player?.state === 'playing' && hasPosition(player)) frames.push(POSITION_FRAME_MILLISECONDS)
-        return frames.length ? Math.min(...frames) : undefined
+        const player = this.#ha.entity(this.#player.entity)
+        return player?.state === 'playing' && hasPosition(player) ? POSITION_FRAME_MILLISECONDS : undefined
     }
 
     pressAt(x: number): (() => unknown) | undefined {
@@ -125,10 +117,11 @@ export class NowPlayingScreen implements Screen {
 
         this.#transport.draw(surface)
         if (this.#loading()) {
+            this.#scrolling = false
             this.#drawLoading(surface)
             return
         }
-        this.#drawTrack(surface, player, playing)
+        this.#scrolling = this.#drawTrack(surface, player, playing)
 
         const duration = numericAttribute(player, 'media_duration')
         const elapsed = mediaElapsedSeconds(player, now)
@@ -153,9 +146,9 @@ export class NowPlayingScreen implements Screen {
         })
     }
 
-    #drawTrack(surface: Surface, player: HomeAssistantEntity | undefined, playing: boolean): void {
+    #drawTrack(surface: Surface, player: HomeAssistantEntity | undefined, playing: boolean): boolean {
         const {title, secondary} = nowPlayingLines(player, this.#ha.connected)
-        drawStripLine(surface, title, {
+        const titleScrolls = drawStripLine(surface, title, {
             centerY: secondary ? 36 : 46,
             size: fittingSize(title, TITLE_SIZES, TEXT_AVAILABLE),
             color: playing ? PLAYING_TITLE : PAUSED_TITLE,
@@ -163,17 +156,17 @@ export class NowPlayingScreen implements Screen {
             width: TEXT_AVAILABLE,
             phase: this.#phase,
         })
-        if (secondary) {
-            drawStripLine(surface, secondary, {
-                centerY: 74,
-                size: SECONDARY_SIZE,
-                color: SECONDARY,
-                weight: REGULAR,
-                left: TEXT_LEFT,
-                width: TEXT_AVAILABLE,
-                phase: this.#phase,
-            })
-        }
+        if (!secondary) return titleScrolls
+        const secondaryScrolls = drawStripLine(surface, secondary, {
+            centerY: 74,
+            size: SECONDARY_SIZE,
+            color: SECONDARY,
+            weight: REGULAR,
+            left: TEXT_LEFT,
+            width: TEXT_AVAILABLE,
+            phase: this.#phase,
+        })
+        return titleScrolls || secondaryScrolls
     }
 }
 

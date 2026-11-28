@@ -27,10 +27,14 @@ export class EntityStore {
         }
     }
 
+    differs(entity: HomeAssistantEntity): boolean {
+        const previous = this.#entities.get(entity.entity_id)
+        return !previous || !sameEntity(previous, entity)
+    }
+
     // Home Assistant re-reports unchanged attributes freely, so an identical report is dropped.
     set(entity: HomeAssistantEntity): boolean {
-        const previous = this.#entities.get(entity.entity_id)
-        if (previous && sameEntity(previous, entity)) return false
+        if (!this.differs(entity)) return false
         this.#entities.set(entity.entity_id, entity)
         this.#notify(entity.entity_id)
         return true

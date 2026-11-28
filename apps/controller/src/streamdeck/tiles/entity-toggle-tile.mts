@@ -9,11 +9,10 @@ import {
     drawLabelFace,
     drawPending,
     FACE_CENTER,
-    PENDING_FRAME_MILLISECONDS,
     type Tile,
     type TileHost,
-    Ticker,
 } from '../tile.mjs'
+import {FRAMES} from '../frames.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 
@@ -24,7 +23,7 @@ export interface EntityToggleTileConfig {
     onColor?: string
     offColor?: string
 
-    /** Clockwise turns at `phase` milliseconds in; needs `animationMilliseconds` to keep turning. */
+    /** Clockwise turns at `phase` milliseconds in, while the entity is on. */
     spin?(entity: HomeAssistantEntity | undefined, phase: number): number
 
     /** 0..1, or undefined for no bar. */
@@ -36,8 +35,6 @@ export interface EntityToggleTileConfig {
     /** `on` is undefined for the unknown state. */
     caption?(entity: HomeAssistantEntity | undefined, on: boolean | undefined): string | undefined
 
-    /** Repaint interval while the entity is on. */
-    animationMilliseconds?: number
     /** Replaces the domain's toggle, for an entity that reports a state but cannot be switched. */
     press?: Binding
 }
@@ -62,9 +59,7 @@ export class EntityToggleTile implements Tile {
     readonly #config: EntityToggleTileConfig
     readonly #entity: string
     readonly #toggle: Binding
-    #host: TileHost | null = null
     #unwatch: (() => void) | null = null
-    readonly #ticker = new Ticker(() => this.#host?.invalidate())
     #phase = 0
 
     constructor(ha: HomeAssistantService, config: EntityToggleTileConfig) {
@@ -79,27 +74,17 @@ export class EntityToggleTile implements Tile {
     }
 
     mount(host: TileHost): void {
-        this.#host = host
-        this.#unwatch = this.#ha.watch([this.#entity], () => {
-            this.#followState()
-            host.invalidate()
-        })
-        this.#followState()
+        this.#unwatch = this.#ha.watch([this.#entity], () => host.invalidate())
     }
 
     unmount(): void {
         this.#unwatch?.()
         this.#unwatch = null
-        this.#ticker.stop()
-        this.#host = null
     }
 
-    #followState(): void {
-        const frames = [
-            this.#ha.pending(this.#entity) ? PENDING_FRAME_MILLISECONDS : undefined,
-            isEntityOn(this.#ha.entity(this.#entity)) ? this.#config.animationMilliseconds : undefined,
-        ].filter((frame) => frame !== undefined)
-        this.#ticker.every(frames.length ? Math.min(...frames) : undefined)
+    animationMilliseconds(): number | undefined {
+        const spinning = this.#config.spin !== undefined && isEntityOn(this.#ha.entity(this.#entity)) === true
+        return spinning || this.#ha.pending(this.#entity) ? FRAMES.motionMilliseconds : undefined
     }
 
     draw(surface: Surface, deltaTime: number): void {

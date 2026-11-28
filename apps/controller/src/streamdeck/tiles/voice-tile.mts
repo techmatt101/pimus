@@ -1,12 +1,12 @@
 import {type Binding, voiceBinding} from '../bindings.mjs'
 import {withAlpha} from '../color.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
-import {drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost, Ticker} from '../tile.mjs'
+import {FRAMES} from '../frames.mjs'
+import {drawBackground, drawCaption, FACE_CENTER, type Tile} from '../tile.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ControlModel, Unsubscribe} from '../../state.mjs'
 import type {LvaSender} from '../../types.mjs'
 
-const FRAME_MILLISECONDS = 120
 const RIPPLE_PERIOD_MILLISECONDS = 1600
 const RIPPLE_RADIUS = 52
 const ORBIT_PERIOD_MILLISECONDS = 1200
@@ -93,9 +93,8 @@ const VOICE_FACES: ReadonlyMap<string, VoiceFace> = new Map(Object.entries({
 export class VoiceTile implements Tile {
     readonly #model: ControlModel
     readonly #toggle: Binding
-    #host: TileHost | null = null
     #unsubscribe: Unsubscribe | null = null
-    readonly #ticker = new Ticker(() => this.#host?.invalidate())
+    #moving = false
     #phase = 0
 
     constructor(model: ControlModel, lva: LvaSender) {
@@ -107,8 +106,7 @@ export class VoiceTile implements Tile {
         this.#toggle.run()
     }
 
-    mount(host: TileHost): void {
-        this.#host = host
+    mount(): void {
         this.#unsubscribe = this.#model.subscribe(() => this.#followAssist())
         this.#followAssist()
     }
@@ -116,8 +114,13 @@ export class VoiceTile implements Tile {
     unmount(): void {
         this.#unsubscribe?.()
         this.#unsubscribe = null
-        this.#ticker.stop()
-        this.#host = null
+        this.#moving = false
+    }
+
+    animationMilliseconds(): number | undefined {
+        const {animation} = this.#face()
+        if (!animation) return undefined
+        return animation === 'pulse' ? FRAMES.pulseMilliseconds : FRAMES.motionMilliseconds
     }
 
     #face(): VoiceFace {
@@ -126,9 +129,9 @@ export class VoiceTile implements Tile {
     }
 
     #followAssist(): void {
-        if (!this.#face().animation) return this.#ticker.stop()
-        if (!this.#ticker.running) this.#phase = 0
-        this.#ticker.every(FRAME_MILLISECONDS)
+        const moving = this.#face().animation !== undefined
+        if (moving && !this.#moving) this.#phase = 0
+        this.#moving = moving
     }
 
     draw(surface: Surface, deltaTime: number): void {
