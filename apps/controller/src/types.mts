@@ -247,7 +247,7 @@ export interface TimerState {
 
 export type PanelState = 'lit' | 'dim' | 'off'
 
-export type ProvisioningStatus = 'updating' | 'failed'
+export type ProvisioningStatus = 'updating' | 'stalled' | 'failed'
 
 export const PIPELINE_PHASES = ['wake_word_detected', 'listening', 'transcribing', 'thinking', 'tts_speaking'] as const
 

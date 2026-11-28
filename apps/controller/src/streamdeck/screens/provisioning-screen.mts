@@ -1,9 +1,11 @@
 import {drawIcon, drawText, measureText, type Surface} from '../surface.mjs'
 import type {Screen} from './screen.mjs'
 import type {IconName} from '../icon-set.mjs'
+import {STALL_MILLISECONDS} from '../../provisioning.mjs'
 import type {ProvisioningStatus} from '../../types.mjs'
 
 const FRAME_MILLISECONDS = 50
+const STATUS_CHECK_MILLISECONDS = 5000
 const TURN_MILLISECONDS = 1600
 const SWEEP_MILLISECONDS = 1800
 
@@ -27,6 +29,13 @@ const FACES: Readonly<Record<ProvisioningStatus, { title: string; caption: strin
         color: '#ffab00',
         track: '#2b1d00',
     },
+    stalled: {
+        title: 'UPDATE STALLED',
+        caption: `NO PROGRESS FOR ${STALL_MILLISECONDS / 60_000} MINUTES · PROVISION AGAIN OR REBOOT`,
+        icon: 'alert',
+        color: '#ff6d00',
+        track: '#2b1200',
+    },
     failed: {
         title: 'UPDATE FAILED',
         caption: 'AUDIO STOPPED · PROVISION AGAIN OR REBOOT',
@@ -37,20 +46,22 @@ const FACES: Readonly<Record<ProvisioningStatus, { title: string; caption: strin
 }
 
 export class ProvisioningScreen implements Screen {
-    readonly #status: ProvisioningStatus
+    readonly #status: () => ProvisioningStatus
     #phase = 0
 
-    constructor(status: ProvisioningStatus) {
+    constructor(status: () => ProvisioningStatus) {
         this.#status = status
     }
 
-    animationMilliseconds(): number | undefined {
-        return this.#status === 'updating' ? FRAME_MILLISECONDS : undefined
+    // A still face keeps looking, since a stalled run that moves again is updating once more.
+    animationMilliseconds(): number {
+        return this.#status() === 'updating' ? FRAME_MILLISECONDS : STATUS_CHECK_MILLISECONDS
     }
 
     draw(surface: Surface, deltaTime: number): void {
-        const {title, caption, icon, color, track} = FACES[this.#status]
-        const moving = this.#status === 'updating'
+        const status = this.#status()
+        const {title, caption, icon, color, track} = FACES[status]
+        const moving = status === 'updating'
         this.#phase += deltaTime
         surface.fill('#000000')
 

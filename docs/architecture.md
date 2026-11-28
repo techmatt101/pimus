@@ -182,7 +182,8 @@ policy and readiness gate to reopen the device. Silent or blocked capture withou
   writes `/run/smartamp-provisioning` before restarting the controller. A controller that starts while that flag exists
   runs its provisioning mode (`apps/controller/src/provisioning.mts`) instead of the app — the ring and the strip say
   UPDATING, or UPDATE FAILED once a task has failed — and starts nothing else, so the app itself never has to know a
-  provision is running. The end of the run starts the stack, removes the flag, and restarts the controller back into
+  provision is running. The run touches the flag as it goes, and the controller (`ProvisioningWatch`) shows UPDATE
+  STALLED once it has gone fifteen minutes untouched, so an interrupted run does not say UPDATING for ever. The end of the run starts the stack, removes the flag, and restarts the controller back into
   the app; a failed run leaves the stack stopped. `make deploy-controller` is tag-limited and does none of it.
 - `smartamp-controller`: maps Assist events to music ducking and XVF3800 effects, and renders/handles Stream Deck+
   controls without Elgato desktop software. The deck half is an addon behind one dynamic import

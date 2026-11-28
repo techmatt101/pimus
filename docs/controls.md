@@ -607,8 +607,9 @@ from `CLOCK_FORMAT` in `layout.mts`.
 The panel is `screens/clock-panel.mts`, and the strip draws it into its own
 200×100 surface beside the stage's 600×100 one. While `make provision` runs the
 strip has no panel: provisioning mode darkens every key and gives the whole
-strip to **UPDATING** (a turning amber arrow over a sweeping bar), or to a red
-**UPDATE FAILED** once a task has failed. Keys and dials do nothing until the
+strip to **UPDATING** (a turning amber arrow over a sweeping bar), to a red
+**UPDATE FAILED** once a task has failed, or to an orange **UPDATE STALLED**
+when the run has made no progress for fifteen minutes. Keys and dials do nothing until the
 run restarts it back into the app.
 
 ### Status icons

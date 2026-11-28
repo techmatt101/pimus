@@ -102,7 +102,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     return {pages, dials, strip}
 }
 
-export function createProvisioningLayout(status: ProvisioningStatus): StreamDeckLayout {
+export function createProvisioningLayout(status: () => ProvisioningStatus): StreamDeckLayout {
     const dark: PageRow = [null, null, null, null]
     return {
         pages: [{name: 'PROVISIONING', grid: [dark, dark]}],

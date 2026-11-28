@@ -155,14 +155,24 @@ Sendspin player re-selected. After any `systemctl stop` or `restart` of the audi
 sudo systemctl start smartamp-sendspin smartamp-voice-assistant
 ```
 
-## An amp shows UPDATING or UPDATE FAILED
+## An amp shows UPDATING, UPDATE STALLED or UPDATE FAILED
 
-Both are the controller's provisioning mode, which it runs instead of the app
-whenever `/run/smartamp-provisioning` exists as it starts: `updating` while
-`make provision` runs, `failed` once a task has failed. A failed run names the
-task at the end of its output and leaves the audio stack stopped on purpose;
-UPDATING outliving its run means the run was interrupted (Ctrl-C, a dropped SSH
-connection) before it could finish either way. Fix the cause and re-run
+All three are the controller's provisioning mode, which it runs instead of the
+app whenever `/run/smartamp-provisioning` exists as it starts: `updating` while
+`make provision` runs, `failed` once a task has failed. The keys are dark and
+the dials do nothing on purpose, so nobody plays with a half-configured amp. A
+failed run names the task at the end of its output and leaves the audio stack
+stopped.
+
+**UPDATE STALLED**, in orange, is the controller's own verdict: the run touches
+the flag as it moves from one part of the playbook to the next, and fifteen
+minutes without a touch means it is no longer moving. Almost always the run was
+interrupted (Ctrl-C, a dropped SSH connection, a control computer that went to
+sleep) before it could finish either way. A single slow step — a first
+provision building the voice assistant's environment on a Pi Zero 2 W — can
+outlast the limit too; that one corrects itself, back to UPDATING at the next
+part and out of the mode when the run ends. Check the terminal the run was
+started from before deciding which it is. Fix the cause and re-run
 `make provision LIMIT=<unit>`, or reboot the Pi, which clears the tmpfs flag
 and starts everything as configured. By hand:
 

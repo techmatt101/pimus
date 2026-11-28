@@ -55,8 +55,10 @@ Sendspin, the audio inputs, and the audio manager) and restarts its controller
 into provisioning mode: the ReSpeaker ring flashes amber and the Stream Deck's
 strip shows **UPDATING** over dark keys. The stack and the normal controller
 come back at the end. If a task fails, the stack stays stopped and the amp shows
-**UPDATE FAILED** in red until it is provisioned again or rebooted; see
-[troubleshooting](troubleshooting.md#an-amp-shows-updating-or-update-failed).
+**UPDATE FAILED** in red until it is provisioned again or rebooted. A run that
+is interrupted instead leaves **UPDATING** showing, which turns to an orange
+**UPDATE STALLED** after fifteen minutes without progress; see
+[troubleshooting](troubleshooting.md#an-amp-shows-updating-update-stalled-or-update-failed).
 The first provision of a fresh Pi has no controller yet, so it shows nothing.
 
 ## 5. Connect Home Assistant and Music Assistant

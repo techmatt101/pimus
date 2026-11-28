@@ -6,7 +6,7 @@ import {createOfflineHomeAssistant, HomeAssistantClient} from './home-assistant/
 import {NotificationCenter} from './home-assistant/notifications.mjs'
 import {keepAlive, releaseOnExit} from './lifecycle.mjs'
 import {logger} from './log.mjs'
-import {readProvisioning, runProvisioning} from './provisioning.mjs'
+import {ProvisioningWatch, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
 import {SystemPower} from './system-power.mjs'
 import {LvaClient} from './voice/lva-client.mjs'
@@ -26,10 +26,10 @@ process.on('unhandledRejection', (reason) => {
 
 const config = loadConfig()
 
-const provisioning = readProvisioning()
-if (provisioning) {
+const provisioning = new ProvisioningWatch()
+if (provisioning.status()) {
     const deck = config.streamdeck?.enabled ? await import('./streamdeck/control-surface.mjs') : null
-    await runProvisioning(config, provisioning, deck?.createProvisioningSurface(provisioning) ?? null)
+    await runProvisioning(config, provisioning, (status) => deck?.createProvisioningSurface(status) ?? null)
 }
 
 const state = createState()

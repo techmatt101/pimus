@@ -123,7 +123,7 @@ export function createControlSurface({
     }
 }
 
-export function createProvisioningSurface(status: ProvisioningStatus): ProvisioningSurface {
+export function createProvisioningSurface(status: () => ProvisioningStatus): ProvisioningSurface {
     const layout = createProvisioningLayout(status)
     const renderer = new DeckRenderer({layout, model: new ControlModel(createState())})
     return {

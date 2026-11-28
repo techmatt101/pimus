@@ -536,7 +536,8 @@ no longer running.
 
 The controller's provisioning mode shows `PROVISIONING_FACES`, beside the map in
 the same file, instead of any of it: a slow amber `Blink` while `make provision`
-runs and a slow red one once it has failed.
+runs, a slow orange one when the run has stalled, and a slow red one once it has
+failed.
 
 The firmware's own effects — breathing, rainbow, solid, and direction of arrival
 — are no longer used. They cannot be driven from live audio, and mixing them with

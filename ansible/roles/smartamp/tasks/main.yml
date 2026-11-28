@@ -26,6 +26,23 @@
         mode: "0644"
       register: smartamp_provisioning_paused
 
+    # The controller calls a run stalled once the flag has sat untouched for
+    # fifteen minutes (STALL_MILLISECONDS in provisioning.mts) and shows UPDATE
+    # STALLED, so the run says it is still moving before each long stretch. The
+    # first of these matters most: a flag left behind by an interrupted run is
+    # not rewritten by the copy above, and would read as stalled the moment the
+    # controller restarted. A single stretch that outlasts the limit shows
+    # STALLED until the next of these puts UPDATING back.
+    - &smartamp_provisioning_heartbeat
+      name: Tell the controller provisioning is still moving
+      ansible.builtin.file:
+        path: "{{ smartamp_provisioning_flag }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+      changed_when: false
+
     # Stop the players before the mixer they play into. Nothing below starts
     # them again until the handlers flush and the end of the block runs. A unit
     # that does not exist yet (a first provision) has nothing to stop.
@@ -61,6 +78,8 @@
 
     - name: Configure the on-board radios
       ansible.builtin.import_tasks: radios.yml
+
+    - *smartamp_provisioning_heartbeat
 
     - name: Configure audio hardware and PipeWire
       ansible.builtin.import_tasks: audio.yml
@@ -128,6 +147,8 @@
       notify: Reload systemd
       when: not (usb_audio_gadget_enabled | bool)
 
+    - *smartamp_provisioning_heartbeat
+
     - name: Configure Sendspin
       ansible.builtin.import_tasks: sendspin.yml
       when: sendspin_enabled | bool
@@ -154,6 +175,8 @@
         - "{{ smartamp_app_dir }}/sendspin"
       notify: Reload systemd
       when: not (sendspin_enabled | bool)
+
+    - *smartamp_provisioning_heartbeat
 
     - name: Configure Home Assistant voice
       ansible.builtin.import_tasks: voice.yml
@@ -205,12 +228,16 @@
       notify: Restart service-account session
       when: not (voice_assistant_enabled | bool)
 
+    - *smartamp_provisioning_heartbeat
+
     # The controller changes far more often than the rest of the system. The tag
     # lets "make deploy-controller" push a rebuilt controller to an already
     # provisioned Pi without walking the audio, voice, and boot configuration.
     - name: Configure the local hardware controller
       ansible.builtin.import_tasks: controller.yml
       tags: [ controller ]
+
+    - *smartamp_provisioning_heartbeat
 
     - name: Install diagnostics
       ansible.builtin.import_tasks: diagnostics.yml
@@ -219,6 +246,8 @@
     # tasks above settle, so it is rendered last.
     - name: Install the self-test suite
       ansible.builtin.import_tasks: selftest.yml
+
+    - *smartamp_provisioning_heartbeat
 
     # Apply deferred daemon reloads and restarts before Ansible reports success. This
     # also surfaces service-start problems during provisioning rather than later.

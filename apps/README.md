@@ -23,7 +23,8 @@ own:
   `power-button.mts`, `system-power.mts`, and `usb-power.mts` are the small
   root-level concerns those wire together.
   `provisioning.mts` is the controller's other mode, which `index.mts` runs
-  instead of the app while `make provision` holds its flag.
+  instead of the app while `make provision` holds its flag, and which calls
+  the run stalled when that flag goes fifteen minutes untouched.
 - `actions/catalog.mts` declares every action a key or dial can be bound to:
   each voice action's `run` behaviour and its indicator, the audio routes'
   indicator, and the function behind each Home Assistant and panel action. See

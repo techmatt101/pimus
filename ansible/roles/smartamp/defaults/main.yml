@@ -24,9 +24,11 @@ smartamp_audio_manager_dir: "{{ smartamp_app_dir }}/audio-manager/audio_manager"
 # so a unit with neither gets no unit, no config, and no failing check.
 smartamp_audio_inputs_enabled: "{{ (usb_audio_gadget_enabled | bool) or (smartamp_hifiberry_caps.aux_input | bool) }}"
 # Holds "updating" while a provision runs and "failed" after one fails
-# (tasks/main.yml); on a tmpfs, so a reboot clears it. The controller reads it as
-# it starts, at the path PROVISIONING_FLAG names in provisioning.mts, and runs
-# its provisioning mode instead of the app while it exists.
+# (tasks/main.yml), and is touched as the run moves on; on a tmpfs, so a reboot
+# clears it. The controller reads it as it starts, at the path PROVISIONING_FLAG
+# names in provisioning.mts, and runs its provisioning mode instead of the app
+# while it exists, calling the run stalled once the flag has gone untouched for
+# fifteen minutes.
 smartamp_provisioning_flag: /run/smartamp-provisioning
 # What a provision pauses at its start, and stops again if it fails: every
 # player, then the mixer they play into. All of them, whatever the flags say,

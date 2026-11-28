@@ -31,5 +31,6 @@ export const conversationEndedFace = (startedAt: number): Flash =>
 
 export const PROVISIONING_FACES: Readonly<Record<ProvisioningStatus, LedAnimation>> = {
     updating: new Blink('#ffab00', 1600),
+    stalled: new Blink('#ff6d00', 1600),
     failed: new Blink('#d50000', 1600),
 }
