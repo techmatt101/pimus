@@ -14,7 +14,7 @@ USB devices through a self-powered hub). Three units are configured today:
 
 - `office-amp` — Pi 4 Model B, DAC2 ADC Pro + AAmp60, Stream Deck+, USB sound
   card. The reference build and the only one with a deck or an aux input.
-- `bedroom-amp` — Pi 4 Model B, Amp100, no deck.
+- `bedroom-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub.
 - `kitchen-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub.
 
 Every unit has a ReSpeaker (all three carry the XVF3800 today; the Lite is

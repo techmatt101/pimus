@@ -1,6 +1,6 @@
 ---
 # kitchen-amp: Raspberry Pi Zero 2 W, HiFiBerry Amp100, ReSpeaker XVF3800, no
-# Stream Deck. The same voice satellite and Sendspin player as bedroom-amp on
+# Stream Deck. The same voice satellite and Sendspin player as bedroom-amp, on
 # the smallest board this stack runs on: one micro-USB data port, so the
 # ReSpeaker and any Ethernet adapter arrive through a self-powered hub, and
 # 512MB of RAM.

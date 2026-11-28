@@ -1,11 +1,14 @@
 ---
-# bedroom-amp: Raspberry Pi 4 Model B, HiFiBerry Amp100, ReSpeaker XVF3800, no
+# bedroom-amp: Raspberry Pi Zero 2 W, HiFiBerry Amp100, ReSpeaker XVF3800, no
 # Stream Deck. A voice satellite and a Music Assistant player: Assist, the LED
 # ring, ducking, and Sendspin playback, driven by voice and by Home Assistant
-# rather than by keys.
+# rather than by keys. The same build as kitchen-amp: one micro-USB data port,
+# so the ReSpeaker arrives through a self-powered hub, and 512MB of RAM.
 #
 # Only what differs from inventory/group_vars/all.yml belongs in this file;
-# every setting is explained there.
+# every setting is explained there. The Zero's refusals - no USB sound card, no
+# switchable port power, no bootloader EEPROM - are already the shared defaults,
+# so nothing here has to turn them off.
 
 # An amplifier with its own DAC and no ADC at all, so this unit has no aux
 # route: smartamp_aux_enabled must stay off and the aux gain and input pins are
@@ -15,10 +18,10 @@ hifiberry_board: amp100
 sendspin_name: "Bedroom Amp"
 voice_assistant_name: "Bedroom Amp Voice"
 
-# A Pi 4B has no power button, so a halted board could only be started again by
-# shorting GPIO3 to ground or pulling the plug for a minute. Not worth it in a
-# bedroom; the board stays up and the idle teardown handles the quiet.
-smartamp_power_off_on_halt: false
+# 512MB is the tightest this stack runs in, so let zram advertise the whole of
+# it rather than half, as kitchen-amp does. The pool costs RAM only as it
+# fills; smartamp-doctor reports what is left.
+smartamp_zram_percent: 100
 
 # The Home Assistant WebSocket client exists for deck keys, and there are none
 # here, so this unit carries no HOME_ASSISTANT_TOKEN and needs no secrets file.
