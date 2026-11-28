@@ -98,5 +98,8 @@ export const upload = (unit, files, directory) => scp([...files, `${target(unit)
 
 export const download = (unit, directory, into) => scp(['-r', `${target(unit)}:${directory}`, into])
 
+// A whole local directory, placed inside `directory` on the unit under its own name.
+export const uploadDirectory = (unit, local, directory) => scp(['-r', local, `${target(unit)}:${directory}/`])
+
 // When a report was made, in a form any filesystem takes as part of a name.
 export const reportStamp = () => new Date().toISOString().replace(/[:.]/g, '-')

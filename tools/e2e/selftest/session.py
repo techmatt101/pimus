@@ -8,6 +8,7 @@ listening unless told to.
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -87,7 +88,9 @@ class Session:
         self.options = options
         self.control = ControlClient(config.socket)
         self.levels: Levels | None = None
-        self._workdir = Path(tempfile.mkdtemp(prefix="smartamp-selftest-"))
+        # Made when a stimulus is first written, and removed at close: made
+        # with the session, every run of every mode left one behind in /tmp.
+        self._workdir: Path | None = None
         self._tone: Path | None = None
         self._noise: Path | None = None
 
@@ -116,6 +119,15 @@ class Session:
             self.restore()
         finally:
             self.control.close()
+            if self._workdir is not None:
+                shutil.rmtree(self._workdir, ignore_errors=True)
+                self._workdir = None
+
+    def _stimuli(self) -> Path:
+        if self._workdir is None:
+            self._workdir = Path(tempfile.mkdtemp(prefix="smartamp-selftest-"))
+            self._workdir.chmod(0o755)
+        return self._workdir
 
     def restore(self) -> None:
         """Puts back every level found, each on its own, so one that fails
@@ -303,14 +315,12 @@ class Session:
 
     def tone(self) -> Path:
         if self._tone is None:
-            self._tone = write_tone(self._workdir / "tone.wav", STIMULUS_SECONDS)
+            self._tone = write_tone(self._stimuli() / "tone.wav", STIMULUS_SECONDS)
             self._tone.chmod(0o644)
-            self._workdir.chmod(0o755)
         return self._tone
 
     def noise(self, seconds: float, amplitude: float) -> Path:
         if self._noise is None:
-            self._noise = write_noise(self._workdir / "noise.wav", seconds, amplitude=amplitude)
+            self._noise = write_noise(self._stimuli() / "noise.wav", seconds, amplitude=amplitude)
             self._noise.chmod(0o644)
-            self._workdir.chmod(0o755)
         return self._noise

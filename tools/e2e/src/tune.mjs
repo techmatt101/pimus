@@ -2,7 +2,7 @@
 // runs `sudo smartamp-selftest tune --json` on the unit over SSH, prints the
 // report the Pi rendered, saves it as JSON and text in tools/e2e/reports/,
 // and ends with the host_vars lines to paste. Every run plays bursts of loud
-// noise in that room over about four minutes and reboots the array's DSP, so
+// noise in that room over about five minutes and reboots the array's DSP, so
 // it takes exactly one unit.
 //
 //   node tools/e2e/src/tune.mjs --limit office-amp [--level 60] [--amplitude 0.3]
@@ -17,7 +17,7 @@ import path from 'node:path'
 
 import {REPO, REPORTS, hosts, inventory, reportStamp, shellQuote, ssh} from './fleet.mjs'
 
-// The Pi's own phases take about four minutes; the rest is slack for a slow
+// The Pi's own phases take about five minutes; the rest is slack for a slow
 // chip reboot or session restart.
 const TIMEOUT_MS = 15 * 60_000
 
@@ -56,7 +56,7 @@ async function main() {
     }
     const [name] = await hosts(options.limit)
     const unit = await inventory(name)
-    console.log(`Tuning ${name}: about four minutes, with bursts of loud noise from its speaker ...`)
+    console.log(`Tuning ${name}: about five minutes, with bursts of loud noise from its speaker ...`)
     const command = ['sudo', 'smartamp-selftest', 'tune', '--json', ...options.pi].map(shellQuote).join(' ')
     const result = await ssh(unit, command, {timeoutMs: TIMEOUT_MS})
     const report = readReport(result)

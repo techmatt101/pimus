@@ -53,7 +53,7 @@ against every unit unless `LIMIT` names one (`make tune`, `make listen` and
 `make firmware` refuse to run without exactly one). Do not run them unless the
 user asks for remote deployment or verification; provisioning can reboot a Pi,
 `make e2e` moves levels, plays sound, and with `--restart` or `--reboot`
-restarts daemons or the Pi, and `make tune` plays bursts of loud noise for four minutes, stops
+restarts daemons or the Pi, and `make tune` plays bursts of loud noise over five minutes, stops
 the controller and the voice assistant, and reboots the microphone array's
 DSP. `make listen` plays music from the amp and speech from a loudspeaker on
 this computer for about six minutes, and wakes the assistant on purpose.

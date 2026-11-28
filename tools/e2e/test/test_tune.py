@@ -97,6 +97,8 @@ class FakeArray(Runtime):
         self.active = {unit: True for unit in [*config.services, "smartamp-controller"]}
         self.log: list[tuple[str, ...]] = []
         self.rebooted = False
+        # How many recordings from now catch the reference still moving.
+        self.unsettled = 0
 
     def unit_active(self, unit: str) -> bool:
         return self.active.get(unit, False)
@@ -107,6 +109,9 @@ class FakeArray(Runtime):
             self.active[argv[1]] = argv[0] == "start"
         if argv == ("restart", f"user@{self.config.uid}.service"):
             self.headroom = 1920
+        return True
+
+    def hold_awake(self, controller: str) -> bool:
         return True
 
     def xvf_host(self, command: str) -> str | None:
@@ -214,7 +219,12 @@ class FakeArray(Runtime):
             mic = np.roll(reference, 216) * counts(-70.0) + room * counts(-95.0)
             channels = (mic, reference * counts(-30.0))
         else:
-            mic = np.roll(reference, self.lead[left[1]] - shift) * counts(-31.3) + room * counts(-75.0)
+            echo = np.roll(reference, self.lead[left[1]] - shift)
+            if self.unsettled:
+                self.unsettled -= 1
+                middle = start + int(5.0 * rate)
+                echo = np.where(np.arange(total) < middle, np.roll(echo, -80), echo)
+            mic = echo * counts(-31.3) + room * counts(-75.0)
             level = -25.5 if right[0] == tune.FAR_END_AMPLIFIED else -29.0
             channels = (mic, reference * counts(level))
         pair = np.stack(channels, axis=1).clip(-32768, 32767).astype("<i2")
@@ -406,6 +416,28 @@ class TuningRunTests(unittest.TestCase):
         self.assertNotIn("DIFFERS", text)
         self.assertTrue(text.rstrip().endswith("# not measured; as deployed"))
         self.assertIsNotNone(json.loads(report.render_json())["snippet"])
+
+    def test_a_reading_taken_while_the_reference_settles_is_taken_again(self) -> None:
+        harness = Harness(OFFICE, tune.TuneOptions(skip_verify=True))
+        harness.array.unsettled = 1
+        report = harness.run()
+        self.assertEqual(report.errors, [])
+        self.assertEqual([row.lag for row in report.delay], [32, 34, 36, 33])
+        self.assertTrue(any("mic 0: the reference was still settling" in note for note in report.notes))
+        self.assertIn("mic 0: measured again", report.notes)
+        assert report.recommendation is not None and report.recommendation.delay is not None
+        self.assertTrue(report.recommendation.delay.kept)
+        delay_takes = [entry for entry in harness.array.log
+                       if entry[0] == "record" and entry[2] == str((tune.FAR_END_DELAYED, 0))]
+        self.assertEqual(len(delay_takes), len(tune.MICS) + 1)
+
+    def test_a_reference_that_never_settles_recommends_nothing_from_it(self) -> None:
+        harness = Harness(OFFICE, tune.TuneOptions(skip_verify=True, mics=(0,)))
+        harness.array.unsettled = 2
+        report = harness.run()
+        self.assertEqual([error.name for error in report.errors], ["delay"])
+        self.assertIn("no microphone gave a usable lag", report.errors[0].detail)
+        self.assertTrue(all(step.ok for step in report.restore))
 
     def test_the_services_are_stopped_before_any_write_and_started_after(self) -> None:
         harness = Harness(OFFICE)

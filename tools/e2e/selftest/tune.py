@@ -142,11 +142,20 @@ HEADROOM = "api.alsa.headroom"
 # real microphone on office-amp measured 2.4.
 MIN_SHARPNESS = 1.6
 MAX_DRIFT = 2
+# A reading whose halves disagree by more than this was taken while the
+# reference was still finding its place, and says nothing of where it rests.
+UNSETTLED_DRIFT = 8
 MAX_MIC_SPREAD = 10
 # A tap that rose less than this over its own quiet carried no stimulus.
 MIN_RISE_DB = 10.0
 NOISY_ROOM_DB = -50.0
 
+# The array's playback buffer overshoots when its stream starts, after an
+# idle teardown or a chip reboot, and the reference rides it: on office-amp
+# the lead read -48, 0 and +48 in the first fifteen seconds, and was within
+# two samples of its resting +35 only after fifty. Silence settles it as
+# well as noise does, so the wait costs the room nothing.
+REFERENCE_SETTLE_SECONDS = 45.0
 REBOOT_SETTLE_SECONDS = 1.0
 REBOOT_TIMEOUT_SECONDS = 30.0
 TUNING_SERVICE_TIMEOUT_SECONDS = 30.0
@@ -204,8 +213,12 @@ class PairReading:
                 and self.ref_rms_db - self.ref_quiet_db >= MIN_RISE_DB)
 
     @property
+    def settled(self) -> bool:
+        return abs(self.drift) <= UNSETTLED_DRIFT
+
+    @property
     def usable_lag(self) -> bool:
-        return self.heard and self.sharpness >= MIN_SHARPNESS
+        return self.heard and self.sharpness >= MIN_SHARPNESS and self.settled
 
 
 @dataclass(frozen=True)
@@ -398,7 +411,25 @@ class Tuner:
             return "the echo reference is switched off on this unit"
         if not self.options.force and self.session.playing():
             return "something is playing; pass --force to tune anyway"
+        if self.host_control and not self._array_awake():
+            return ("the microphone array does not answer, and the controller would not wake it: it cuts the "
+                    "array's USB power five minutes after the room empties, so someone has to be in the room")
         return ""
+
+    def _array_awake(self) -> bool:
+        """Whether the array answers, waking a sleeping amp to find out. The
+        controller is stopped for the run straight after, so the power it
+        was asked for stays on until the run starts it again."""
+        runtime = self.runtime
+        asked = bool(self.config.controller) and runtime.hold_awake(CONTROLLER)
+        if runtime.xvf_host("VERSION") is not None:
+            return True
+        if not asked or not self.session.wait_until(
+                lambda: runtime.xvf_host("VERSION") is not None, REBOOT_TIMEOUT_SECONDS):
+            return False
+        self.session.wait_until(lambda: self.config.voice.input_name in runtime.source_names(), NODE_TIMEOUT_SECONDS)
+        time.sleep(REBOOT_SETTLE_SECONDS + 5.0)
+        return True
 
     def _phase(self, name: str, action: Callable[[], None]) -> bool:
         try:
@@ -497,6 +528,7 @@ class Tuner:
     # 2. Delay.
 
     def _delay(self) -> None:
+        self._settle_reference()
         burst = self._stimulus("burst.wav", BURST_SECONDS, BURST_TAIL_SECONDS)
         for index, mic in enumerate(self.options.mics):
             try:
@@ -591,6 +623,7 @@ class Tuner:
             verify.headroom_trial = self._trial_headroom(headroom)
         self._reboot_array(verify)
         verify.registers = self._write_recommendation(recommendation)
+        self._settle_reference()
         mic = self.options.mics[0]
         burst = self._stimulus("burst.wav", BURST_SECONDS, BURST_TAIL_SECONDS)
         verify.lag = self._measure_pair(f"mic {mic}", (MIC_AMPLIFIED, mic), (FAR_END_DELAYED, 0), burst)
@@ -685,8 +718,24 @@ class Tuner:
 
     # Recording.
 
+    def _settle_reference(self) -> None:
+        """Silence into the music bus: it wakes an idle graph, and holds it
+        awake while the reference's buffer comes to rest."""
+        silence = self._stimulus("silence.wav", REFERENCE_SETTLE_SECONDS + LEAD_SECONDS, 0.0, amplitude=0.0)
+        with Player(self.runtime, self.config.music_sink, silence):
+            self._await_reference()
+            time.sleep(REFERENCE_SETTLE_SECONDS)
+
     def _measure_pair(self, tap: str, left: tuple[int, int], right: tuple[int, int],
                       stimulus: Path, *, sample_queues: bool = False) -> PairReading:
+        reading = self._take_pair(tap, left, right, stimulus, sample_queues=sample_queues)
+        if reading.heard and not reading.settled:
+            self.report.note(f"{tap}: measured again")
+            reading = self._take_pair(tap, left, right, stimulus)
+        return reading
+
+    def _take_pair(self, tap: str, left: tuple[int, int], right: tuple[int, int],
+                   stimulus: Path, *, sample_queues: bool = False) -> PairReading:
         self._set_mux(left, right)
         try:
             data = self._record_while_playing(stimulus, LEAD_SECONDS + BURST_SECONDS + BURST_TAIL_SECONDS,
@@ -806,7 +855,10 @@ class Tuner:
         if reading.heard and reading.sharpness < MIN_SHARPNESS:
             report.note(f"{reading.tap}: the correlation is weak (sharpness {reading.sharpness:.2f}); "
                         "its lag is not used")
-        if reading.heard and abs(reading.drift) > MAX_DRIFT:
+        if reading.heard and not reading.settled:
+            report.note(f"{reading.tap}: the reference was still settling ({reading.drift:+d} samples "
+                        "between halves); its lag is not used")
+        elif reading.heard and abs(reading.drift) > MAX_DRIFT:
             report.note(f"{reading.tap}: the reference drifted {reading.drift:+d} samples between halves")
         if reading.mic_clips or reading.ref_clips:
             report.note(f"{reading.tap}: clipped ({reading.mic_clips} microphone, "
@@ -815,14 +867,16 @@ class Tuner:
             report.note(f"{reading.tap}: the room was loud ({reading.mic_quiet_db:.1f} dBFS "
                         "at the microphone before the stimulus)")
 
-    def _stimulus(self, name: str, noise_seconds: float, tail_seconds: float) -> Path:
+    def _stimulus(self, name: str, noise_seconds: float, tail_seconds: float, *,
+                  amplitude: float | None = None) -> Path:
         """A stimulus file the service account can read, written once."""
         if name in self.stimuli:
             return self.stimuli[name]
         if self.workdir is None:
             self.workdir = Path(tempfile.mkdtemp(prefix="smartamp-tune-"))
             self.workdir.chmod(0o755)
-        path = write_noise(self.workdir / name, noise_seconds, amplitude=self.options.amplitude,
+        path = write_noise(self.workdir / name, noise_seconds,
+                           amplitude=self.options.amplitude if amplitude is None else amplitude,
                            lead_seconds=LEAD_SECONDS, tail_seconds=tail_seconds)
         path.chmod(0o644)
         self.stimuli[name] = path

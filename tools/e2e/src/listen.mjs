@@ -8,22 +8,28 @@
 // scene is recording (READY <track>), and the track is played in answer.
 //
 //   node tools/e2e/src/listen.mjs --limit office-amp --speaker "External Headphones"
-//     [--levels 40,60] [--width 0.5] [--music song.flac] [--only quiet|speech|wake]
-//     [--voices Daniel,Samantha] [--wake "Okay Nabu"] [--wakes 6]
+//     [--levels 40,60] [--width 0.5] [--music song.flac]
+//     [--only quiet|speech|wake|wake-music] [--scenes quiet,stereo,wake-music]
+//     [--voices Daniel,Samantha] [--wake "Okay Nabu"] [--wakes 6] [--follow "Never mind."]
+//     [--tts elevenlabs] [--list-voices]
+//     [--left 7,2] [--right 7,2] [--set AEC_ASROUTONOFF=0] [--working-copy]
 //     [--no-recordings] [--force] [--dry-run] [--list-speakers]
 //
 // Needs macOS (say, and ffmpeg for playing to a chosen output: brew install
 // ffmpeg), ssh as the inventory's ansible_user with passwordless sudo, and a
-// unit provisioned since the tool was added. Nothing here is deployed; see
-// docs/e2e.md.
+// unit provisioned since the tool was added. --tts elevenlabs speaks with
+// ElevenLabs' voices instead of macOS's, which needs an API key in
+// ELEVENLABS_API_KEY or ~/.elevenlabs-key and sends them the test phrases
+// and nothing else. Nothing here is deployed; see docs/e2e.md.
 
 import {execFile, spawn} from 'node:child_process'
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {promisify} from 'node:util'
 
-import {REPO, REPORTS, download, hosts, inventory, reportStamp, shellQuote, ssh, upload} from './fleet.mjs'
+import {REPO, REPORTS, download, hosts, inventory, reportStamp, shellQuote, ssh, upload, uploadDirectory} from './fleet.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -46,25 +52,70 @@ const FOLLOW_UP = 'Never mind.'
 // are left out.
 const PREFERRED_VOICES = ['Daniel', 'Samantha', 'Reed', 'Karen', 'Moira', 'Eddy', 'Flo', 'Sandy', 'Shelley']
 const VOICE_COUNT = 4
+// ElevenLabs: the voices are whichever the account has, picked for a spread
+// of English accents, the listed ones first and British more than once.
+// Every clip is kept, so a phrase is paid for once and is the same recording
+// in every run, which is what lets one run's quiet take serve another's.
+const ELEVEN_API = 'https://api.elevenlabs.io'
+const ELEVEN_MODEL = 'eleven_multilingual_v2'
+const ELEVEN_KEY_FILE = path.join(os.homedir(), '.elevenlabs-key')
+const ELEVEN_CACHE = path.join(REPO, 'tools/e2e/.cache/elevenlabs')
+const ELEVEN_ACCENTS = ['british', 'scottish', 'irish', 'welsh', 'australian', 'american', 'canadian', 'indian']
+const ELEVEN_VOICE_COUNT = 8
+const ELEVEN_PER_ACCENT = {british: 3}
+// ElevenLabs' premade voices, for a key that may speak but not list voices
+// (it lacks voices_read). Every id spoke with such a key in November 2026;
+// the accents are the ones ElevenLabs gives them, not read back from it.
+const ELEVEN_PREMADE = [
+    {label: 'George', eleven: 'JBFqnCBsd6RMkjVDRZzb', accent: 'british', gender: 'male'},
+    {label: 'Alice', eleven: 'Xb7hH8MSUJpSbSDYk0k2', accent: 'british', gender: 'female'},
+    {label: 'Daniel', eleven: 'onwK4e9ZLuTAKqWW03F9', accent: 'british', gender: 'male'},
+    {label: 'Lily', eleven: 'pFZP5JQG7iQjIQuC4Bku', accent: 'british', gender: 'female'},
+    {label: 'Dave', eleven: 'CYw3kZ02Hs0563khs1Fj', accent: 'british', gender: 'male'},
+    {label: 'Dorothy', eleven: 'ThT5KcBeYPX3keUQqHPh', accent: 'british', gender: 'female'},
+    {label: 'Fin', eleven: 'D38z5RcWu1voky8WS1ja', accent: 'irish', gender: 'male'},
+    {label: 'Charlie', eleven: 'IKne3meq5aSn9XLyUdCD', accent: 'australian', gender: 'male'},
+    {label: 'Joseph', eleven: 'Zlb1dXrM653N07WRdFW3', accent: 'british', gender: 'male'},
+    {label: 'Callum', eleven: 'N2lVS1w4EtoT3dr4eOWO', accent: 'transatlantic', gender: 'male'},
+    {label: 'Matilda', eleven: 'XrExE9yKIg1WjnnlVkGX', accent: 'american', gender: 'female'},
+    {label: 'Brian', eleven: 'nPczCjzI2devNBz1zQrb', accent: 'american', gender: 'male'},
+].map((voice) => ({...voice, name: voice.label}))
 // Every utterance is brought to one level, so a voice is not a volume.
 const SPEECH_RMS = 0.07
 const SPEECH_PEAK = 0.95
 const LEAD_SECONDS = 1.0
 const SENTENCE_GAP_SECONDS = 1.6
-const FOLLOW_GAP_SECONDS = 0.5
+// The assistant answers a wake with a chime and only then listens: words
+// half a second after the phrase were never heard (office-amp, November
+// 2026), and the conversation ran to its timeout instead of ending.
+const FOLLOW_GAP_SECONDS = 1.5
 // A wake opens a conversation, which has to end before the next phrase can
 // be counted.
 const WAKE_SPACING_SECONDS = 14
 const WAKE_TAIL_SECONDS = 10
+const SPEAKER_WAKE_SECONDS = 6
+const SPEAKER_WAKE_LEVEL = 0.05
 // What the Pi adds around each track: a pre-roll and a tail on every scene,
 // and the music's lead-in on a scene with music (selftest/listen.py).
 const SCENE_OVERHEAD_SECONDS = 6
 const MUSIC_LEAD_SECONDS = 16
 
+// The scenes a run can be made of, for --scenes. The music ones are made
+// once per level.
+const SCENE_KINDS = ['quiet', 'quiet-again', 'mono', 'stereo', 'wake-quiet', 'wake-music']
+
 function parseArguments(argv) {
     const options = {
         limit: [], speaker: '', levels: [60], width: 0.5, music: '', only: '', voices: [],
-        wake: '', wakes: 6, recordings: true, force: false, dryRun: false, listSpeakers: false,
+        wake: '', wakes: 6, follow: FOLLOW_UP, recordings: true, force: false, dryRun: false, listSpeakers: false,
+        left: null, right: null, writes: {}, workingCopy: false, scenes: [], tts: 'say', listVoices: false,
+    }
+    const tap = (text) => {
+        const pair = text.split(',').map(Number)
+        if (pair.length !== 2 || pair.some((part) => !Number.isInteger(part) || part < 0)) {
+            throw new Error(`a mux tap is category,source, as in 7,2, not ${text}`)
+        }
+        return pair
     }
     for (let index = 0; index < argv.length; index++) {
         const argument = argv[index]
@@ -77,9 +128,22 @@ function parseArguments(argv) {
             case '--width': options.width = Number(value()); break
             case '--music': options.music = value(); break
             case '--only': options.only = value(); break
+            case '--scenes': options.scenes = names(); break
             case '--voices': options.voices = names(); break
             case '--wake': options.wake = value(); break
             case '--wakes': options.wakes = Number(value()); break
+            case '--follow': options.follow = value(); break
+            case '--left': options.left = tap(value()); break
+            case '--right': options.right = tap(value()); break
+            case '--set': {
+                const [name, values] = value().split('=')
+                if (!/^[A-Z][A-Z0-9_]+$/.test(name ?? '') || !values) throw new Error('--set takes NAME=value[,value]')
+                options.writes[name] = values.split(',')
+                break
+            }
+            case '--working-copy': options.workingCopy = true; break
+            case '--tts': options.tts = value(); break
+            case '--list-voices': options.listVoices = true; break
             case '--no-recordings': options.recordings = false; break
             case '--force': options.force = true; break
             case '--dry-run': options.dryRun = true; break
@@ -91,7 +155,12 @@ function parseArguments(argv) {
         throw new Error('--levels takes music levels in percent, 1 to 100')
     }
     if (!(options.width >= 0 && options.width <= 1)) throw new Error('--width is 0 (the same on both channels) to 1')
-    if (!['', 'quiet', 'speech', 'wake'].includes(options.only)) throw new Error('--only takes quiet, speech or wake')
+    if (!['', 'quiet', 'speech', 'wake', 'wake-music'].includes(options.only)) {
+        throw new Error('--only takes quiet, speech, wake or wake-music')
+    }
+    if (!['say', 'elevenlabs'].includes(options.tts)) throw new Error('--tts takes say or elevenlabs')
+    const unknown = options.scenes.filter((kind) => !SCENE_KINDS.includes(kind))
+    if (unknown.length) throw new Error(`--scenes takes ${SCENE_KINDS.join(', ')}; not ${unknown.join(', ')}`)
     if (!Number.isInteger(options.wakes) || options.wakes < 1) throw new Error('--wakes takes a count of phrases')
     return options
 }
@@ -121,6 +190,17 @@ function chooseSpeaker(devices, wanted) {
         ?? devices.find((device) => device.name.toLowerCase().includes(lowered)) ?? null
 }
 
+// A powered loudspeaker that has sat silent goes to standby and swallows
+// the first words that wake it: the first two phrases of a quiet scene, once
+// (office, November 2026). A few seconds of soft noise go first.
+async function wakeSpeaker(speaker, directory) {
+    const samples = new Float32Array(SPEAKER_WAKE_SECONDS * RATE)
+    for (let index = 0; index < samples.length; index++) samples[index] = (Math.random() * 2 - 1) * SPEAKER_WAKE_LEVEL
+    const file = path.join(directory, 'wake-speaker.wav')
+    writeFileSync(file, wav(samples, RATE, 2))
+    await new Promise((resolve) => play(file, speaker).on('close', resolve))
+}
+
 function play(file, speaker) {
     return spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file,
         '-f', 'audiotoolbox', '-audio_device_index', String(speaker.index), '-'], {stdio: 'ignore'})
@@ -137,19 +217,113 @@ async function chooseVoices(wanted) {
     const installed = await installedVoices()
     const find = (name) => installed.find((voice) => voice.toLowerCase() === name.toLowerCase())
         ?? installed.find((voice) => voice.toLowerCase().startsWith(`${name.toLowerCase()} (`))
+    const voice = (name) => ({label: name.replace(/\s*\(.*$/, ''), say: name})
     if (wanted.length) {
         const missing = wanted.filter((name) => !find(name))
         if (missing.length) throw new Error(`no English voice named ${missing.join(', ')}; say -v '?' lists them`)
-        return wanted.map(find)
+        return wanted.map(find).map(voice)
     }
     const voices = PREFERRED_VOICES.map(find).filter(Boolean).slice(0, VOICE_COUNT)
     if (!voices.length) throw new Error("none of the usual English voices is installed; name some with --voices")
+    return voices.map(voice)
+}
+
+function elevenKey() {
+    const key = process.env.ELEVENLABS_API_KEY?.trim()
+        || (existsSync(ELEVEN_KEY_FILE) ? readFileSync(ELEVEN_KEY_FILE, 'utf8').trim() : '')
+    if (!key) throw new Error(`--tts elevenlabs needs an API key in ELEVENLABS_API_KEY or ${ELEVEN_KEY_FILE}`)
+    return key
+}
+
+async function elevenFetch(pathname, init = {}) {
+    const response = await fetch(`${ELEVEN_API}${pathname}`, {
+        ...init, headers: {'xi-api-key': elevenKey(), ...init.headers},
+    })
+    if (!response.ok) {
+        const error = new Error(`ElevenLabs answered ${response.status} to ${pathname.split('?')[0]}: ${(await response.text()).slice(0, 300)}`)
+        error.status = response.status
+        throw error
+    }
+    return response
+}
+
+// The account's English voices, or null when the key may not list them.
+async function elevenVoices() {
+    const voices = []
+    let token = ''
+    do {
+        let page
+        try {
+            page = await (await elevenFetch(`/v2/voices?page_size=100${token ? `&next_page_token=${encodeURIComponent(token)}` : ''}`)).json()
+        } catch (error) {
+            if (error.status === 401 && /voices_read/.test(error.message)) return null
+            throw error
+        }
+        for (const voice of page.voices ?? []) {
+            const labels = voice.labels ?? {}
+            if (labels.language && labels.language !== 'en') continue
+            voices.push({
+                label: String(voice.name ?? voice.voice_id).split(/\s+-\s+|,/)[0].trim(),
+                eleven: voice.voice_id,
+                accent: String(labels.accent ?? '').toLowerCase(),
+                gender: String(labels.gender ?? '').toLowerCase(),
+                name: String(voice.name ?? ''),
+            })
+        }
+        token = page.has_more ? page.next_page_token ?? '' : ''
+    } while (token)
     return voices
 }
 
+// A spread of accents, and of men and women inside each.
+async function chooseElevenVoices(wanted) {
+    const listed = await elevenVoices()
+    const available = listed ?? ELEVEN_PREMADE
+    if (wanted.length) {
+        // Name=id speaks with a voice by its id, listed or not.
+        const find = (name) => name.includes('=')
+            ? {label: name.split('=')[0], name: name.split('=')[0], eleven: name.split('=')[1]}
+            : available.find((voice) => voice.name.toLowerCase().startsWith(name.toLowerCase()))
+        const missing = wanted.filter((name) => !find(name))
+        if (missing.length) throw new Error(`no ElevenLabs voice named ${missing.join(', ')}; --tts elevenlabs --list-voices lists them`)
+        return wanted.map(find)
+    }
+    if (!listed) return ELEVEN_PREMADE.slice(0, ELEVEN_VOICE_COUNT)
+    const chosen = []
+    for (const accent of ELEVEN_ACCENTS) {
+        const pool = available.filter((voice) => voice.accent === accent)
+        const men = pool.filter((voice) => voice.gender === 'male')
+        const women = pool.filter((voice) => voice.gender !== 'male')
+        const mixed = []
+        for (let index = 0; index < pool.length; index++) {
+            const next = (index % 2 ? women : men).shift() ?? (index % 2 ? men : women).shift()
+            if (next) mixed.push(next)
+        }
+        chosen.push(...mixed.slice(0, ELEVEN_PER_ACCENT[accent] ?? 1))
+    }
+    if (!chosen.length) throw new Error('the ElevenLabs account lists no English voice; name some with --voices')
+    return chosen.slice(0, ELEVEN_VOICE_COUNT)
+}
+
+async function elevenClip(text, voice) {
+    const name = createHash('sha1').update(`${voice.eleven}|${ELEVEN_MODEL}|${text}`).digest('hex')
+    const file = path.join(ELEVEN_CACHE, `${name}.mp3`)
+    if (!existsSync(file)) {
+        const response = await elevenFetch(`/v1/text-to-speech/${voice.eleven}?output_format=mp3_44100_128`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({text, model_id: ELEVEN_MODEL}),
+        })
+        mkdirSync(ELEVEN_CACHE, {recursive: true})
+        writeFileSync(file, Buffer.from(await response.arrayBuffer()))
+    }
+    return file
+}
+
 async function utter(text, voice, directory) {
-    const file = path.join(directory, 'utterance.aiff')
-    await execFileAsync('say', ['-v', voice, '-o', file, text])
+    let file = path.join(directory, 'utterance.aiff')
+    if (voice.eleven) file = await elevenClip(text, voice)
+    else await execFileAsync('say', ['-v', voice.say, '-o', file, text])
     const {stdout} = await execFileAsync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file,
         '-f', 's16le', '-ac', '1', '-ar', String(RATE), '-'], {encoding: 'buffer', maxBuffer: 64 * 1024 * 1024})
     const samples = new Float32Array(stdout.length / 2)
@@ -222,7 +396,7 @@ async function writeTrack(name, placed, seconds, directory) {
     }
 }
 
-const shortVoice = (voice) => voice.replace(/\s*\(.*$/, '')
+const shortVoice = (voice) => voice.label
 
 async function speechTrack(voices, directory) {
     const placed = []
@@ -236,16 +410,16 @@ async function speechTrack(voices, directory) {
     return writeTrack('speech', placed, at, directory)
 }
 
-async function wakeTrack(voices, phrase, count, directory) {
+async function wakeTrack(voices, phrase, count, followUp, directory) {
     const placed = []
     for (let index = 0; index < count; index++) {
         const voice = voices[index % voices.length]
         const at = LEAD_SECONDS + index * WAKE_SPACING_SECONDS
         const wake = await utter(phrase, voice, directory)
-        const follow = await utter(FOLLOW_UP, voice, directory)
+        const follow = await utter(followUp, voice, directory)
         placed.push({at, clip: wake, kind: 'wake', text: phrase, voice: shortVoice(voice)})
         placed.push({at: at + wake.length / RATE + FOLLOW_GAP_SECONDS, clip: follow, kind: 'follow',
-            text: FOLLOW_UP, voice: shortVoice(voice)})
+            text: followUp, voice: shortVoice(voice)})
     }
     const seconds = LEAD_SECONDS + (count - 1) * WAKE_SPACING_SECONDS + WAKE_TAIL_SECONDS
     return writeTrack('wake', placed, seconds, directory)
@@ -256,11 +430,23 @@ async function wakeTrack(voices, phrase, count, directory) {
 // wake phrases alone and over the music.
 function scenes(options, music) {
     const list = []
-    const speech = options.only !== 'wake'
-    const wake = options.only === '' || options.only === 'wake'
+    const speech = !options.only.startsWith('wake')
+    const wake = options.only === '' || options.only.startsWith('wake')
     const over = (level) => music
         ? {label: `music ${level}%`, music: {kind: 'file', file: music, level}}
         : {label: `stereo ${level}%`, music: {kind: 'synthetic', width: options.width, level}}
+    if (options.scenes.length) {
+        const each = (make) => options.levels.map(make)
+        const made = {
+            'quiet': () => [{name: 'quiet', track: 'speech', music: null}],
+            'quiet-again': () => [{name: 'quiet again', track: 'speech', music: null}],
+            'mono': () => each((level) => ({name: `mono ${level}%`, track: 'speech', music: {kind: 'synthetic', width: 0, level}})),
+            'stereo': () => each((level) => ({name: over(level).label, track: 'speech', music: over(level).music})),
+            'wake-quiet': () => [{name: 'wake quiet', track: 'wake', music: null}],
+            'wake-music': () => each((level) => ({name: `wake ${over(level).label}`, track: 'wake', music: over(level).music})),
+        }
+        return options.scenes.flatMap((kind) => made[kind]())
+    }
     if (speech) {
         list.push({name: 'quiet', track: 'speech', music: null})
         if (options.only !== 'quiet') {
@@ -272,7 +458,7 @@ function scenes(options, music) {
         }
     }
     if (wake) {
-        list.push({name: 'wake quiet', track: 'wake', music: null})
+        if (options.only !== 'wake-music') list.push({name: 'wake quiet', track: 'wake', music: null})
         for (const level of options.levels) list.push({name: `wake ${over(level).label}`, track: 'wake', music: over(level).music})
     }
     return list
@@ -306,6 +492,13 @@ async function main() {
         console.log(listing)
         return
     }
+    if (options.listVoices) {
+        const voices = options.tts === 'elevenlabs'
+            ? await elevenVoices() ?? ELEVEN_PREMADE
+            : (await installedVoices()).map((name) => ({name}))
+        for (const voice of voices) console.log(`  ${voice.name}${voice.accent ? `  (${voice.accent} ${voice.gender})` : ''}`)
+        return
+    }
     if (options.limit.length !== 1) {
         console.error('make listen plays speech and music in one room: make listen LIMIT=office-amp SPEAKER="<output>"')
         process.exitCode = 2
@@ -321,7 +514,7 @@ async function main() {
     const [name] = await hosts(options.limit)
     const unit = await inventory(name)
     const phrase = options.wake || unit.wakeModel.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || 'Okay Nabu'
-    const voices = await chooseVoices(options.voices)
+    const voices = options.tts === 'elevenlabs' ? await chooseElevenVoices(options.voices) : await chooseVoices(options.voices)
 
     const directory = mkdtempSync(path.join(os.tmpdir(), 'smartamp-listen-'))
     let remote = ''
@@ -329,9 +522,11 @@ async function main() {
     try {
         console.log(`Rendering speech (${voices.map(shortVoice).join(', ')}) and the wake phrase "${phrase}" ...`)
         const tracks = {}
-        if (options.only !== 'wake') tracks.speech = await speechTrack(voices, directory)
-        if (options.only === '' || options.only === 'wake') tracks.wake = await wakeTrack(voices, phrase, options.wakes, directory)
         const draft = scenes(options, options.music ? 'music.wav' : '')
+        if (draft.some((scene) => scene.track === 'speech')) tracks.speech = await speechTrack(voices, directory)
+        if (draft.some((scene) => scene.track === 'wake')) {
+            tracks.wake = await wakeTrack(voices, phrase, options.wakes, options.follow, directory)
+        }
         const longest = Math.max(...draft.map((scene) => sceneSeconds(scene, tracks)))
         const files = Object.values(tracks).map((track) => track.known)
         if (options.music) files.push(await convertMusic(options.music, longest + 20, directory))
@@ -339,6 +534,9 @@ async function main() {
             tracks: Object.fromEntries(Object.values(tracks).map((track) =>
                 [track.name, {file: path.basename(track.known), seconds: track.seconds, cues: track.cues}])),
             scenes: draft,
+        }
+        if (options.left || options.right || Object.keys(options.writes).length) {
+            plan.array = {left: options.left, right: options.right, writes: options.writes}
         }
         const planFile = path.join(directory, 'plan.json')
         writeFileSync(planFile, JSON.stringify(plan, null, 2))
@@ -357,13 +555,24 @@ async function main() {
         }
         const failed = await upload(unit, files, remote)
         if (failed) throw new Error(`could not copy the tracks to ${name}: ${failed}`)
-        await ssh(unit, `chmod 644 ${shellQuote(remote)}/*`)
+        // Files only: the recordings folder beside them has to stay enterable.
+        await ssh(unit, `find ${shellQuote(remote)} -maxdepth 1 -type f -exec chmod 644 {} +`)
 
         console.log(`Listening on ${name}: speech from "${speaker.name}" here, music from the amp ...`)
+        await wakeSpeaker(speaker, directory)
         let scene = 0
-        const command = ['sudo', 'smartamp-selftest', 'listen', '--json', '--plan', `${remote}/plan.json`,
+        const flags = ['listen', '--json', '--plan', `${remote}/plan.json`,
             ...(options.recordings ? ['--save', `${remote}/recordings`] : []),
             ...(options.force ? ['--force'] : [])].map(shellQuote).join(' ')
+        let command = `sudo smartamp-selftest ${flags}`
+        if (options.workingCopy) {
+            // The deployed launcher, with this checkout's selftest package in
+            // place of the deployed one: a change to the Pi half is tried
+            // without a provision. The amp is left exactly as deployed.
+            const copied = await uploadDirectory(unit, path.join(REPO, 'tools/e2e/selftest'), remote)
+            if (copied) throw new Error(`could not copy the selftest package to ${name}: ${copied}`)
+            command = `sed 's#PYTHONPATH=[^:]*:#PYTHONPATH=${remote}:#' /usr/local/bin/smartamp-selftest | sudo sh -s -- ${flags}`
+        }
         const result = await ssh(unit, command, {
             timeoutMs: (total + 300) * 1000,
             onLine: (line) => {
@@ -390,7 +599,8 @@ async function main() {
         console.log(`\n${report.text}`)
         console.log(`\nreport: ${path.relative(REPO, base)}.json and .txt`)
         if (options.recordings) {
-            const kept = await download(unit, `${remote}/recordings`, base)
+            const failed = await download(unit, `${remote}/recordings`, base)
+            const kept = failed || (existsSync(base) && readdirSync(base).length ? '' : 'nothing arrived')
             console.log(kept ? `the recordings could not be copied back: ${kept}`
                 : `recordings (left: the microphone, right: what the assistant heard): ${path.relative(REPO, base)}/`)
         }

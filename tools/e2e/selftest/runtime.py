@@ -25,6 +25,8 @@ from .config import SelftestConfig
 # A synchronous restart waits for the unit, and every unit bound to it, to
 # stop and start again, which on a Pi takes far longer than a pactl call.
 SYSTEMD_TIMEOUT_SECONDS = 120.0
+# What the controller takes as "hold the room awake" (lifecycle.mts).
+HOLD_AWAKE_SIGNAL = "SIGUSR2"
 # pw-dump serialises the whole graph, which a Pi Zero takes a while over.
 PW_DUMP_TIMEOUT_SECONDS = 15.0
 
@@ -132,6 +134,23 @@ class Runtime:
 
     def unit_active(self, unit: str) -> bool:
         return self.run("systemctl", "is-active", "--quiet", unit).returncode == 0
+
+    def hold_awake(self, controller: str) -> bool:
+        """Asks the controller to keep an empty room awake for the next ten
+        minutes: it cuts the microphone array's USB power five minutes after
+        the room empties, and a test is not somebody in the room. The request
+        is a signal, which would end a controller deployed before it knew the
+        request, so its deployed modules are asked first."""
+        shown = self.run("systemctl", "show", "-p", "ExecStart", "--value", controller)
+        entry = re.search(r"argv\[\]=.*?(/\S+\.mjs)", shown.stdout if shown.returncode == 0 else "")
+        if entry is None:
+            return False
+        try:
+            known = any(HOLD_AWAKE_SIGNAL in module.read_text(encoding="utf-8", errors="ignore")
+                        for module in Path(entry.group(1)).parent.glob("*.mjs"))
+        except OSError:
+            return False
+        return known and self.systemctl("kill", f"--signal={HOLD_AWAKE_SIGNAL}", controller)
 
     def systemctl(self, *argv: str) -> bool:
         return self.run("systemctl", *argv, timeout=SYSTEMD_TIMEOUT_SECONDS).returncode == 0

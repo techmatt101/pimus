@@ -162,7 +162,7 @@ make tune LIMIT=office-amp TUNE_ARGS="--apply"          # keep the recommended r
 ```
 
 It is not a tier of the self-test and not a pass or a fail. It takes about
-four minutes, a minute and a half of which is white noise from the amp's own
+five minutes, a minute and a half of which is white noise from the amp's own
 speaker at 60% by default, loud enough to be unpleasant in the room; it stops
 `smartamp-controller` and `smartamp-voice-assistant` for the run and reboots
 the array's DSP once. So it refuses to run without `LIMIT` naming exactly one
@@ -173,16 +173,24 @@ by `make provision`).
 | Phase | What it does |
 | --- | --- |
 | baseline | Silent. Records which services run and stops the controller (it shares the array's control endpoint) and the assistant (it would wake on the noise). Reads the registers, the array's second playback volume, both playback nodes' ALSA buffers, and the tuning service's last run. Sets the music level, trims at 100 and the ceiling at its inventory value: the echo path is measured as deployed. |
-| delay | For each microphone, the microphone and the reference both after the system delay (mux categories 3 and 5), recorded while a burst plays, and cross-correlated: the lag over eight seconds, each half, and each second. Then the microphone and the reference both before it (11 and 4), which says what the register should be on its own. Both playback PCMs' queues are sampled during the first burst. |
+| delay | First 45 s of silence into the music bus, which wakes an idle amp and lets the reference settle (below). Then, for each microphone, the microphone and the reference both after the system delay (mux categories 3 and 5), recorded while a burst plays, and cross-correlated: the lag over eight seconds, each half, and each second. Then the microphone and the reference both before it (11 and 4), which says what the register should be on its own. Both playback PCMs' queues are sampled during the first burst. |
 | levels | A microphone and the reference both after their gains (3 and 12), and their peaks extrapolated to the worst case: the bus at 100% and full-scale programme. |
 | recommendation | The arithmetic below. |
-| verify | Trials a new headroom at run time if one is recommended, reboots the DSP so the canceller starts as it would after a power cycle, waits for `smartamp-xvf3800-tuning` to write inventory's values, writes the recommendation over them, and measures the lag again and the cancellation over a 20 s burst. |
+| verify | Trials a new headroom at run time if one is recommended, reboots the DSP so the canceller starts as it would after a power cycle, waits for `smartamp-xvf3800-tuning` to write inventory's values, writes the recommendation over them, waits the same 45 s of silence, and measures the lag again and the cancellation over a 20 s burst. |
 | teardown | Always, whatever failed: the mux back; the registers back (or left at the recommendation with `--apply`); a headroom trial undone by restarting the service account's session; the stopped services started; every level restored; the default source checked. |
 
 Each burst is five seconds of silence, the noise, and more silence: the
 leading silence is what lets the manager rebuild the bridges and the
 reference after an idle teardown, and the report notes it if they were not up
 in time.
+
+The 45 s of silence is there because the reference does not start where it
+rests. The array's playback buffer overshoots when its stream starts, and the
+lead rides it: on office-amp, woken from an idle teardown, the same microphone
+read −48, 0 and +48 in the first fifteen seconds and came within two samples
+of its resting +35 only after fifty
+([xvf3800](xvf3800.md#after-a-wake)). A reading whose halves still disagree
+by more than eight samples is noted, not used, and taken once more.
 
 | Flag | Does |
 | --- | --- |
@@ -205,7 +213,8 @@ samples, and the tool aims the earliest microphone at +32.
 - **Delay.** One row per microphone: the lag, its sharpness (the
   correlation peak over its tallest rival; uncorrelated noise reads about
   1.3, and under 1.6 a lag is not used), each half, and the drift between
-  them, which should be a sample or none. The microphones hear the speaker
+  them, which should be a sample or none; over eight the reference was still
+  settling and the row is taken again. The microphones hear the speaker
   within a few samples of each other. The pre-delay row's lag less 32 is the
   register value that would give a 32-sample lead on its own.
 - **Recommendation.** The register moves the lead one sample per step:
@@ -270,7 +279,11 @@ unit. A default run is six scenes over about six minutes, three of them with
 music from the amp at 60%. It is macOS only: the speech is rendered with
 `say`, and played to the chosen output with `ffmpeg` (`brew install ffmpeg`).
 Nothing on the amp is stopped, because a wake is only a wake with the
-controller and the assistant running; on the Pi it is
+controller and the assistant running. An amp that sleeps when its room is
+empty has cut the array's power by the time a loud test has driven everyone
+out, so the run asks the controller to hold it awake, and wakes it first if
+it was already asleep ([controls](controls.md#standby-and-sleep)); `make
+tune` does the same before it stops the controller. On the Pi it is
 `sudo smartamp-selftest listen --plan <file>`, which needs numpy as `tune`
 does and refuses while something is playing.
 
@@ -280,19 +293,28 @@ canceller (mux category 3); the right stays the ASR output the assistant
 hears. Each scene is one recording of both. This computer renders six Harvard
 sentences in four voices onto one track, every utterance at the same level,
 and plays that same track in every scene. The Pi starts recording, prints
-`READY`, and this computer plays; the Pi then finds the track in the
-microphone's recording by cross-correlating the whole of both, which works
-with music well above the speech. Because the words are the same, a scene
-over music can be laid over the quiet room's take of them:
+`READY`, and this computer plays; the Pi then finds the track in the quiet
+room's recording by cross-correlating the whole of both, and every later
+take by cross-correlating it with that quiet take. The two takes share the
+room's echoes, so they line up to the sample with the music 8 dB over the
+speech, where the track's own file was not found at all. Because the words
+are the same, a scene over music can then be laid over the quiet room's take
+of them:
 
 | Column | Is |
 | --- | --- |
 | noise | The level between the utterances: the room when quiet, the music at the microphone and what is left of it at the ASR output otherwise. |
-| speech | The level of the utterances in the quiet take. |
+| speech | The level of the utterances in the quiet take; at the ASR output over music, less what was lost (`kept`). |
 | SNR | Speech over noise, at the microphone and at the ASR output. The difference between the two is what the canceller was worth, by level. |
-| SDR | Each utterance projected onto the quiet take of it: the ratio of that speech to everything else in the take, music, residual echo, and whatever the processing did to the words. This is the honest one: a canceller that removes the music and half the speech scores well on SNR and badly here. |
-| kept | The gain the quiet take's speech is found at in this take; 0 dB is untouched, negative is speech the canceller ate. |
-| alike | The same comparison as a correlation, 1 being identical. |
+| SDR | Each utterance compared with the quiet take of it: the ratio of that speech to everything else in the take, music, residual echo, and whatever the processing did to the words that a filter cannot undo. Its difference between the two columns is the same worth, measured another way; the two should agree. |
+| kept | The gain the quiet take's speech is found at in this take; 0 dB is untouched, negative is speech the array's processing removed along with the music. |
+| alike | The share of the take that is that speech, 1 being all of it. |
+
+The comparison allows any short filter between the two takes (it is made
+from their cross-spectrum in 32 ms windows), because the array does not
+answer the same words with the same beam once music plays: laid over each
+other sample for sample, the same recordings read as 15 dB of lost speech
+where 7 dB was lost.
 
 Every level is taken in the speech band, 200 to 4000 Hz, so the numbers are
 not `make tune`'s full-band ones: music measured full-band is mostly bass a
@@ -312,13 +334,29 @@ recorded, so the canceller is measured adapted to it.
 
 **Wake phrases** are counted in their own scenes: the unit's wake word
 (`voice_assistant_wake_model`, or `--wake "Alexa"`) six times in rotating
-voices, fourteen seconds apart, each followed by "Never mind." so the
-conversation it opens ends on its own and changes nothing in the house. A
+voices, fourteen seconds apart, each followed a second and a half later by
+"Never mind." so the conversation it opens ends on its own and changes
+nothing in the house (half a second was too soon: the assistant was still
+chiming, heard nothing, and held each conversation open for 14 to 36 s). A
 wake is seen as the controller ducking the music, which it does the moment
 the assistant reports one, so the count needs ducking on. A phrase spoken
 into a conversation the one before left open is reported `busy` and not
 counted; a duck with no phrase behind it, in any scene, is listed as a false
-wake. What Home Assistant made of the words after the wake is not read.
+wake. What speech to text made of the words after each wake is read from
+Linux Voice Assistant's own log (its `VOICE_ASSISTANT_STT_END` line) and
+printed beside the wake, with a count of the ones that came back as asked.
+With a quiet wake scene in the run, each phrase over music is also compared
+with the quiet take of itself, and printed with how far it stood over what
+was left of the music where the assistant listens.
+
+**The voices** are macOS's by default. `--tts elevenlabs` uses ElevenLabs'
+instead, which sound like people and come in more accents: it picks up to
+eight of the account's English voices, British first and one each of the
+other accents it finds, or the ones `--voices` names (`--list-voices` shows
+what there is). It needs an API key in `ELEVENLABS_API_KEY` or
+`~/.elevenlabs-key`, never in this repository, and sends ElevenLabs the test
+phrases and nothing else. Every clip is kept in `tools/e2e/.cache/`, so a
+phrase is paid for once and is the same recording in every run.
 
 | Flag | Does |
 | --- | --- |
@@ -326,9 +364,15 @@ wake. What Home Assistant made of the words after the wake is not read.
 | `--levels 40,60` | The music levels to test; each adds a mono, a stereo and a wake scene. |
 | `--width 0.5` | The synthetic stereo programme's side level against its mid, 0 to 1. |
 | `--music <file>` | A real track in place of the synthetic stereo programme. |
-| `--only quiet\|speech\|wake` | One quiet scene (to set the loudspeaker's volume), the speech scenes, or the wake scenes. |
+| `--only quiet\|speech\|wake\|wake-music` | One quiet scene (to set the loudspeaker's volume), the speech scenes, the wake scenes, or only the wake scenes over music. |
+| `--scenes quiet,stereo,wake-quiet,wake-music` | The scenes to run, in order, from `quiet`, `quiet-again`, `mono`, `stereo`, `wake-quiet` and `wake-music`; the ones with music once per level. |
 | `--voices Daniel,Karen` | The `say` voices to rotate through; four of the usual English ones by default. |
 | `--wake "Okay Nabu"`, `--wakes 6` | The phrase, and how many times. |
+| `--follow "Never mind."` | What is said after each wake phrase. Keep it to something that changes nothing in the house. |
+| `--tts elevenlabs`, `--list-voices` | ElevenLabs' voices in place of macOS's; and the voices either has. |
+| `--left 7,2` | Another output of the array on the spare capture channel in place of the raw microphone, to compare a candidate with what the assistant hears in the same take. The report's `mic` columns are then that output. |
+| `--right 7,2`, `--set AEC_ASROUTONOFF=0` | Trial another output on the channel the assistant hears, or hold a register, for the run: the wakes are then counted through it. Both are put back at the end. |
+| `--working-copy` | Run this checkout's `selftest` package on the Pi in place of the deployed one, to try a change to the Pi half without a provision. |
 | `--no-recordings` | Do not copy the recordings back. |
 | `--force` | Test even while something is playing. |
 | `--dry-run` | Render the tracks and the plan here and stop. |
@@ -336,7 +380,12 @@ wake. What Home Assistant made of the words after the wake is not read.
 **Setting it up.** Put the loudspeaker where you would stand, facing the
 array, and set its volume so the speech is about as loud as you would speak
 from there; `--only quiet` is a twenty-second run that reports the level it
-arrived at. The report notes it when the track could not be found in the
+arrived at. On office-amp a level that sounded "a little quiet" in the room
+read −50 dBFS at the microphone and one that sounded right −44. A powered
+loudspeaker that has sat silent goes to standby and swallows the first words
+that wake it, so each run begins with six seconds of soft noise from it, and
+an utterance of a quiet scene that never reached the microphone is reported
+as not played and left out of the counts. The report notes it when the track could not be found in the
 recording at all, which is a loudspeaker that is off, muted, or on another
 output.
 

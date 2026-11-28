@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+from datetime import datetime
 import sys
 import tempfile
 import threading
@@ -95,6 +96,9 @@ def fake_programme(path: Path, seconds: float, width: float) -> None:
     path.write_bytes(b"RIFF")
 
 
+EPOCH = 1_800_000_000.0
+
+
 class Clock:
     """Time that passes only when the code under test sleeps, and a capture
     that lasts as long as it was asked to on that clock."""
@@ -106,6 +110,9 @@ class Clock:
 
     def monotonic(self) -> float:
         return self.now
+
+    def time(self) -> float:
+        return EPOCH + self.now
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
@@ -134,20 +141,56 @@ class FakeRoom(Runtime):
         self.ducks: dict[int, list[tuple[float, float]]] = {}
         self.playing_track = ""
         self.fail_scene: int | None = None
+        self.registers = {"AEC_ASROUTONOFF": "1"}
+        # An empty room: the array unpowered until the controller is asked.
+        self.asleep = False
+        self.controller_holds = True
+        # A loudspeaker in standby: silent for this long into a recording.
+        self.speaker_wakes_after = 0.0
+        self.holds = 0
+        self.heard_through: list[tuple[tuple[int, int], str]] = []
+        # Per scene: what the assistant's speech to text returned, and when
+        # in seconds from the recording's start.
+        self.transcripts: dict[int, list[tuple[float, str]]] = {}
 
     def unit_active(self, unit: str) -> bool:
         return True
 
+    def hold_awake(self, controller: str) -> bool:
+        self.holds += 1
+        if self.controller_holds:
+            self.asleep = False
+        return self.controller_holds
+
+    def source_names(self) -> list[str]:
+        return ["smartamp_voice_input", "smartamp_voice_capture"]
+
     def xvf_host(self, command: str) -> str | None:
+        if self.asleep:
+            return None
         if command in self.mux:
             category, source = self.mux[command]
             return f"{command} MUX[{category}] {source} "
+        if command in self.registers:
+            return f"{command} {self.registers[command]} "
         return f"{command} 2 1 1 " if command == "VERSION" else f"{command} 11 "
 
     def xvf_host_write(self, command: str, *values: str) -> bool:
         self.log.append(("write", command, *values))
-        self.mux[command] = (int(values[0]), int(values[1]))
+        if command in self.mux:
+            self.mux[command] = (int(values[0]), int(values[1]))
+        else:
+            self.registers[command] = " ".join(values)
         return True
+
+    def journal(self, unit: str, since: str) -> str:
+        """Linux Voice Assistant's lines as the journal holds them."""
+        lines = ["2027-01-15 08:00:00.000 INFO:MpvMediaPlayer:Playing 1 URL(s): wake_word_triggered.flac"]
+        for at, text in self.transcripts.get(self.scene, []):
+            stamp = datetime.fromtimestamp(EPOCH + self.scene_started + at).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+            lines.append(f"{stamp} INFO:linux_voice_assistant.satellite:Voice event: "
+                         f"type=VOICE_ASSISTANT_STT_END, data={{'text': {text!r}}}")
+        return "\n".join(lines)
 
     def pactl_list(self, kind: str) -> list[dict[str, Any]]:
         if kind == "sink-inputs":
@@ -162,6 +205,7 @@ class FakeRoom(Runtime):
         self.scene += 1
         self.scene_started = self.clock.now
         self.log.append(("record", str(self.mux["AUDIO_MGR_OP_L"]), "music" if self.music else "quiet"))
+        self.heard_through.append((self.mux["AUDIO_MGR_OP_R"], self.registers["AEC_ASROUTONOFF"]))
         self.clock.capture(seconds)
         if self.fail_scene == self.scene:
             raise OSError("the capture device went away")
@@ -174,6 +218,7 @@ class FakeRoom(Runtime):
         speech = np.zeros(total)
         if self.speaker_on:
             speech[offset:offset + len(track)] = track[: total - offset]
+            speech[: offset + int(self.speaker_wakes_after * RATE)] = 0.0
         music = analysis.speech_band(generator.normal(size=total), RATE) if self.music else np.zeros(total)
         music = music / (np.sqrt(np.mean(music**2)) + 1e-12)
         kept = SPEECH_KEPT if self.music else 1.0
@@ -185,15 +230,17 @@ class FakeRoom(Runtime):
 
 
 class Harness:
-    def __init__(self, data: dict[str, Any], scenes: list[dict[str, Any]]) -> None:
+    def __init__(self, data: dict[str, Any], scenes: list[dict[str, Any]],
+                 array: dict[str, Any] | None = None) -> None:
         self.directory = tempfile.TemporaryDirectory()
         base = Path(self.directory.name)
         signals = {"speech": spoken(11.5, SPEECH_CUES, 1), "wake": spoken(55.0, WAKE_CUES, 2)}
         cues = {
             "speech": [{"start": a, "end": b, "kind": "speech", "text": f"sentence {i}", "voice": "Daniel"}
                        for i, (a, b) in enumerate(SPEECH_CUES)],
-            "wake": [{"start": a, "end": b, "kind": "wake", "text": "Okay Nabu", "voice": "Daniel"}
-                     for a, b in WAKE_CUES],
+            "wake": [cue for a, b in WAKE_CUES for cue in (
+                {"start": a, "end": b, "kind": "wake", "text": "Okay Nabu", "voice": "Daniel"},
+                {"start": b + 1.5, "end": b + 2.3, "kind": "follow", "text": "Never mind.", "voice": "Daniel"})],
         }
         for name, signal in signals.items():
             write_track(base / f"{name}.wav", signal)
@@ -201,6 +248,7 @@ class Harness:
             "tracks": {name: {"file": f"{name}.wav", "seconds": len(signal) / RATE, "cues": cues[name]}
                        for name, signal in signals.items()},
             "scenes": scenes,
+            **({"array": array} if array else {}),
         }))
         self.config = SelftestConfig.from_mapping(data)
         self.room = FakeRoom(self.config, signals)
@@ -209,6 +257,11 @@ class Harness:
         self.options = listen.ListenOptions(plan=listen.Plan.load(base / "plan.json"))
         self.commands: list[dict[str, Any]] = []
         self.announced: list[str] = []
+        self.programmes: list[float] = []
+
+    def programme(self, path: Path, seconds: float, width: float) -> None:
+        self.programmes.append(seconds)
+        fake_programme(path, seconds, width)
 
     def command(self, name: str, /, **fields: Any) -> dict[str, Any]:
         self.commands.append({"command": name, **fields})
@@ -241,7 +294,7 @@ class Harness:
                 mock.patch("selftest.session.time.sleep"), \
                 mock.patch.object(listen, "record", side_effect=recorder), \
                 mock.patch.object(listen, "Player", FakePlayer), \
-                mock.patch.object(listen, "write_programme", side_effect=fake_programme), \
+                mock.patch.object(listen, "write_programme", side_effect=self.programme), \
                 mock.patch.object(session.control, "command", side_effect=self.command), \
                 mock.patch.object(session.control, "state", side_effect=self.state), \
                 mock.patch.object(session.control, "wait_for", return_value={"event": "state"}), \
@@ -275,14 +328,46 @@ class AnalysisTests(unittest.TestCase):
         clean = generator.normal(size=RATE * 2) * 1000.0
         noise = generator.normal(size=RATE * 2) * 1000.0
         take = np.roll(clean, 3) * 0.5 + noise * 0.05
-        found = analysis.project(take, clean)
+        found = analysis.project(take, clean, RATE)
         assert found is not None
-        self.assertEqual(found.shift, 3)
-        self.assertAlmostEqual(found.kept_db, -6.02, delta=0.1)
+        self.assertAlmostEqual(found.kept_db, -6.02, delta=0.2)
         # Speech at half level over noise at a twentieth: 20 dB.
-        self.assertAlmostEqual(found.sdr_db, 20.0, delta=0.5)
+        self.assertAlmostEqual(found.sdr_db, 20.0, delta=1.0)
         self.assertGreater(found.similarity, 0.99)
-        self.assertIsNone(analysis.project(np.zeros(100), np.zeros(100)))
+        self.assertIsNone(analysis.project(np.zeros(100), np.zeros(100), RATE))
+        self.assertIsNone(analysis.project(np.zeros(RATE), np.zeros(RATE), RATE))
+
+    def test_a_projection_allows_the_array_a_different_beam(self) -> None:
+        generator = np.random.default_rng(8)
+        clean = generator.normal(size=RATE * 3) * 1000.0
+        noise = generator.normal(size=RATE * 3) * 1000.0
+        # Another beam is another short filter on the same words: here one
+        # that turns the waveform over and smears it, at unit power.
+        beam = np.array([0.0, -0.6, 0.0, 0.0, 0.5, 0.0, -0.4, 0.3])
+        beam = beam / float(np.sqrt(float(np.sum(beam**2))))
+        smeared: analysis.Signal = np.convolve(clean, beam)[: len(clean)]
+        take = smeared * 0.5 + noise * 0.05
+        found = analysis.project(take, clean, RATE)
+        assert found is not None
+        self.assertAlmostEqual(found.kept_db, -6.02, delta=0.3)
+        self.assertAlmostEqual(found.sdr_db, 20.0, delta=1.5)
+        unrelated = analysis.project(noise, clean, RATE)
+        assert unrelated is not None
+        self.assertLess(unrelated.sdr_db, -15.0)
+
+    def test_a_take_is_found_against_the_quiet_take_of_it(self) -> None:
+        generator = np.random.default_rng(9)
+        room = generator.normal(size=400) * np.exp(-np.arange(400) / 80.0)
+        said = np.convolve(spoken(11.5, SPEECH_CUES, 1), room)[: int(11.5 * RATE)] * 300.0
+        quiet = np.concatenate([np.zeros(RATE), said, np.zeros(RATE)])
+        music = generator.normal(size=len(quiet)) * 3000.0
+        for shift in (-2300, 0, 1417):
+            later = np.roll(quiet, shift) + music
+            found = analysis.align_takes(later, quiet, RATE, 1.0)
+            self.assertEqual(found.offset, shift)
+            self.assertGreater(found.sharpness, 3.0)
+        absent = analysis.align_takes(music, quiet, RATE, 1.0)
+        self.assertLess(absent.sharpness, listen.MIN_ALIGN_SHARPNESS)
 
     def test_the_speech_band_drops_bass_and_keeps_the_voice(self) -> None:
         time_s = np.arange(RATE) / RATE
@@ -325,17 +410,17 @@ class ListenTests(unittest.TestCase):
         assert again.asr_sdr_db is not None and again.asr_kept_db is not None
         self.assertGreater(again.asr_sdr_db, 30.0)
         self.assertAlmostEqual(again.asr_kept_db, 0.0, delta=0.2)
-        # Over music: 10 dB under it at the microphone, 14 dB over what is
-        # left of it at the ASR output, with the speech 1.9 dB down.
+        # Over music: 10 dB under it at the microphone, 12 dB over what is
+        # left of it at the ASR output less the 1.9 dB of speech lost there.
         assert stereo.mic_snr_db is not None and stereo.asr_snr_db is not None
         assert stereo.mic_sdr_db is not None and stereo.asr_sdr_db is not None
         assert stereo.asr_kept_db is not None
         self.assertAlmostEqual(stereo.mic_snr_db, SPEECH_DB - MUSIC_DB, delta=1.0)
-        self.assertAlmostEqual(stereo.asr_snr_db, SPEECH_DB - RESIDUAL_DB, delta=1.0)
+        self.assertAlmostEqual(stereo.asr_snr_db, SPEECH_DB - RESIDUAL_DB + 20 * np.log10(SPEECH_KEPT), delta=1.0)
         self.assertAlmostEqual(stereo.mic_sdr_db, SPEECH_DB - MUSIC_DB, delta=1.5)
         self.assertAlmostEqual(stereo.asr_sdr_db, SPEECH_DB - RESIDUAL_DB + 20 * np.log10(SPEECH_KEPT), delta=1.5)
         self.assertAlmostEqual(stereo.asr_kept_db, 20 * np.log10(SPEECH_KEPT), delta=0.3)
-        self.assertIn("stereo 60%: the canceller is worth +22", report.render_text())
+        self.assertIn("stereo 60%: the canceller is worth +20", report.render_text())
         self.assertIn({"command": "set-music-volume", "percent": 60}, harness.commands)
 
     def test_the_microphone_is_on_the_left_channel_only_for_the_run(self) -> None:
@@ -375,6 +460,96 @@ class ListenTests(unittest.TestCase):
         self.assertIn("MISSED", text)
         self.assertIn("== false wakes ==", text)
 
+    def test_a_wake_phrase_is_compared_with_its_quiet_take_and_the_music_outlasts_it(self) -> None:
+        harness = Harness(OFFICE, [QUIET, STEREO, {"name": "wake quiet", "track": "wake", "music": None}, WAKE])
+        report = harness.run()
+        self.assertEqual(report.errors, {})
+        # One programme for both music scenes, long enough for the wake track.
+        self.assertEqual(len(harness.programmes), 1)
+        self.assertGreater(harness.programmes[0], 55.0 + listen.CONVERGE_SECONDS)
+        over_music = [cue for cue in report.scenes[3].cues if cue.kind == "wake"]
+        for cue in over_music:
+            assert cue.asr_sdr_db is not None
+            self.assertAlmostEqual(cue.asr_sdr_db, SPEECH_DB - RESIDUAL_DB + 20 * np.log10(SPEECH_KEPT), delta=3.0)
+        self.assertIn("dB over the music)", report.render_text())
+
+    def test_a_conversation_that_runs_on_is_not_a_false_wake(self) -> None:
+        harness = Harness(OFFICE, [WAKE])
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        # The first phrase's conversation runs into the second phrase, ends,
+        # and the reply it earned ducks the music again three seconds later.
+        harness.room.ducks[0] = [(lead + 2.3, lead + 21.0), (lead + 24.0, lead + 27.0)]
+        scene = harness.run().scenes[0]
+        phrases = [cue for cue in scene.cues if cue.kind == "wake"]
+        self.assertEqual([cue.busy for cue in phrases], [False, True, False, False])
+        self.assertEqual(scene.false_wakes, [])
+
+    def test_a_phrase_a_sleeping_loudspeaker_swallowed_is_not_counted(self) -> None:
+        harness = Harness(OFFICE, [{"name": "wake quiet", "track": "wake", "music": None}, WAKE])
+        harness.room.speaker_wakes_after = 20.0
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        harness.room.ducks[0] = [(lead + 30.3, lead + 35.0), (lead + 44.3, lead + 49.0)]
+        report = harness.run()
+        quiet, music = report.scenes
+        phrases = [cue for cue in quiet.cues if cue.kind == "wake"]
+        self.assertEqual([cue.unheard for cue in phrases], [True, True, False, False])
+        self.assertEqual((quiet.wakes, quiet.wake_phrases, quiet.unheard), (2, 4, 2))
+        self.assertIn("woke 2/2", report.render_text())
+        self.assertIn("not played: nothing reached the microphone", report.render_text())
+        self.assertTrue(any("never reached the microphone" in note for note in report.notes))
+        # The quiet take has nothing to compare those two phrases with.
+        over_music = [cue for cue in music.cues if cue.kind == "wake"]
+        self.assertEqual([cue.asr_sdr_db is None for cue in over_music], [True, True, False, False])
+
+    def test_a_sleeping_amp_is_woken_and_held_awake_for_the_run(self) -> None:
+        harness = Harness(OFFICE, [QUIET, STEREO])
+        harness.room.asleep = True
+        report = harness.run()
+        self.assertEqual(report.errors, {})
+        self.assertTrue(all(scene.aligned for scene in report.scenes))
+        # Once to wake it, and again before each scene.
+        self.assertEqual(harness.room.holds, 3)
+        self.assertTrue(any("the amp was asleep" in note for note in report.notes))
+
+    def test_an_array_the_controller_will_not_wake_is_refused(self) -> None:
+        harness = Harness(OFFICE, [QUIET])
+        harness.room.asleep = True
+        harness.room.controller_holds = False
+        report = harness.run()
+        self.assertIn("does not answer", report.errors["guard"])
+        self.assertEqual(harness.room.log, [])
+
+    def test_what_the_assistant_heard_after_a_wake_is_read_from_its_log(self) -> None:
+        harness = Harness(OFFICE, [WAKE])
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        harness.room.ducks[0] = [(lead + 2.3, lead + 8.0), (lead + 16.3, lead + 21.0), (lead + 44.4, lead + 50.0)]
+        harness.room.transcripts[0] = [(lead + 7.5, " Never mind."), (lead + 20.5, " Never mine"), ]
+        report = harness.run()
+        scene = report.scenes[0]
+        phrases = [cue for cue in scene.cues if cue.kind == "wake"]
+        self.assertEqual([cue.woke for cue in phrases], [True, True, False, True])
+        self.assertEqual([cue.heard for cue in phrases], ["Never mind.", "Never mine", None, None])
+        self.assertEqual({cue.asked for cue in phrases}, {"Never mind."})
+        self.assertEqual((scene.wakes, scene.transcripts, scene.understood), (3, 2, 1))
+        text = report.render_text()
+        self.assertIn("woke 3/4, understood 1/3", text)
+        self.assertIn("heard 'Never mine' for 'Never mind.'", text)
+
+    def test_a_candidate_tap_is_held_for_the_run_and_put_back(self) -> None:
+        harness = Harness(OFFICE, [QUIET, STEREO],
+                          array={"left": [7, 0], "right": [7, 2], "writes": {"AEC_ASROUTONOFF": ["0"]}})
+        report = harness.run()
+        room = harness.room
+        self.assertEqual(report.errors, {})
+        self.assertEqual([entry for entry in room.log if entry[0] == "record"],
+                         [("record", "(7, 0)", "quiet"), ("record", "(7, 0)", "music")])
+        self.assertEqual(room.heard_through, [((7, 2), "0"), ((7, 2), "0")])
+        self.assertEqual(room.mux, {"AUDIO_MGR_OP_L": (8, 0), "AUDIO_MGR_OP_R": (7, 3)})
+        self.assertEqual(room.registers["AEC_ASROUTONOFF"], "1")
+        self.assertTrue(all(step.ok for step in report.restore))
+        self.assertIn("right (7, 2) for the run (deployed: (7, 3))", report.mux)
+        self.assertIn("AEC_ASROUTONOFF back to 1", report.restore[0].detail)
+
     def test_a_silent_loudspeaker_is_said_not_measured(self) -> None:
         harness = Harness(OFFICE, [QUIET, STEREO])
         harness.room.speaker_on = False
@@ -401,7 +576,7 @@ class ListenTests(unittest.TestCase):
         stereo = report.scenes[1]
         assert stereo.mic_snr_db is not None and stereo.asr_snr_db is not None
         self.assertAlmostEqual(stereo.mic_snr_db, SPEECH_DB - MUSIC_DB, delta=1.0)
-        self.assertAlmostEqual(stereo.asr_snr_db, SPEECH_DB - RESIDUAL_DB, delta=1.0)
+        self.assertAlmostEqual(stereo.asr_snr_db, SPEECH_DB - RESIDUAL_DB + 20 * np.log10(SPEECH_KEPT), delta=1.0)
         self.assertEqual([step.name for step in report.restore], ["levels"])
 
     def test_it_refuses_while_someone_is_listening(self) -> None:

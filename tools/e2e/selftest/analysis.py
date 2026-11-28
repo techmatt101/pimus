@@ -43,9 +43,10 @@ CANCELLATION_FRAME_SECONDS = 0.25
 # The reference must lead every microphone's echo; XMOS wants it 0 to 40
 # samples ahead, and the campaign settled on 32 for the earliest microphone.
 # The lead is not a constant of the hardware: the array's USB playback
-# buffer settles differently each time the reference stream starts, and
-# office-amp measured the same microphone at +17 and +32 on different days
-# and +43 after a chip reboot with the register only 15 lower. A register
+# buffer takes most of a minute to settle each time the reference stream
+# starts (tune.py waits it out), and even then office-amp measured the same
+# microphone at +17 and +32 on different days and +43 after a chip reboot
+# with the register only 15 lower. A register
 # change smaller than that jitter would be chasing noise, so the deployed
 # value is kept while the lead stays inside a one-millisecond band.
 TARGET_LEAD = 32
@@ -435,9 +436,12 @@ BAND_EDGE_OCTAVES = 0.25
 # A room smears the track's correlation peak over tens of milliseconds;
 # rivals nearer than this belong to the peak.
 ALIGN_PEAK_SECONDS = 0.05
-# Two takes of one utterance sit within a sample or two of each other once
-# their tracks are aligned; the search covers the rounding of both.
-PROJECT_SEARCH = 8
+# The comparison of two takes is made in windows this long, 32 ms at 16 kHz:
+# long enough to hold whatever filter the DSP put between them (a different
+# beam, the canceller's own path) and short enough for an utterance to hold
+# a hundred of them. Fewer than PROJECT_MIN_WINDOWS says nothing.
+PROJECT_WINDOW = 512
+PROJECT_MIN_WINDOWS = 16
 
 
 def speech_band(signal: Signal, rate: int, band: tuple[float, float] = SPEECH_BAND_HZ) -> Signal:
@@ -483,47 +487,71 @@ def align(recording: Signal, track: Signal, rate: int, max_offset_s: float) -> A
     return Alignment(best, float(values[best]) / (rival + 1e-30))
 
 
+def align_takes(take: Signal, clean: Signal, rate: int, max_shift_s: float) -> Alignment:
+    """How many samples later `take` holds what `clean` holds, either way
+    round. Two recordings of one track through one room share its echoes,
+    so they correlate far more sharply than either does with the track's
+    file, and the speech is found under music that hides it from `align`."""
+    if take.size < 2 or clean.size < 2:
+        return Alignment(0, 0.0)
+    heard, known = np.diff(take), np.diff(clean)
+    size = 1 << int(math.ceil(math.log2(len(heard) + len(known))))
+    correlation = np.fft.irfft(np.fft.rfft(heard, size) * np.conj(np.fft.rfft(known, size)), size)
+    limit = max(1, min(int(max_shift_s * rate), len(heard) - 1, len(known) - 1))
+    values = np.abs(np.concatenate([correlation[-limit:], correlation[:limit + 1]]))
+    best = int(values.argmax())
+    away = np.abs(np.arange(len(values)) - best) > int(ALIGN_PEAK_SECONDS * rate)
+    rival = float(np.max(values[away])) if bool(away.any()) else 0.0
+    return Alignment(best - limit, float(values[best]) / (rival + 1e-30))
+
+
 @dataclass(frozen=True)
 class Projection:
     """How much of a clean take survives in another take of the same words.
     `kept_db` is the gain the clean take is found at (0 is untouched, negative
-    is speech the processing removed), `sdr_db` the scale-invariant ratio of
-    that speech to everything else in the take - music, residual echo, and
-    whatever the processing did to the speech itself."""
+    is speech the processing removed), `sdr_db` the ratio of that speech to
+    everything else in the take - music, residual echo, and whatever the
+    processing did to the speech that a filter cannot undo - and
+    `similarity` the share of the take's amplitude that is that speech."""
 
     kept_db: float
     sdr_db: float
     similarity: float
-    shift: int
 
 
-def project(take: Signal, clean: Signal, search: int = PROJECT_SEARCH) -> Projection | None:
-    """The projection of `take` onto `clean`, at the shift within `search`
-    samples that fits best. None when either is too short or silent."""
-    length = min(len(take), len(clean)) - 2 * search
-    if length <= 0:
+def project(take: Signal, clean: Signal, rate: int,
+            band: tuple[float, float] = SPEECH_BAND_HZ) -> Projection | None:
+    """The part of `take` that is `clean` through any short linear filter,
+    by the cross-spectrum of the two averaged over half-overlapped windows.
+    Allowing the filter is what makes this fair to a beamformer: the array
+    answers the same words with a different beam once music plays, and a
+    sample-by-sample comparison called that 15 dB of lost speech when 7 dB
+    was lost (office-amp, November 2026). The takes must be aligned to
+    within a few milliseconds. None when either is too short or silent."""
+    length = min(len(take), len(clean))
+    hop = PROJECT_WINDOW // 2
+    count = (length - PROJECT_WINDOW) // hop + 1 if length >= PROJECT_WINDOW else 0
+    if count < PROJECT_MIN_WINDOWS:
         return None
-    reference = clean[search:search + length]
-    energy = float(np.dot(reference, reference))
-    if energy <= 0.0:
+    window = np.hanning(PROJECT_WINDOW)
+    starts = np.arange(count) * hop
+    index = starts[:, None] + np.arange(PROJECT_WINDOW)[None, :]
+    known = np.fft.rfft(clean[index] * window, axis=1)
+    heard = np.fft.rfft(take[index] * window, axis=1)
+    frequencies = np.fft.rfftfreq(PROJECT_WINDOW, 1.0 / rate)
+    inside = (frequencies >= band[0]) & (frequencies <= band[1])
+    clean_power: Signal = np.sum(np.abs(known[:, inside]) ** 2, axis=0)
+    take_power: Signal = np.sum(np.abs(heard[:, inside]) ** 2, axis=0)
+    cross = np.sum(np.conj(known[:, inside]) * heard[:, inside], axis=0)
+    energy, total = float(clean_power.sum()), float(take_power.sum())
+    if energy <= 0.0 or total <= 0.0:
         return None
-    best_shift, best_dot = 0, -math.inf
-    for shift in range(-search, search + 1):
-        dot = float(np.dot(take[search + shift:search + shift + length], reference))
-        if dot > best_dot:
-            best_shift, best_dot = shift, dot
-    heard = take[search + best_shift:search + best_shift + length]
-    total = float(np.dot(heard, heard))
-    if total <= 0.0:
-        return None
-    gain = best_dot / energy
-    rest = heard - gain * reference
-    speech_energy = gain * gain * energy
+    speech = float(np.sum(np.abs(cross) ** 2 / np.maximum(clean_power, TINY)))
+    speech = min(speech, total)
     return Projection(
-        kept_db=db(abs(gain)),
-        sdr_db=10.0 * math.log10(max(speech_energy, TINY) / max(float(np.dot(rest, rest)), TINY)),
-        similarity=best_dot / math.sqrt(total * energy),
-        shift=best_shift,
+        kept_db=10.0 * math.log10(max(speech, TINY) / energy),
+        sdr_db=10.0 * math.log10(max(speech, TINY) / max(total - speech, TINY)),
+        similarity=math.sqrt(speech / total),
     )
 
 
