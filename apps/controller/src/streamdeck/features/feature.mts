@@ -7,7 +7,7 @@ import type {Tile} from '../tile.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
-export type PageName = 'HOME' | 'TIMER' | 'LIGHTS' | 'CLIMATE' | 'MUSIC' | 'DESK' | 'SYSTEM' | 'POWER' | 'LEVELS' | 'TRIM' | 'REMOTE'
+export type PageName = 'HOME' | 'TIMER' | 'LIGHTS' | 'CLIMATE' | 'MUSIC' | 'DESK' | 'SYSTEM' | 'POWER' | 'TRIM' | 'REMOTE'
 
 export type Page = StreamDeckPage & {name: PageName}
 

@@ -70,9 +70,7 @@ export function drawReadingFace(
     drawCaption(surface, caption)
 }
 
-const ACTIVE_GLOW = '#26c6da'
-
-export function drawActiveGlow(surface: Surface, color = ACTIVE_GLOW): void {
+export function drawActiveGlow(surface: Surface, color: string): void {
     const {ctx} = surface
     ctx.save()
     ctx.strokeStyle = color
@@ -81,6 +79,21 @@ export function drawActiveGlow(surface: Surface, color = ACTIVE_GLOW): void {
     ctx.shadowBlur = 12
     ctx.strokeRect(2, 2, surface.width - 4, surface.height - 4)
     ctx.restore()
+}
+
+const MARKER = 'rgba(255,255,255,0.6)'
+const MARKER_SIZE = 6
+
+export function drawFolderMarker(surface: Surface): void {
+    const {ctx} = surface
+    const right = surface.width - 7
+    ctx.fillStyle = MARKER
+    ctx.beginPath()
+    ctx.moveTo(right - MARKER_SIZE, CAPTION_CENTER - MARKER_SIZE)
+    ctx.lineTo(right, CAPTION_CENTER)
+    ctx.lineTo(right - MARKER_SIZE, CAPTION_CENTER + MARKER_SIZE)
+    ctx.closePath()
+    ctx.fill()
 }
 
 export const PENDING_FRAME_MILLISECONDS = 80

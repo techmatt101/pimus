@@ -30,7 +30,7 @@ export class FakeAudioService {
     musicVolume = 40
     voiceVolume = 60
     volMuted = false
-    /** Read from the card on the Pi, where it boots at the inventory value and the LEVELS page moves it. */
+    /** Read from the card on the Pi, where it boots at the inventory value and the SYSTEM folder's third dial moves it. */
     outputVolume = 90
 
     private readonly bus: PlaygroundBus

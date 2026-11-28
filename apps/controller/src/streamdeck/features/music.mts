@@ -22,7 +22,7 @@ export function music(
                 const title = playing.attributes.media_title
                 const track = typeof title === 'string' ? title.trim() : ''
                 if (playing.state === 'playing') return {detail: track || 'Playing', tone: 'active'}
-                if (playing.state === 'paused') return {detail: track || 'Paused', icon: 'pause'}
+                if (playing.state === 'paused') return {detail: 'Paused'}
                 return {detail: 'Stopped', tone: 'off'}
             },
         }),

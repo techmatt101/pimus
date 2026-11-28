@@ -204,7 +204,7 @@ export class DeckRenderer {
         const page = this.#currentPage()
         if (!page) return
         const controls = page.controls ?? []
-        this.#detachControls = controls.flatMap((control) => control?.attach?.() ?? [])
+        this.#detachControls = controls.flatMap((control) => control?.attach?.(() => this.#invalidateStrip()) ?? [])
         this.layout.strip.showPage(this.#pageIndex === 0 ? null : controls)
         for (let index = 0; index < 8; index += 1) {
             const tile = tileAt(page.grid, index)

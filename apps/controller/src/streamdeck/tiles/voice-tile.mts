@@ -2,6 +2,7 @@ import {type Binding, voiceBinding} from '../bindings.mjs'
 import {withAlpha} from '../color.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
 import {drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost, Ticker} from '../tile.mjs'
+import type {IconName} from '../icon-set.mjs'
 import type {ControlModel, Unsubscribe} from '../../state.mjs'
 import type {LvaSender} from '../../types.mjs'
 
@@ -16,6 +17,7 @@ type VoiceAnimation = 'ripple' | 'orbit' | 'pulse'
 interface VoiceFace {
     background: string
     accent: string
+    icon?: IconName
     iconColor: string
     caption: string
     animation?: VoiceAnimation
@@ -29,6 +31,14 @@ const IDLE_FACE: VoiceFace = {
 }
 
 // Colours track the ReSpeaker ring in voice/led-states.mts.
+const MUTED_FACE: VoiceFace = {
+    background: '#d50000',
+    accent: '#d50000',
+    icon: 'micOff',
+    iconColor: '#ffffff',
+    caption: 'MUTED',
+}
+
 const VOICE_FACES: ReadonlyMap<string, VoiceFace> = new Map(Object.entries({
     WAKE_WORD_DETECTED: {
         background: '#004d56',
@@ -111,7 +121,8 @@ export class VoiceTile implements Tile {
     }
 
     #face(): VoiceFace {
-        return VOICE_FACES.get(this.#model.state.assist) ?? IDLE_FACE
+        const {assist, micMuted} = this.#model.state
+        return VOICE_FACES.get(assist) ?? (micMuted ? MUTED_FACE : IDLE_FACE)
     }
 
     #followAssist(): void {
@@ -132,7 +143,7 @@ export class VoiceTile implements Tile {
             else this.#drawPulse(surface, x, face.accent)
         }
 
-        drawIcon(surface, 'mic', {
+        drawIcon(surface, face.icon ?? 'mic', {
             x,
             y: FACE_CENTER,
             size: 52,

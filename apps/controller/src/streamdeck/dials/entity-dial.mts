@@ -119,6 +119,6 @@ export function entityDial(
             return percent(level)
         },
         level: () => control.level(),
-        attach: () => ha.watch([entity], () => {}),
+        attach: (changed) => ha.watch([entity], changed),
     }
 }

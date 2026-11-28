@@ -52,6 +52,6 @@ export function lightTemperatureDial(ha: HomeAssistantService, label: string, en
             return kelvin === undefined ? 'COLOUR' : `${Math.round(kelvin)} K`
         },
         level: () => control.level(),
-        attach: () => ha.watch([entity], () => {}),
+        attach: (changed) => ha.watch([entity], changed),
     }
 }

@@ -160,7 +160,7 @@ under that name.
   `audio_inputs/inputs/__init__.py`, add its block to `audio-inputs.json.j2`
   behind the inventory flag that says the unit has it, and add the source's
   name and trim to `audio.json.j2` with an `enabled` key if it should have a
-  toggle. The deck's LEVELS and ROUTE keys pick the new name up from the
+  toggle. The deck's TRIM dials and route keys pick the new name up from the
   manager's list.
 - **A player that is a program of its own** needs nothing in this app. Point
   its unit at the music bus, as Sendspin's does with `PULSE_SINK`, and give

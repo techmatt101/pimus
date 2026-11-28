@@ -17,8 +17,8 @@ export interface Dial {
     /** The bar's colour, for a reading that has one of its own. */
     levelColor?(): string | undefined
 
-    /** Keep what the knob reads subscribed while it is in use; returns the release. */
-    attach?(): () => void
+    /** Keep what the knob reads subscribed while it is in use, calling `changed` when it moves; returns the release. */
+    attach?(changed: () => void): () => void
 }
 
 export const AUDIO_WAITING = 'WAITING FOR AUDIO'

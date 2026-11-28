@@ -39,7 +39,8 @@ The Stream Deck+ has an **8-key grid** (4 columns × 2 rows), **4 dials**, and a
 800×100 **touch strip** above the dials. Each dial binds three separate actions:
 `left` (counter-clockwise), `right` (clockwise), and `press`. Pressing the strip
 above one of the first three dials triggers that dial's `press` action — unless
-a notification is showing, in which case the tap acknowledges it; the panel
+a notification is showing, in which case the tap acknowledges it, or a timer is
+ringing, in which case the tap silences it; the panel
 above the fourth, the volume, ignores taps (see [The touch
 strip](#the-touch-strip)).
 
@@ -50,21 +51,21 @@ The keys work like folders. `HOME` holds two keys you press all day and six
 of that feature's keys, whose top-left key goes back:
 
 ```text
-HOME     [ VOICE ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
-         [ TIMER ][ MUSIC ▸  ][ DESK ▸    ][ SYSTEM ▸ ]
+HOME     [ VOICE   ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
+         [ TIMER ▸ ][ MUSIC ▸  ][ DESK ▸    ][ SYSTEM ▸ ]
 
 TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
 LIGHTS   [ ← ][ DAY ][ TRON ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
+         [ HEAT ][ FAN ][ BLINDS ][ ]
 MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
          [ PLAY ON ][ CLEAR ][ ][ ]
 DESK     [ ← ][ SIT ][ STAND ][ PC ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
-SYSTEM   [ ← ][ LEVELS ▸ ][ TRIM ▸ ][ MIC ]
-         [ AUX ][ USB ][ ][ POWER ▸ ]
+SYSTEM   [ ← ][ MIC ][ AUX ][ USB ]
+         [ ][ ][ TRIM ▸ ][ POWER ▸ ]
 POWER    [ ← ][ SLEEP ][ REBOOT ][ SHUTDOWN ]
-LEVELS   [ ← ][ ][ ][ ]
 TRIM     [ ← ][ ][ ][ ]
 ```
 
@@ -73,12 +74,15 @@ gets a blank key in that position, so a key never moves between units: no
 `lights` or `scenes` blanks LIGHTS, no `radiator`, `fan`, or `blinds` blanks
 CLIMATE, no `satellite` blanks TIMER, and no `desk` or `pc` blanks DESK. Inside
 a folder the same holds per key and per dial: a room with a fan and no blinds
-has no BLINDS dial. MUSIC and SYSTEM are always there; PLAY ON is blank when
+has a blank where BLINDS would be and no BLINDS dial. CLIMATE's bottom row puts
+each device's on/off key directly above the dial that turns it: `HEAT` steps
+the radiator to its next mode (off, auto, heat) exactly as pressing the HEAT
+dial does, `FAN` and `BLINDS` toggle, and each draws on, off, and unknown. MUSIC and SYSTEM are always there; PLAY ON is blank when
 `house.speakers` is empty, since the amp's own player is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
-blank otherwise. `POWER`, `LEVELS` and `TRIM` are folders inside `SYSTEM`; each
-back key returns to the folder it was opened from.
+blank otherwise. `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
+returns to the folder it was opened from.
 `TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
 press silences it. `PLAY ON` in `MUSIC` chooses which Music Assistant player
 every music control acts on — the playlists, `CLEAR`, the media dial, and the
@@ -92,22 +96,27 @@ folder is their only guard.
 ### Folder controls
 
 **The first three dials are whatever the stage shows above them.** On `HOME`
-the stage shows the track or the weather: with a track showing, the first dial
-is the media dial (turn to skip, press to play or pause), and with the weather
-it does nothing; the second and third do nothing on `HOME`. Inside a folder the
-stage shows the folder's controls, one zone per dial, each with its name, its
-value and a bar, and the dials beneath turn them:
+the stage shows the resting face, the track or the weather: with a track
+showing, the first dial is the media dial (turn to skip, press to play or
+pause), and with the weather it does nothing; the second and third do nothing
+on `HOME`. Inside a folder the stage shows the folder's controls, one zone per
+dial, each with its name, its value and a bar, and the dials beneath turn them —
+unless the resting face already puts every one of those controls over its dial,
+in which case it stays. So a folder with no controls of its own (`DESK`,
+`POWER`, `REMOTE`) keeps the track or the weather, with that face's taps and
+dial, and `MUSIC`, whose only control is the media dial, keeps the full
+now-playing face while a track is showing and falls back to its `MEDIA` zone
+only when nothing is, so the knob can still start playback:
 
 | Folder | Dial 1: turn / press | Dial 2: turn / press | Dial 3: turn / press |
 |---|---|---|---|
 | `TIMER` | the length of a new timer / start it | — | — |
 | `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | — |
 | `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | fan speed in its 20% steps / fan on and off | blinds position / open or close |
-| `MUSIC` | media: skip / play or pause | — | — |
-| `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | — | — |
-| `LEVELS` | the voice level | the amp ceiling, 70–100% | — |
+| `MUSIC` | media: skip / play or pause (on the now-playing face while a track shows) | — | — |
+| `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | the voice level | the amp ceiling, 70–100% |
 | `TRIM` | the first source's trim | the second's | the third's |
-| `DESK`, `POWER`, `REMOTE` | — | — | — |
+| `DESK`, `POWER`, `REMOTE` | the resting face's: the media dial while a track shows | — | — |
 
 `TRIM`'s dials follow the sources the audio manager lists, in order
 (`SENDSPIN`, `AUX`, `USB` on the office amp), so a unit offers exactly the
@@ -117,8 +126,10 @@ not change what the dials do, and a tap on the stage presses the dial beneath.
 
 In code, a resting face answers `controls()` with what it puts over the dials
 (`NowPlayingScreen` gives the media dial) and a folder page lists its
-`controls` in its feature module (`streamdeck/features/`); `TouchStrip.controlAt(index)` answers the control
-under each dial, and the three `StageDial`s simply ask it. The colour
+`controls` in its feature module (`streamdeck/features/`); `TouchStrip` shows
+the folder's controls only when one of them is not already the resting face's
+at the same dial, and `TouchStrip.controlAt(index)` answers the control under
+each dial from whichever is showing, so the three `StageDial`s simply ask it. The colour
 temperature control is `dials/light-temperature.mts`; a control colours its bar
 through `levelColor()`.
 
@@ -131,16 +142,18 @@ there is a level, and takes the colour of the thing itself where it has one.
 |---|---|---|---|
 | `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
 | `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
-| `MUSIC` | — | the track, or `Stopped`; a pause glyph while paused | lit while playing, dark when stopped |
-| `DESK` | the height | `PC on` / `PC off` | fills to the desk's height between its lowest and highest |
+| `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped |
+| `DESK` | the height | `PC on` / `PC off`; `Moving` while the desk travels | fills to the desk's height between its lowest and highest; solid amber while it travels, as the preset keys turn |
 | `REMOTE` | — | — | just its icon, for now |
-| `SYSTEM` | — | `Screen 75%`, or `Mic muted` | fills to the panel's brightness |
-| `LEVELS` (inside `SYSTEM`) | the music level, or `MUTED` | `Voice 60%` | fills to the music level; empty while muted |
+| `SYSTEM` | — | — | just its icon: the brightness is the folder's first dial, and a muted microphone is on `VOICE` beside it |
 
 An unreachable Home Assistant reads `?`. A folder key carries a small arrow at
-the right of its caption, which is how to tell it from a key that acts. What a
-folder shows is its `status` in its feature module: `headline`, `detail`,
-`tone`, `level` and `color`, each optional.
+the right of its caption, which is how to tell it from a key that acts; `TIMER`
+on `HOME` carries it too, since it opens a folder. What a folder shows is its
+`status` in its feature module: `headline`, `detail`, `tone`, `level` and
+`color`, each optional. `tone` sets how bright the key is — `active` full,
+plain a little shaded, `off` dark — with or without a `level`, so a gauge
+filled to the same height still reads lit or resting.
 
 There is no scrolling between pages and no history: a page is opened by name
 (`TileHost.openPage`), a folder key names the page it opens, and a back key
@@ -152,18 +165,18 @@ A page is a 2×4 array laid out like the panel — the top row of four
 keys, then the bottom — so you read where each tile sits directly. Any cell may
 be `null`; it renders blank.
 
-### The LEVELS page
+### Levels
 
 Every gain between a player and the speakers, in the order sound crosses them,
 answers "why is this input louder than that one" without reading the status
 file over SSH: the music level is the volume dial, the voice level is
-`LEVELS`'s first dial, the amp ceiling its second, and each source's share is a
+`SYSTEM`'s second dial, the amp ceiling its third, and each source's share is a
 dial in `SYSTEM`'s `TRIM` folder.
 
 `AMP CEILING` is the HiFiBerry's `Digital` control — the hardware ceiling
 under every gain the manager holds, and the speaker protection: whatever
 escapes the software gains cannot reach the amplifier above it. It boots at
-`hifiberry_output_volume_percent` and `LEVELS`'s second dial moves it from there, between
+`hifiberry_output_volume_percent` and `SYSTEM`'s third dial moves it from there, between
 70% and 100%, for a room whose amp is too quiet at music 100% or too loud a
 backstop. It is not a day-to-day volume: its scale is about a decibel a point,
 a reboot puts the inventory value back, and each move shifts the echo path the
@@ -172,7 +185,8 @@ hears. Set it and leave it; make a change that should stick in `host_vars`.
 
 The music and voice levels are the two the audio manager holds. While the
 volume mute is on the music level still reads where the dial left it, because
-the mute is a gain beside the level; the `LEVELS` folder key says `MUTED`.
+the mute is a gain beside the level; the panel's output icon is what says
+muted.
 
 Each source's trim is its share of the music level, for balancing them so
 switching source does not change how loud the room is. Before the audio manager
@@ -204,8 +218,11 @@ central dispatcher:
   pair it swaps as the indicator reads active, which is how MIC strikes its
   microphone through:
   `key(model, 'MIC', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'})`.
-  The glyph is tinted white while active, slate while not, and the unavailable
-  grey when the unit has no such route.
+  A key that only acts (no indicator: a scene, `START`, `SLEEP`, `CLEAR`) draws
+  its glyph white, or dark on a background too light for white to read, such
+  as an amber scene. A toggle (MIC, AUX, USB) draws it white while on and slate
+  while off, which is the only place slate means anything; the unavailable grey
+  is for a unit with no such route.
 - A key that needs richer behaviour or stateful rendering is its own `Tile`
   class built on the injected services, one class per file. New dynamic keys
   (icons, per-state styling, animation) belong in their own class rather than
@@ -213,13 +230,13 @@ central dispatcher:
 
 | Tile               | What it is                                                                                                                                                                                                                                                                                                                                                     |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading HEARD YOU while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed OFFLINE face while LVA is unreachable. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
+| `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading HEARD YOU while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed OFFLINE face while LVA is unreachable. With the microphone muted and no pipeline running it turns the ring's muted red, with a struck-through microphone captioned MUTED; a press still starts Assist. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
 | `PlaylistTile`     | One playlist: a press plays it on the Music Assistant player, and the key is lit while the player reports that playlist back. The `MELLOW`, `ROCK` and `FOCUS` keys on MUSIC. |
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
-| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin` and `level`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button. |
+| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin` and `level`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `HEAT` steps the thermostat's mode. CLIMATE's `HEAT`, `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
 | `DeskPresetTile`   | One stored desk height (`SIT`, `STAND`): the height it moves to, lit while the desk rests there. A press sends the desk there; while it is travelling the key turns amber, captioned `STOP`, and any press stops it. |
-| `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is. A press opens the `TIMER` folder, except while the timer is ringing, when it silences it. |
+| `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is; with no timer, the timer icon inside a full ring. It carries the folder arrow, because a press opens the `TIMER` folder — except while the timer is ringing, when the key turns red with a warm glow, reads `STOP`, and a press silences it. |
 
 A tile paints onto a `Surface` (`streamdeck/surface.mts`) the renderer owns: a
 Skia canvas (`@napi-rs/canvas`) wrapped in the operations the control surface
@@ -322,7 +339,9 @@ one, and `RESUME` restarts one a voice command paused.
 
 The reading comes from the voice socket, which reports a timer when it starts,
 changes, or rings rather than ticking — so the key derives the rest against the
-clock and repaints itself twice a second. Starting, cancelling, and resuming go
+clock and repaints itself twice a second, and the strip's panel shows the same
+countdown in place of the date on every page. A ringing timer also takes the
+stage (see [the stage](#the-stage)), where a tap anywhere silences it. Starting, cancelling, and resuming go
 the other way, through Home Assistant's timer intents, because Home Assistant
 owns the timer and the satellite only mirrors it. Silencing a ring is the
 exception: that goes straight down the voice socket as `stop_timer_ringing`, so
@@ -383,11 +402,12 @@ something.
 The SYSTEM page's `AUX` and `USB` keys are one plain key per route:
 
 ```ts
-key(model, 'AUX', '#4a148c', routeBinding(audio, 'aux'), 'cable')
+key(model, 'AUX', '#200a3e', routeBinding(audio, 'aux'), 'cable')
 ```
 
 A press switches the route; the caption gains ` ON` and the key turns green
-while it is on. Such a key **draws greyed and does nothing when pressed** on a
+while it is on, and sits on a dark shade of its own hue, its glyph slate, while
+off — the same way every Home Assistant toggle goes dark when off. Such a key **draws greyed and does nothing when pressed** on a
 unit whose list has no such route — no per-unit layout edit needed. Until the
 manager has answered for the first time nothing is greyed, so an unreachable
 manager never makes a key look unsupported.
@@ -507,8 +527,10 @@ dial owns is the content:
   value that really is a level; `levelColor()` gives that bar a colour of its own.
 - `available()` is optional: false when the thing it controls is not there,
   which leaves its zone blank and its dial doing nothing.
-- `attach()` is optional: it keeps a Home Assistant entity subscribed while a
-  folder shows the control, since nothing else on the page may be watching it.
+- `attach(changed)` is optional: it keeps a Home Assistant entity subscribed
+  while a folder shows the control, since nothing else on the page may be
+  watching it, and calls `changed` when the entity reports so the strip
+  repaints the reading.
 
 Turning and pressing are the dial's `left`, `right` and `press`: plain
 functions, each optional. A dial whose behaviour is its own, such as a
@@ -521,7 +543,7 @@ command takes the `run` of its binding, as `MediaDial` does with
 | `StageDial`      | The first three knobs: whatever control the stage shows above it (`TouchStrip.controlAt`), and nothing otherwise. |
 | `VolumeDial`     | The fourth knob: the music level, read from the audio manager's reported state. While the manager is unreachable it reads `WAITING FOR AUDIO` and a turn or press does nothing. `MUTED` is its own reading. While Assist is live (wake through TTS, or a ringing timer) it relabels to `VOICE` and steers the voice level instead. |
 | `MediaDial`      | Transport through the Music Assistant player: skip with a turn, play or pause with a press, reading `PLAYING`, `PAUSED` or `STOPPED`. |
-| `BrightnessDial` | The panel's own level: `brightLux` while auto brightness follows the room (reading `FULL AT 500 LX`), and the panel percent itself once auto is off. Pressing switches between the two. |
+| `BrightnessDial` | The panel's own level: the reading and the bar are the panel's current brightness either way, and the label carries the mode — `SCREEN · AUTO 500 LX` while auto brightness follows the room, where a turn steps `brightLux` and the brightness visibly follows, and plain `SCREEN` once auto is off, where a turn steps the brightness itself. Pressing switches between the two. |
 | `LevelDial`      | A 0–100 level in 5% notches, clamped at its ends: the voice level, the amp ceiling, the trims. |
 | `DurationDial`   | A timer length, its detent growing with the length. |
 | `entityDial`     | A Home Assistant entity's level, chosen by the entity's domain (below). |
@@ -567,7 +589,13 @@ shows whatever matters now.
 ### The panel
 
 The panel always shows the time and date, a column of status icons, and a
-volume bar down its right edge, filled from the bottom to the music level. It
+volume bar down its right edge, filled from the bottom to the music level.
+While a timer exists its countdown takes the date's line, beside a small timer
+icon: amber and ticking each second while it runs, a dimmer held value while
+paused, red at `0:00` while it rings. So a running timer is visible from every
+page, not only from `HOME`, and the panel still ticks the minute and flashes
+faults as before; a dimmed panel keeps the countdown honest too, since that is
+what it says rather than an animation. It
 belongs to the volume knob, the fourth dial, which sits beneath it: turning
 that knob swaps the time for `VOLUME 45%` (or `VOICE 60%` while Assist is
 live, `MUTED`, or `WAITING FOR AUDIO`), lights the bar cyan, and puts the time
@@ -619,10 +647,11 @@ Which of its **screens** the stage shows is decided by
 
 | Showing      | When                                               | What it looks like                                                  |
 |--------------|----------------------------------------------------|---------------------------------------------------------------------|
-| Folder controls | Inside any folder | Each of the folder's controls over its own dial (see [folder controls](#folder-controls)) |
-| Notification | While a message pushed from Home Assistant is live | Its heading and message on its own colour, with a draining time bar |
+| Notification | While a message pushed from Home Assistant is live | Its heading (upper-cased) and message on its own colour, with a draining time bar |
+| Timer ringing | While the assistant timer rings | "PASTA IS DONE" (or "TIMER IS DONE" for an unnamed one) beside an alarm clock on a pulsing red, over "TAP TO STOP"; a tap anywhere on the stage silences it |
 | Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
 | Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
+| Folder controls | Inside a folder, unless the resting face already shows every control the folder has | Each of the folder's controls over its own dial (see [folder controls](#folder-controls)) |
 | Now playing  | A track is playing or paused                       | Play/pause and shuffle over the media dial, the track title and credit (scrolling only when too long), and a position bar |
 | Weather      | The player is stopped (nothing playing)            | The outdoor conditions: icon, temperature and a word, centred |
 
@@ -630,9 +659,12 @@ A hand on a knob wins over a live notification — feedback you cannot see while
 turning is no feedback — and the notification comes back when the hold expires.
 The volume knob is the exception, because its readout is the panel's.
 
-A tap on the stage presses the dial beneath it (dials 1 and 2; the third has no job), unless the face
-showing owns that spot — the now-playing transport and title, the stopped-media pill — or a
-notification is showing, in which case the tap acknowledges it.
+A tap on the stage presses the dial beneath it, unless the face
+showing owns that spot — the now-playing transport, the stopped-media pill, the
+whole of the ringing-timer face — or a notification is showing, in which case
+the tap acknowledges it. An alert (the ringing timer, an announcement) does not
+change what the dials do: they stay whatever the folder or resting face beneath
+it would put there.
 
 Each screen is a class in `streamdeck/screens/`, the strip's equivalent of a
 tile: it paints its whole surface — the 600×100 stage — and may run the same
@@ -646,10 +678,13 @@ latches off for good once everything has connected once, so a later outage is
 reported as the fault it is. The strip is handed all three and shows the first
 whose `applies()` returns true; all stay mounted, so the one not showing keeps
 watching its entity and swaps the stage over the moment a track starts or
-stops. `AnnouncementScreen` sits above the resting faces as an alert: it
-applies while the LVA media player reports itself playing, which is the same
-event that ducks the music, and steps aside for a dial hold or a notification
-exactly as the resting faces do. `NowPlayingScreen` watches the media player
+stops. Two alerts sit above the resting faces and folder controls, in this
+order. `TimerAlertScreen` applies while the assistant timer rings — the most
+urgent state the deck has — and a tap anywhere on it sends
+`stop_timer_ringing` straight down the voice socket, as the `TIMER` key does.
+`AnnouncementScreen` applies while the LVA media player reports itself playing,
+which is the same event that ducks the music. A notification still takes the
+stage over either. `NowPlayingScreen` watches the media player
 entity itself, so the stage keeps working on pages where no key happens to watch
 it. Its title and credit are left-aligned; a title too wide for the text region
 is drawn smaller, and scrolls once even the smallest size will not fit; a
@@ -704,7 +739,9 @@ actions:
 ```
 
 Only text is required, and either field will do: with just a `message` the banner
-has no heading, and with just a `title` that line *is* the message. Messages
+has no heading, and with just a `title` that line *is* the message. The heading
+is drawn upper-case, like everything else on the deck, whatever case it is sent
+in; the message is drawn as sent. Messages
 queue rather than overwrite, so a doorbell during the laundry banner still gets
 its own time on the strip, and a message's clock starts when it reaches the strip
 rather than when it arrived. Tapping the strip acknowledges the one showing and
@@ -824,7 +861,8 @@ in every room, and the curve is only as good as that end of it. The
 through 20, 50, 100, 150, 200, 300, 400, 500, 650, 800, 1000, 1250, 1500 and
 2000 lux (crowded near an unlit room, opening out towards daylight, because
 that is how the eye reads it), and the panel answers each notch at once instead
-of waiting for the settle. The strip reads `FULL AT 500 LX`. Lower it and the
+of waiting for the settle. The dial's label reads `SCREEN · AUTO 500 LX` over
+the brightness that threshold gives right now. Lower it and the
 room reaches full brightness sooner; raise it and the panel stays dimmer for
 longer.
 

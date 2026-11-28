@@ -1,5 +1,5 @@
 import {drawIcon, drawText, fittingSize, measureText, REGULAR, type Surface} from '../surface.mjs'
-import {CAPTION_HEIGHT, CAPTION_TOP, drawBackground, drawCaption, type Tile, type TileHost} from '../tile.mjs'
+import {CAPTION_TOP, drawBackground, drawCaption, drawFolderMarker, type Tile, type TileHost} from '../tile.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
@@ -43,9 +43,6 @@ const DETAIL_Y = 70
 const DETAIL_SIZE = 18
 const MARGIN = 6
 
-const MARKER = 'rgba(255,255,255,0.6)'
-const MARKER_SIZE = 6
-
 export class StatusTile implements Tile {
     readonly #ha: HomeAssistantService
     readonly #config: StatusTileConfig
@@ -79,8 +76,8 @@ export class StatusTile implements Tile {
         const middle = surface.width / 2
 
         drawBackground(surface, color)
-        if (level === undefined) surface.fill(SHADES[tone])
-        else this.#drawLevel(surface, level)
+        surface.fill(SHADES[tone])
+        if (level !== undefined) this.#drawLevel(surface, level)
 
         if (headline === undefined) {
             const y = detail === undefined ? CAPTION_TOP / 2 : ROW_Y + 4
@@ -107,26 +104,13 @@ export class StatusTile implements Tile {
         }
 
         drawCaption(surface, label)
-        if (this.#config.page) this.#drawMarker(surface)
+        if (this.#config.page) drawFolderMarker(surface)
     }
 
     #drawLevel(surface: Surface, level: number): void {
         const filled = Math.max(0, Math.min(1, level))
         surface.ctx.fillStyle = EMPTY_SHADE
         surface.ctx.fillRect(0, 0, surface.width, Math.round(CAPTION_TOP * (1 - filled)))
-    }
-
-    #drawMarker(surface: Surface): void {
-        const {ctx} = surface
-        const right = surface.width - 7
-        const middle = CAPTION_TOP + CAPTION_HEIGHT / 2
-        ctx.fillStyle = MARKER
-        ctx.beginPath()
-        ctx.moveTo(right - MARKER_SIZE, middle - MARKER_SIZE)
-        ctx.lineTo(right, middle)
-        ctx.lineTo(right - MARKER_SIZE, middle + MARKER_SIZE)
-        ctx.closePath()
-        ctx.fill()
     }
 }
 

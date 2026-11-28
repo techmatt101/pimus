@@ -26,6 +26,9 @@ export interface Screen {
     /** Undefined when the face is static. */
     animationMilliseconds?(): number | undefined
 
+    /** The next repaint what the face says needs, kept while a dimmed panel holds animation still. */
+    tickMilliseconds?(): number | undefined
+
     mount?(host: ScreenHost): void
 
     unmount?(): void

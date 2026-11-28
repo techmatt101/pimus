@@ -19,7 +19,7 @@ function nearestNotch(lux: number): number {
 }
 
 export class BrightnessDial implements Dial {
-    readonly label: string
+    readonly #label: string
     readonly left = (): void => this.#turn(-1)
     readonly right = (): void => this.#turn(1)
     readonly press = (): void => this.#controls.setAuto(!this.#controls.auto)
@@ -27,19 +27,21 @@ export class BrightnessDial implements Dial {
     readonly #controls: BrightnessControls
 
     constructor(label: string, model: ControlModel, controls: BrightnessControls) {
-        this.label = label
+        this.#label = label
         this.#model = model
         this.#controls = controls
     }
 
+    get label(): string {
+        return this.#controls.auto ? `${this.#label} · AUTO ${this.#controls.brightLux} LX` : this.#label
+    }
+
     detail(): string {
-        if (!this.#controls.auto) return `${this.#model.state.brightness}%`
-        return `FULL AT ${this.#controls.brightLux} LX`
+        return `${this.#model.state.brightness}%`
     }
 
     level(): number {
-        if (!this.#controls.auto) return this.#model.state.brightness / 100
-        return nearestNotch(this.#controls.brightLux) / (LUX_NOTCHES.length - 1)
+        return this.#model.state.brightness / 100
     }
 
     #turn(direction: number): void {

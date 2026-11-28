@@ -349,8 +349,8 @@ runtime validation, and relevant documentation together.
 - The first three dials are `StageDial`s (`dials/stage-dial.mts`) and are
   exactly what the stage shows above them: each asks
   `TouchStrip.controlAt(index)`, which answers from the open folder's
-  `controls` (`grid.mts`) or, on the home page, the resting face's
-  `controls()` (the now-playing face gives `MediaDial`). The fourth is the
+  `controls` (`grid.mts`) when the stage shows them, or otherwise the resting
+  face's `controls()` (the now-playing face gives `MediaDial`). The fourth is the
   fixed `VolumeDial`. There is no arming: a key never borrows a dial, and a
   control a key used to arm is a dial in a folder or a key of its own. A
   control is any `Dial` — a `LevelDial`, a
@@ -358,16 +358,19 @@ runtime validation, and relevant documentation together.
   (`dials/entity-dial.mts`) builds from the entity's own domain, exactly as
   `EntityToggleTile` derives its toggle service. Add a domain by adding a row
   to `DIAL_DOMAINS` — do not give a device its own dial. A folder's controls
-  keep their entities subscribed through `attach()`, since nothing else on the
-  page may be watching them.
+  keep their entities subscribed through `attach(changed)`, since nothing else
+  on the page may be watching them, and `changed` repaints the strip.
 - The touch strip is a 600x100 stage and a fixed 200x100 panel, not four dial
   labels. The panel (`screens/clock-panel.mts`) always shows the time, the
   status column, and the volume bar, belongs to the volume dial, and ignores
   taps. `TouchStrip` (`streamdeck/strip.mts`) owns which `Screen`
   (`streamdeck/screens/`, one class per file, interface in `screens/screen.mts`)
-  the stage shows: a live notification, then an alert, then on the home page
-  the resting face (the track or the weather) and inside a folder
-  `ControlsScreen`, which draws each of the folder's controls over its dial. A screen paints its whole surface (the
+  the stage shows: a live notification, then an alert (a ringing timer, then
+  an announcement), then the resting face (the track or the weather) — inside a
+  folder replaced by `ControlsScreen`, which draws each of the folder's
+  controls over its dial, unless the resting face already puts every one of
+  them over the same dial (a folder with none, or `MUSIC` while a track shows).
+  While a timer exists the panel shows its countdown in place of the date. A screen paints its whole surface (the
   stage, or the full strip in provisioning mode) and may use the same
   `mount`/`unmount` lifecycle a tile does, including asking for animation
   frames; keep strip rendering there rather than in the renderer, exactly as

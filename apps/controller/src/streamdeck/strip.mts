@@ -28,9 +28,10 @@ export interface TouchStripOptions {
 
 /**
  * The strip: a stage on the left and an optional fixed panel on the right.
- * On the home page the stage shows a resting face (the track, the weather);
- * inside a folder it shows the folder's controls. Either way, whatever the
- * stage shows is what the knobs under it control (`controlAt`).
+ * The stage shows a resting face (the track, the weather), or inside a folder
+ * the folder's controls unless the resting face already puts every one of
+ * them over its knob. Either way, whatever the stage shows is what the knobs
+ * under it control (`controlAt`).
  */
 export class TouchStrip {
     readonly #resting: readonly Screen[]
@@ -71,8 +72,7 @@ export class TouchStrip {
 
     /** The control under the stage's `index`-th knob right now. */
     controlAt(index: number): Dial | null {
-        const controls = this.#folder ?? this.#restingScreen().controls?.() ?? []
-        return controls[index] ?? null
+        return this.#stageControls()[index] ?? null
     }
 
     showResting(screen: Screen): void {
@@ -149,7 +149,18 @@ export class TouchStrip {
     #stageScreen(): Screen {
         const alert = this.#alerts.find((screen) => screen.applies?.() ?? false)
         if (alert) return alert
-        return this.#folder ? this.#folderScreen : this.#restingScreen()
+        return this.#showsFolder() ? this.#folderScreen : this.#restingScreen()
+    }
+
+    #stageControls(): readonly (Dial | null)[] {
+        return this.#showsFolder() ? this.#folder ?? [] : this.#restingScreen().controls?.() ?? []
+    }
+
+    #showsFolder(): boolean {
+        const folder = this.#folder
+        if (!folder) return false
+        const resting = this.#restingScreen().controls?.() ?? []
+        return folder.some((control, index) => control !== null && resting[index] !== control)
     }
 
     #restingScreen(): Screen {
@@ -159,10 +170,12 @@ export class TouchStrip {
     }
 
     #arm(screens: readonly Screen[], wakeAt: number | undefined): void {
-        // A dimmed panel still ticks each minute, so its clock stays honest.
         const animating = this.#host?.animating() ?? true
         const rates = screens.map((screen) => screen.animationMilliseconds?.()).filter((rate) => rate !== undefined)
-        const rate = animating ? (rates.length ? Math.min(...rates) : undefined) : minuteTick(this.#clock())
+        const ticks = screens.map((screen) => screen.tickMilliseconds?.()).filter((tick) => tick !== undefined)
+        const rate = animating
+            ? (rates.length ? Math.min(...rates) : undefined)
+            : (ticks.length ? Math.min(...ticks) : minuteTick(this.#clock()))
         if (rate !== this.#frameRate) {
             this.#stopFrames()
             this.#frameRate = rate ?? 0

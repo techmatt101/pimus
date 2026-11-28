@@ -38,6 +38,13 @@ export function changesPipeline(event: string | undefined): boolean {
 
 export const DEFAULT_BRIGHTNESS = 40
 
+// The voice socket reports a timer's reading rather than ticking, so a running
+// countdown is derived against the clock.
+export function timerRemainingSeconds(timer: TimerState, now: number): number {
+    if (!timer.active) return timer.secondsLeft
+    return Math.max(0, (timer.endsAt - now) / 1000)
+}
+
 export function createState(overrides: Partial<ControlState> = {}): ControlState {
     return {
         assist: 'DISCONNECTED',

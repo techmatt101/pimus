@@ -45,8 +45,10 @@ const ICONS = {
     cable: 'CableIcon',
     note: 'MusicNote01Icon',
     playlist: 'Playlist01Icon',
+    sliders: 'SlidersVerticalIcon',
     clearQueue: 'PlayListRemoveIcon',
     timer: 'Timer01Icon',
+    alarm: 'AlarmClockIcon',
     power: 'ShutDownIcon',
     restart: 'RefreshIcon',
     // System health status

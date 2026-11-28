@@ -16,6 +16,21 @@ export function shade(color: string, amount: number): string {
     return hexColor(channels(color).map((channel) => Math.round(channel * amount)))
 }
 
+function linear(channel: number): number {
+    const value = channel / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+}
+
+function relativeLuminance(color: string): number {
+    const [red, green, blue] = channels(color)
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+}
+
+/** White, or `dark` where white would read below 3:1: an amber key, a pale scene colour. */
+export function readableOn(background: string, dark = '#1a1a1a'): string {
+    return 1.05 / (relativeLuminance(background) + 0.05) < 3 ? dark : '#ffffff'
+}
+
 export function withAlpha(color: string, alpha: number): string {
     return `rgba(${channels(color).join(',')},${alpha})`
 }

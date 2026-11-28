@@ -1,4 +1,5 @@
 import type {Binding} from '../bindings.mjs'
+import {readableOn} from '../color.mjs'
 import {drawBackground, drawCaption, FACE_CENTER, type Tile} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
 import type {IconName} from '../icon-set.mjs'
@@ -66,10 +67,11 @@ export class ActionTile implements Tile {
         const {label, background, active, available} = this.#appearance()
         drawBackground(surface, background)
 
-        const {icon} = this.#config
+        const {icon, binding} = this.#config
         if (icon) {
             const name = typeof icon === 'string' ? icon : (active ? icon.on : icon.off)
-            const color = !available ? UNAVAILABLE_LABEL : active ? '#ffffff' : INACTIVE_ICON
+            const toggledOff = binding?.indicator !== undefined && !active
+            const color = !available ? UNAVAILABLE_LABEL : toggledOff ? INACTIVE_ICON : readableOn(background)
             drawIcon(surface, name, {x: surface.width / 2, y: FACE_CENTER, size: ICON_SIZE, color})
         }
 

@@ -21,7 +21,7 @@ export interface DeskPresetTileConfig {
 
 const RESTING_COLOR = '#17242f'
 const AT_PRESET_COLOR = '#1e4d6b'
-const MOVING_COLOR = '#8a4b00'
+export const DESK_MOVING_COLOR = '#8a4b00'
 const UNKNOWN_COLOR = '#1a1a1a'
 
 // The desk reports its status as text; anything other than these means it is travelling.
@@ -73,7 +73,7 @@ export class DeskPresetTile implements Tile {
         const moving = this.#moving()
         const here = target !== undefined && height !== undefined && Math.abs(target - height) <= AT_PRESET_CENTIMETRES
         drawReadingFace(surface, {
-            background: target === undefined ? UNKNOWN_COLOR : moving ? MOVING_COLOR : here ? AT_PRESET_COLOR : RESTING_COLOR,
+            background: target === undefined ? UNKNOWN_COLOR : moving ? DESK_MOVING_COLOR : here ? AT_PRESET_COLOR : RESTING_COLOR,
             icon: 'desk',
             iconColor: target === undefined ? '#424242' : here || moving ? '#ffffff' : '#b3e5fc',
             reading: target === undefined ? '--' : `${Math.round(target)} cm`,

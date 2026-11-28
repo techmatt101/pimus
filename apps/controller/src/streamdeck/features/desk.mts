@@ -1,7 +1,7 @@
 import {isEntityOn, numericState} from '../../home-assistant/entity.mjs'
 import {haBinding} from '../bindings.mjs'
 import type {ControllerServices} from '../layout.mjs'
-import {DESK_AT_REST, DeskPresetTile} from '../tiles/desk-tile.mjs'
+import {DESK_AT_REST, DESK_MOVING_COLOR, DeskPresetTile} from '../tiles/desk-tile.mjs'
 import {EntityToggleTile} from '../tiles/entity-toggle-tile.mjs'
 import {back, type Feature, folder, row} from './feature.mjs'
 
@@ -19,11 +19,13 @@ export function desk({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Featu
                 const height = device ? numericState(ha.entity(device.height)) : undefined
                 const status = device ? ha.entity(device.status)?.state.toLowerCase() : undefined
                 const on = pc ? isEntityOn(ha.entity(pc.tracker)) : undefined
+                const moving = status !== undefined && !DESK_AT_REST.has(status)
                 return {
                     ...(device ? {headline: height === undefined ? '?' : `${Math.round(height)} cm`} : {}),
                     ...(on === undefined ? {} : {detail: on ? 'PC on' : 'PC off'}),
-                    ...(status !== undefined && !DESK_AT_REST.has(status) ? {tone: 'active'} : {}),
-                    ...(height === undefined ? {} : {level: (height - DESK_TRAVEL.lowest) / (DESK_TRAVEL.highest - DESK_TRAVEL.lowest)}),
+                    ...(moving
+                        ? {tone: 'active', color: DESK_MOVING_COLOR, detail: 'Moving'}
+                        : height === undefined ? {} : {level: (height - DESK_TRAVEL.lowest) / (DESK_TRAVEL.highest - DESK_TRAVEL.lowest)}),
                 }
             },
         }),

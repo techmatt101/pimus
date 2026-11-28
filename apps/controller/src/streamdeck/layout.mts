@@ -18,6 +18,7 @@ import {IdleScreen} from './screens/idle-screen.mjs'
 import {NowPlayingScreen} from './screens/now-playing-screen.mjs'
 import {ProvisioningScreen} from './screens/provisioning-screen.mjs'
 import {StartingScreen} from './screens/starting-screen.mjs'
+import {TimerAlertScreen} from './screens/timer-alert-screen.mjs'
 import type {ClockFormat} from './screens/screen.mjs'
 import {TouchStrip} from './strip.mjs'
 import {VoiceTile} from './tiles/voice-tile.mjs'
@@ -89,7 +90,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
 
     const strip = new TouchStrip({
         resting: [starting, nowPlaying, idle],
-        alerts: [new AnnouncementScreen(model)],
+        alerts: [new TimerAlertScreen(model, lva), new AnnouncementScreen(model)],
         panel: new ClockPanel(volume, model, clock, {clockFormat: CLOCK_FORMAT, quiet: () => starting.applies()}),
         dials,
         clock,

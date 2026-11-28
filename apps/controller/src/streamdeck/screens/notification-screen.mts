@@ -40,7 +40,7 @@ export class NotificationScreen implements Screen {
         surface.fill(verticalGradient(surface, lighten(color, 0.22), color))
 
         if (title) {
-            drawStripLine(surface, title, {centerY: 24, size: TITLE_SIZE, color: TITLE_COLOR, phase: this.#phase})
+            drawStripLine(surface, title.toUpperCase(), {centerY: 24, size: TITLE_SIZE, color: TITLE_COLOR, phase: this.#phase})
         }
         drawStripLine(surface, message, {
             centerY: title ? 62 : 46,

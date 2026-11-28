@@ -1,7 +1,7 @@
 import {formatDuration} from '../../home-assistant/entity.mjs'
-import {type Surface, drawText} from '../surface.mjs'
-import {drawActiveGlow, drawBackground, drawCaption, FACE_CENTER, type Tile, type TileHost, Ticker} from '../tile.mjs'
-import type {ControlModel, Unsubscribe} from '../../state.mjs'
+import {drawIcon, type Surface, drawText} from '../surface.mjs'
+import {drawActiveGlow, drawBackground, drawCaption, drawFolderMarker, FACE_CENTER, type Tile, type TileHost, Ticker} from '../tile.mjs'
+import {type ControlModel, timerRemainingSeconds, type Unsubscribe} from '../../state.mjs'
 import type {LvaSender, TimerState} from '../../types.mjs'
 
 const TICK_MILLISECONDS = 500
@@ -10,6 +10,12 @@ const RING_RADIUS = 40
 const RING_WIDTH = 5
 
 const READING_SIZE = 30
+
+const IDLE_BACKGROUND = '#1c1c1c'
+const IDLE_RING = '#8d6e63'
+const IDLE_ICON = '#ffb74d'
+const TRACK = '#4e342e'
+const RINGING_GLOW = '#ffd180'
 const READING_WIDTH = RING_RADIUS * 2 - 12
 
 export interface TimerTileConfig {
@@ -18,8 +24,6 @@ export interface TimerTileConfig {
     page: string
 }
 
-// The voice socket reports a timer's reading rather than ticking, so the
-// countdown runs against the injected clock.
 export class TimerTile implements Tile {
     readonly #model: ControlModel
     readonly #clock: () => number
@@ -48,11 +52,6 @@ export class TimerTile implements Tile {
         return this.#model.state.timer
     }
 
-    #remainingSeconds(timer: TimerState): number {
-        if (!timer.active) return timer.secondsLeft
-        return Math.max(0, (timer.endsAt - this.#clock()) / 1000)
-    }
-
     mount(host: TileHost): void {
         this.#host = host
         this.#unsubscribe = this.#model.subscribe(() => {
@@ -79,22 +78,24 @@ export class TimerTile implements Tile {
 
         const timer = this.#timer()
         if (!timer) {
-            drawBackground(surface, '#1c1c1c')
-            drawRing(surface, x, 1, '#4e342e')
-            drawText(surface, 'SET', {x, y: FACE_CENTER, size: READING_SIZE, maxWidth: READING_WIDTH})
+            drawBackground(surface, IDLE_BACKGROUND)
+            drawRing(surface, x, 1, IDLE_RING)
+            drawIcon(surface, 'timer', {x, y: FACE_CENTER, size: 40, color: IDLE_ICON})
             drawCaption(surface, this.#label)
+            drawFolderMarker(surface)
             return
         }
 
-        const remaining = this.#remainingSeconds(timer)
+        const remaining = timerRemainingSeconds(timer, this.#clock())
         drawBackground(surface, timer.ringing ? '#b71c1c' : timer.active ? '#3e2000' : '#2a2410')
-        drawRing(surface, x, 1, '#4e342e')
+        drawRing(surface, x, 1, TRACK)
         const fraction = timer.totalSeconds > 0 ? Math.min(1, remaining / timer.totalSeconds) : 0
         drawRing(surface, x, timer.ringing ? 1 : fraction, timer.ringing ? '#ff8a80' : timer.active ? '#ff9100' : '#ffd54f')
 
         drawText(surface, timer.ringing ? 'STOP' : formatDuration(remaining), {x, y: FACE_CENTER, size: READING_SIZE, maxWidth: READING_WIDTH})
         drawCaption(surface, this.#caption(timer))
-        if (timer.ringing) drawActiveGlow(surface)
+        if (timer.ringing) drawActiveGlow(surface, RINGING_GLOW)
+        else drawFolderMarker(surface)
     }
 
     #caption(timer: TimerState): string {
