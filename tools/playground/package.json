@@ -17,11 +17,11 @@
         "dev:serve": "node dist/tools/playground/src/supervisor.mjs --watch"
     },
     "dependencies": {
-        "@elgato-stream-deck/node": "7.6.3",
-        "@julusian/jpeg-turbo": "3.0.1",
-        "@napi-rs/canvas": "1.0.2",
-        "usb": "2.18.0",
-        "ws": "8.21.1"
+        "@elgato-stream-deck/node": "7.9.0",
+        "@julusian/jpeg-turbo": "3.1.0",
+        "@napi-rs/canvas": "1.2.1",
+        "usb": "2.19.2",
+        "ws": "8.23.0"
     },
     "devDependencies": {
         "@types/node": "20.19.43",

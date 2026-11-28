@@ -340,7 +340,7 @@ sendspin_enabled: true
 sendspin_name: "{{ smartamp_hostname }}"
 sendspin_server_url: ""
 # Upstream sendspin-cli release installed into the player's virtual environment.
-sendspin_version: "7.5.0"
+sendspin_version: "9.1.0"
 sendspin_extra_args: ""
 
 # Lightweight Home Assistant voice satellite (ESPHome protocol). This is a
@@ -348,7 +348,7 @@ sendspin_extra_args: ""
 voice_assistant_enabled: true
 # Upstream linux-voice-assistant release tag checked out into the satellite's
 # virtual environment, matching how sendspin_version pins its client.
-voice_assistant_version: "1.1.14"
+voice_assistant_version: "1.1.18"
 # The satellite's name in Home Assistant's ESPHome integration, and so the
 # device every Assist automation targets. Named per unit in host_vars.
 voice_assistant_name: "{{ smartamp_hostname }} Voice"

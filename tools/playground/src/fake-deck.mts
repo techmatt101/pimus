@@ -5,7 +5,7 @@
 
 import {EventEmitter} from 'node:events'
 
-import {DeviceModelId, type StreamDeck, type StreamDeckDeviceInfo} from '@elgato-stream-deck/node'
+import {DEVICE_MODEL_INFO, DeviceModelId, type StreamDeck, type StreamDeckDeviceInfo} from '@elgato-stream-deck/node'
 
 import {encodeRle, type PlaygroundBus} from './bus.mjs'
 
@@ -88,7 +88,7 @@ export class FakeDeckHardware {
 
     listDevices = async (): Promise<StreamDeckDeviceInfo[]> => (
         this.plugged
-            ? [{model: DeviceModelId.PLUS, path: 'playground://streamdeck-plus', serialNumber: 'PLAYGROUND'}]
+            ? [{model: DeviceModelId.PLUS, modelInfo: DEVICE_MODEL_INFO[DeviceModelId.PLUS], path: 'playground://streamdeck-plus', serialNumber: 'PLAYGROUND'}]
             : []
     )
 

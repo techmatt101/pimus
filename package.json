@@ -16,8 +16,8 @@
         "dev": "pnpm --filter pimus-playground dev"
     },
     "devDependencies": {
-        "@hugeicons/core-free-icons": "4.2.3",
-        "esbuild": "0.28.1",
+        "@hugeicons/core-free-icons": "4.4.0",
+        "esbuild": "0.28.2",
         "pyright": "1.1.413"
     }
 }
