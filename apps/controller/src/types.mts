@@ -83,6 +83,7 @@ export interface RoomConfig {
     desk?: DeskConfig
     pc?: PcConfig
     satellite?: string
+    player?: string
     presence?: string
     illuminance?: string
 }

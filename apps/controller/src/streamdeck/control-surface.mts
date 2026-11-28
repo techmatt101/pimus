@@ -1,4 +1,3 @@
-import {hostname} from 'node:os'
 
 import {PowerButton} from '../power-button.mjs'
 import {RemoteTileServer} from '../remote/server.mjs'
@@ -76,9 +75,6 @@ export function createControlSurface({
         : null
 
     const layout = createLayout({
-        // Ansible names each Pi after its inventory host, which is also how
-        // Music Assistant names that amp's player.
-        unit: hostname(),
         house,
         room,
         model,

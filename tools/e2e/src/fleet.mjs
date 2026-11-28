@@ -41,6 +41,7 @@ export async function inventory(host) {
         ducking: Boolean(raw.voice_assistant_enabled) && raw.smartamp_voice_ducking_enabled !== false,
         sendspin: Boolean(raw.sendspin_enabled),
         sendspinName: render(raw.sendspin_name || '{{ smartamp_hostname }}'),
+        player: String(raw.room?.player ?? ''),
     }
 }
 

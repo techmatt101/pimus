@@ -451,9 +451,8 @@ home_assistant_url: "https://home.techmatt101.xyz"
 # optional, and leaving one out turns off what it drives:
 #
 #   speakers   the dynamic speaker group MUSIC's PLAY ON key offers beside the
-#              amp's own player (Music Assistant names that one after the host,
-#              so office-amp's is media_player.office_amp); without it PLAY ON
-#              is a blank key and the music controls drive the amp alone
+#              room's `player`; without it PLAY ON is a blank key and the
+#              music controls drive the amp alone
 #   weather    the weather the HOME strip shows when nothing is playing
 #   playlists  the MUSIC folder's keys; each plays media_content_id on the
 #              chosen player
@@ -483,6 +482,11 @@ house:
 #   pc           a computer: {tracker, wake}, the device tracker it reads and
 #                the wake-on-LAN button it presses: DESK's PC key
 #   satellite    the voice satellite's assist_satellite entity: the TIMER key
+#   player       this amp's own Music Assistant player: PLAY ON's THIS AMP.
+#                Music Assistant chooses its name (since Sendspin 9.1 it is
+#                the voice assistant's), so read it from Home Assistant rather
+#                than deriving it; with neither this nor house.speakers, MUSIC
+#                is a blank key and the strip shows no track
 #   presence     an occupancy sensor: without it the panel dims but never sleeps
 #   illuminance  a lux sensor: without it the panel keeps a fixed brightness
 #

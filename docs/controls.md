@@ -83,8 +83,9 @@ does, with a dot per mode the thermostat offers and the current one lit, and
 `FAN` toggles. LIGHTS puts `BLINDS` beside the back key and its scene presets
 along the bottom row; the blinds toggle there and turn on the third dial. Each
 of these keys draws on, off, and unknown. The blinds are with the
-lights because in a room they mostly set how much daylight comes in. MUSIC and SYSTEM are always there; PLAY ON is blank when
-`house.speakers` is empty, since the amp's own player is then the only choice.
+lights because in a room they mostly set how much daylight comes in. SYSTEM is always there, and MUSIC whenever there is a player: PLAY ON is
+blank when only one of `house.speakers` and the room's `player` is listed,
+since that one is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
 blank otherwise. `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
@@ -93,9 +94,9 @@ returns to the folder it was opened from.
 press silences it. `PLAY ON` in `MUSIC` chooses which Music Assistant player
 every music control acts on — the playlists, `CLEAR`, the media dial, and the
 track and transport on `HOME`: `HOUSE`, the house's dynamic speaker group
-(`media_player.house_speakers`), or `THIS AMP`, the amp's own player. Each amp
-finds its own: Music Assistant names an amp's player after its host, so
-`office-amp` is `media_player.office_amp`. A restart goes back to `HOUSE`. Every key acts on one press: nothing arms a dial or waits for
+(`media_player.house_speakers`), or `THIS AMP`, the amp's own player, which is
+the room's `player` (`office-amp`'s is `media_player.office_amp_voice`). A
+restart goes back to `HOUSE`. Every key acts on one press: nothing arms a dial or waits for
 a second press, so `SHUTDOWN` and `REBOOT` act at once, and being inside a
 folder is their only guard.
 

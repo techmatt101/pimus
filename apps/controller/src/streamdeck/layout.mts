@@ -40,8 +40,6 @@ import type {
 const CLOCK_FORMAT: ClockFormat = '12h'
 
 export interface ControllerServices {
-    /** This unit's hostname, which is its inventory name: `office-amp`. */
-    unit: string
     /** The house's and this room's entities; a feature the room does not list is left out. */
     house: HouseConfig
     room: RoomConfig
@@ -57,24 +55,19 @@ export interface ControllerServices {
 }
 
 export function createLayout(services: ControllerServices): StreamDeckLayout {
-    const {unit, house, model, clock, lva, audio, ha, notifications} = services
+    const {house, room, model, clock, lva, audio, ha, notifications} = services
 
-    // The music controls act on the house's dynamic speaker group, or on this
-    // amp alone (Music Assistant names it after the host); a restart goes back
-    // to the first.
-    const player = new PlayerChoice([
+    const players = [
         ...(house.speakers ? [{label: 'HOUSE', entity: house.speakers, icon: 'home' as const}] : []),
-        {label: 'THIS AMP', entity: `media_player.${unit.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`, icon: 'volume'},
-    ], () => model.notify())
-
+        ...(room.player ? [{label: 'THIS AMP', entity: room.player, icon: 'volume' as const}] : []),
+    ]
+    const player = players.length > 0 ? new PlayerChoice(players, () => model.notify()) : null
     const tracks = new TrackChange(ha, clock, () => model.notify())
-    const media = new MediaDial(ha, {player, tracks})
+    const media = player ? new MediaDial(ha, {player, tracks}) : null
 
-    // HOME keeps the same positions on every unit; a feature the room does not
-    // list is a blank key, and its folder does not exist.
     const home: Array<Feature | null> = [
         null, lights(services), climate(services), remoteTiles(services),
-        timer(services), music(services, player, tracks, media), desk(services), system(services),
+        timer(services), player && media ? music(services, player, tracks, media) : null, desk(services), system(services),
     ]
     const homeKeys = home.map((feature) => feature?.key ?? null)
     const pages: Page[] = [
@@ -87,11 +80,11 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     const dials: Dial[] = [stage(0), stage(1), stage(2), volume]
 
     const starting = new StartingScreen(model, clock)
-    const nowPlaying = new NowPlayingScreen(ha, clock, {player, tracks, media})
-    const idle = new IdleScreen(ha, {player, weatherEntityId: house.weather})
+    const nowPlaying = player && media ? new NowPlayingScreen(ha, clock, {player, tracks, media}) : null
+    const idle = new IdleScreen(ha, {...(player ? {player} : {}), weatherEntityId: house.weather})
 
     const strip = new TouchStrip({
-        resting: [starting, nowPlaying, idle],
+        resting: nowPlaying ? [starting, nowPlaying, idle] : [starting, idle],
         alerts: [new TimerAlertScreen(model, lva), new AnnouncementScreen(model)],
         panel: new ClockPanel(volume, model, clock, {clockFormat: CLOCK_FORMAT, quiet: () => starting.applies()}),
         dials,
@@ -99,7 +92,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
         notifications,
     })
 
-    idle.showNowPlayingOn(() => strip.showResting(nowPlaying))
+    if (nowPlaying) idle.showNowPlayingOn(() => strip.showResting(nowPlaying))
 
     return {pages, dials, strip}
 }

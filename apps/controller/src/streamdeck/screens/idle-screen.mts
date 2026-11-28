@@ -37,14 +37,14 @@ const CONDITION_WORDS: Record<string, string> = {
 }
 
 export interface IdleScreenOptions {
-    player: PlayerChoice
+    player?: PlayerChoice
     weatherEntityId?: string
 }
 
 export class IdleScreen implements Screen {
     readonly #ha: HomeAssistantService
     readonly #weather: string | undefined
-    readonly #player: PlayerChoice
+    readonly #player: PlayerChoice | undefined
     #unwatch: (() => void) | null = null
     #showNowPlaying: (() => void) | null = null
 
@@ -55,7 +55,7 @@ export class IdleScreen implements Screen {
     }
 
     mount(host: ScreenHost): void {
-        const watched = this.#weather ? [...this.#player.entities, this.#weather] : this.#player.entities
+        const watched = [...(this.#player?.entities ?? []), ...(this.#weather ? [this.#weather] : [])]
         this.#unwatch = this.#ha.watch(watched, () => host.invalidate())
     }
 
@@ -64,7 +64,7 @@ export class IdleScreen implements Screen {
     }
 
     pressAt(x: number): (() => unknown) | undefined {
-        if (!hasMedia(this.#ha, this.#player.entity) || x < MEDIA_LEFT || x >= MEDIA_LEFT + MEDIA_WIDTH) return undefined
+        if (!this.#hasMedia() || x < MEDIA_LEFT || x >= MEDIA_LEFT + MEDIA_WIDTH) return undefined
         const reveal = this.#showNowPlaying
         return reveal ? () => reveal() : undefined
     }
@@ -100,8 +100,12 @@ export class IdleScreen implements Screen {
         drawText(surface, condition, {x, y: ROW_Y, size: CONDITION_SIZE, color: CONDITION_COLOR, align: 'left'})
     }
 
+    #hasMedia(): boolean {
+        return this.#player !== undefined && hasMedia(this.#ha, this.#player.entity)
+    }
+
     #drawMedia(surface: Surface): void {
-        if (!hasMedia(this.#ha, this.#player.entity)) return
+        if (!this.#player || !this.#hasMedia()) return
         const {ctx} = surface
         ctx.save()
         ctx.fillStyle = MEDIA_PILL

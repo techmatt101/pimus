@@ -38,6 +38,7 @@ const ROOM: Shape = {
     desk: {shape: {height: 'entity', status: 'entity', stop: 'entity', presets: {list: DESK_PRESET}}},
     pc: {shape: {tracker: 'entity', wake: 'entity'}},
     satellite: 'entity',
+    player: 'entity',
     presence: 'entity',
     illuminance: 'entity',
 }

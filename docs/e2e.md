@@ -134,7 +134,7 @@ observations park the amp near-silent like the tiers do, and restore it after.
 | `usb` | `sox` plays a 1 kHz tone at -20 dBFS into the CoreAudio device named `usb_audio_product` | the inputs app reporting a host attached and streaming, a stream tagged `smartamp.source=usb` on the music bus, and the tone on the output monitor |
 | `home-assistant` | `POST /api/events/smartamp_notify` with a unique marker as the message | the controller's journal line for the event, which it logs with the message |
 | `voice-satellite` | `assist_satellite.announce` on the satellite entity whose name is `voice_assistant_name` | a stream on the voice bus, a `voice_level` reading, and the music bus ducked |
-| `sendspin` | `media_player.play_media` on the player entity whose name is `sendspin_name`, with a tone served over HTTP from this computer's LAN address | a live client stream on the music bus, the Sendspin source reported available, and sound on the output monitor; then `media_stop` |
+| `sendspin` | `media_player.play_media` on the unit's `room.player`, or else the player entity whose name is `sendspin_name`, with a tone served over HTTP from this computer's LAN address | a live client stream on the music bus, the Sendspin source reported available, and sound on the output monitor; then `media_stop` |
 | `reboot` | `systemctl reboot`, with `--reboot` | SSH back within four minutes, then the silent tiers pass again |
 
 Home Assistant entity ids are not derivable from names, so the tool finds the

@@ -302,8 +302,10 @@ async function playerCheck(unit, ha) {
     const tier = 'sendspin'
     if (!unit.sendspin) return [check(tier, 'play_media', true, 'no Sendspin player on this unit', {skip: true})]
     if (!ha) return [check(tier, 'play_media', true, 'HOME_ASSISTANT_TOKEN is not set', {skip: true})]
-    const entity = await ha.entityNamed('media_player', unit.sendspinName)
-    if (!entity) return [check(tier, `player "${unit.sendspinName}" is in Home Assistant`, false, 'no media_player entity with that name')]
+    // Music Assistant chooses the player's name, so the room's own entry wins
+    // over a search by sendspin_name when the unit lists one.
+    const entity = unit.player || await ha.entityNamed('media_player', unit.sendspinName)
+    if (!entity) return [check(tier, `player "${unit.sendspinName}" is in Home Assistant`, false, 'no media_player entity with that name; list it as room.player')]
     const address = await lanAddressTowards(unit.address)
     const tone = await serveTone(20, address)
     try {

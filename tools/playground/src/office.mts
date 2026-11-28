@@ -32,6 +32,7 @@ export const OFFICE_ROOM: RoomConfig = {
     },
     pc: {tracker: 'device_tracker.techmatt_pc', wake: 'button.wake_on_lan_10_ff_e0_6c_3a_f3'},
     satellite: 'assist_satellite.office_amp_voice_assist_satellite',
+    player: 'media_player.office_amp_voice',
     presence: 'binary_sensor.office_presence',
     illuminance: 'sensor.office_sensor_illuminance',
 }

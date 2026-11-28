@@ -291,8 +291,6 @@ const brightness = new AutoBrightness({
 })
 
 const layout = createLayout({
-    // The playground stands in for the office amp, so its own player is that amp's.
-    unit: 'office-amp',
     house: config.home_assistant?.house ?? {},
     room,
     model,

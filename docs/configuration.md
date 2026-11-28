@@ -664,14 +664,18 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
   | `desk` | DESK's preset keys and height: `{height, status, stop, presets: [{label, button, height}]}` |
   | `pc` | DESK's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
   | `satellite` | The TIMER key, which starts timers on that `assist_satellite` |
+  | `player` | This amp's own Music Assistant player: PLAY ON's `THIS AMP` |
   | `presence` | Sleep: without it the panel dims but never sleeps ([standby and sleep](controls.md#standby-and-sleep)) |
   | `illuminance` | Auto brightness: without it the panel keeps a fixed level |
 
 Every field is optional. A feature the room does not list is a blank key on
 `HOME` in its usual position, and its folder does not exist; a folder whose
 room has some of its devices shows only those. The amp's own Music Assistant
-player is not listed anywhere: Music Assistant names it after the host, so
-`office-amp` plays on `media_player.office_amp`.
+player is listed like any other entity, because Music Assistant chooses its
+name: since Sendspin 9.1 and Music Assistant 2.10.8 `office-amp`'s player is
+`media_player.office_amp_voice` ("Office Amp Voice", the voice assistant's
+name), and nothing named after the host or `sendspin_name` exists. With neither `player` nor `house.speakers`, MUSIC is a blank
+key and the strip never shows a track.
 
 Ansible replaces a dictionary rather than merging it, so a unit that wants a
 different `house` writes the whole block. Preflight fails `make provision` on a
