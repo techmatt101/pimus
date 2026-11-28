@@ -21,6 +21,12 @@ floor. This gives the processing threads more scheduling headroom than the
 previous loopback-driven 256-frame cycle. A live metadata override can still
 force a different quantum, so check the actual `QUANT` and `RATE` in `pw-top`.
 
+Which device paces that cycle is not a setting. `wireplumber.conf.d/53-smartamp-output-clock.conf` gives the HiFiBerry
+output a `priority.driver` above anything WirePlumber assigns on its own, so the amplifier's DAC is the clock for
+every graph it plays in and each input or the microphone array follows it. In `pw-top` the output is the unindented
+row with the buses, bridges, inputs and the array's playback endpoint listed beneath it; a different device at the
+head of that tree while music plays means the rule did not apply ([architecture](architecture.md)).
+
 `smartamp_loopback_latency_ms` remains 20. The manager's `module-loopback`
 asks for a quantum about one third of it, whereas the input clients' `pw-loopback
 --latency` requests a processing cycle: 20 ms requests 320 frames at 48 kHz, rounded

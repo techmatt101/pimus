@@ -710,6 +710,14 @@ echo canceller's measurement, and louder.
   is skipped whole, and preflight names any power flag left on.
 - Device discovery must use stable properties or USB IDs, not ALSA card numbers
   that change with enumeration order.
+- The HiFiBerry output is the clock driver of every graph it plays in: a
+  WirePlumber rule (`files/wireplumber/53-smartamp-output-clock.conf`) ranks
+  its `priority.driver` above every default, because PipeWire re-syncs a
+  follower's buffer when a higher-ranked device joins, and on the speakers
+  that is a pop. Do not add a node that outranks it, and do not try to solve a
+  join-time pop by ordering the daemons or widening the output's guard: the
+  guard covers levels, not clocks. The echo reference's measured set assumes
+  the array's playback endpoint follows this clock.
 
 ### ReSpeaker arrays
 

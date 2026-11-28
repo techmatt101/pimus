@@ -371,10 +371,26 @@ journalctl -u smartamp-audio-manager --since "10 min ago" -o short-precise
 
 A pop that lines up with `releasing the idle bridges` or `Rebuilding the idle bridges` is the idle teardown
 (`smartamp_idle_teardown_seconds`, default 180) — set it to `0` for a day to confirm, at the cost of about a watt of
-standing draw. A rebuild is meant to be silent: the journal should show `Found the music playback bridge stream at
-0%` and then `Faded the music bridge in`; a bridge found at `100%` means PipeWire ignored the silent-start property
-and the guard alone caught it, and a pop on the `Faded` line with the bridge found at 0% is the DAC itself waking. A pop that lines up with `Holding client stream` is a client that connected loud before the manager
-caught it; the ceiling is the intended protection for that race.
+standing draw. A rebuild is meant to be silent: the journal should show `Output sink muted`, each bridge `Found … at`
+whatever level WirePlumber restored for it, `Output sink unmuted`, and only then `Fading the music bridge in`. A pop
+before the unmute line is the DAC itself waking. A pop that lines up with `Holding client stream` is a client that
+connected loud before the manager caught it; the ceiling is the intended protection for that race.
+
+A pop in the first second or two *after* the fade, with the journal showing nothing wrong, is a device taking the
+graph's clock from under the output. Seen on office-amp in November 2026: the inputs app starts the aux capture once
+the manager reports the graph awake, the capture outranked the output as clock driver, and PipeWire re-synced the
+output to it 0.7 s after the unmute. The output is now ranked above every other device
+(`53-smartamp-output-clock.conf`), so check that it still is:
+
+```sh
+sudo -u smartamp XDG_RUNTIME_DIR=/run/user/$(id -u smartamp) pw-top -b -n 2 | tail -30   # the unindented row drives the rows under it
+grep trigger_time /proc/asound/sndrpihifiberry/pcm0?/sub0/status                         # when playback (p) and capture (c) last started
+```
+
+The output (`alsa_output.platform-soc_sound…`) should head the tree that holds `smartamp_music`; any other device
+there means the rule did not apply, which `smartamp-doctor` also reports. `trigger_time` is seconds since boot, so
+the two lines place each device's start against the journal's unmute. To reproduce on demand, play music quietly and
+run `sudo systemctl restart smartamp-audio-inputs`, which makes the aux capture leave and rejoin; it should be silent.
 
 ## USB audio device does not appear on the computer
 

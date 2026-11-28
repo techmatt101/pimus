@@ -142,6 +142,15 @@ next pass. Sound always comes back. The guard is a mute switch, not a sample ram
 recreated streams can still play before the manager sees them; driver and amplifier transients still need hardware
 validation.
 
+The guard covers levels, not clocks. PipeWire paces a graph by whichever linked ALSA device has the highest
+`priority.driver` and re-syncs the others to it, dropping or inserting samples in their buffers, and WirePlumber ranks
+every capture device above the output. So a WirePlumber rule (`53-smartamp-output-clock.conf`) ranks the HiFiBerry
+output above them all: it is the driver for as long as it runs, and a device that joins later — the aux capture the
+inputs app starts once the manager reports the graph awake, the USB gadget when its host starts streaming, the
+array's playback endpoint when the echo reference loads or the array re-enumerates — is the one re-synced, silently.
+Without it each of those took the clock from under music that was already audible, and nothing in either daemon's
+ordering could prevent that. `smartamp-doctor` checks that no device outranks the output.
+
 It also mirrors the HiFiBerry output monitor into the XVF3800 USB playback endpoint. Nothing is connected to the
 ReSpeaker speaker jack; the stream exists to give the XMOS DSP the far-end reference required for acoustic echo
 cancellation.

@@ -159,6 +159,19 @@ if [ -r "$STATUS_FILE" ] && jq -e 'type == "object"' "$STATUS_FILE" >/dev/null 2
     jq -e '.sink | type == "string" and length > 0' "$STATUS_FILE" >/dev/null 2>&1 \
         && pass 'HiFiBerry is selected as the output sink' \
         || fail 'Audio status has no selected output sink'
+{# The output must outrank every other device as the graph's clock driver, or
+   one that starts while music plays re-syncs the speakers to itself. Read from
+   the graph rather than the rule file: the property is what PipeWire acts on. #}
+    {
+        smartamp_pactl --format=json list sinks
+        smartamp_pactl --format=json list sources
+    } 2>/dev/null | jq -es --arg output "$(jq -r '.sink // empty' "$STATUS_FILE")" '
+        add
+        | (map(select(.name == $output))[0].properties["priority.driver"] | tonumber) as $output_priority
+        | all(.[]; (.properties["priority.driver"] // 0 | tonumber) <= $output_priority)
+    ' >/dev/null 2>&1 \
+        && pass 'HiFiBerry output is the clock driver: no audio device outranks it' \
+        || fail 'An audio device outranks the HiFiBerry output as clock driver, so it can re-sync the speakers when it starts; check 53-smartamp-output-clock.conf and restart the session'
 {% if voice_assistant_enabled %}
     jq -e '(.idle == true or .voice_bus.available == true) and (.voice_bus.sink | type == "string" and length > 0)' "$STATUS_FILE" >/dev/null 2>&1 \
         && pass 'Voice playback bus is available' \
