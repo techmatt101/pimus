@@ -21,6 +21,7 @@ import {StartingScreen} from './screens/starting-screen.mjs'
 import {TimerAlertScreen} from './screens/timer-alert-screen.mjs'
 import type {ClockFormat} from './screens/screen.mjs'
 import {TouchStrip} from './strip.mjs'
+import {TrackChange} from './track-change.mjs'
 import {VoiceTile} from './tiles/voice-tile.mjs'
 import type {ControlModel} from '../state.mjs'
 import type {
@@ -66,13 +67,14 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
         {label: 'THIS AMP', entity: `media_player.${unit.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`, icon: 'volume'},
     ], () => model.notify())
 
-    const media = new MediaDial(ha, {player})
+    const tracks = new TrackChange(ha, clock, () => model.notify())
+    const media = new MediaDial(ha, {player, tracks})
 
     // HOME keeps the same positions on every unit; a feature the room does not
     // list is a blank key, and its folder does not exist.
     const home: Array<Feature | null> = [
         null, lights(services), climate(services), remoteTiles(services),
-        timer(services), music(services, player, media), desk(services), system(services),
+        timer(services), music(services, player, tracks, media), desk(services), system(services),
     ]
     const homeKeys = home.map((feature) => feature?.key ?? null)
     const pages: Page[] = [
@@ -85,7 +87,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     const dials: Dial[] = [stage(0), stage(1), stage(2), volume]
 
     const starting = new StartingScreen(model, clock)
-    const nowPlaying = new NowPlayingScreen(ha, clock, {player, media})
+    const nowPlaying = new NowPlayingScreen(ha, clock, {player, tracks, media})
     const idle = new IdleScreen(ha, {player, weatherEntityId: house.weather})
 
     const strip = new TouchStrip({

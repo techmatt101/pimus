@@ -1,11 +1,13 @@
-import {type Binding, playerBinding} from '../bindings.mjs'
+import {type Binding, trackBinding} from '../bindings.mjs'
 import type {PlayerChoice} from '../player-choice.mjs'
+import type {TrackChange} from '../track-change.mjs'
 import {drawLabelFace, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
 export interface PlaylistTileConfig {
     player: PlayerChoice
+    tracks: TrackChange
     label: string
     /** Service data for `media_player.play_media`. */
     media: {
@@ -29,7 +31,7 @@ export class PlaylistTile implements Tile {
         this.#ha = ha
         this.#config = config
         this.#player = config.player
-        this.#play = playerBinding(ha, 'play_media', config.player, {...config.media})
+        this.#play = trackBinding(ha, 'play_media', config.player, config.tracks, {...config.media})
     }
 
     press(): void {

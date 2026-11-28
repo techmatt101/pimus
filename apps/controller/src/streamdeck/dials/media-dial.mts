@@ -1,13 +1,15 @@
 // Transport goes to the Music Assistant player, not LVA: LVA's media player is
 // the satellite's announcement player, with no queue and no bearing on the music.
 
-import {playerBinding} from '../bindings.mjs'
+import {playerBinding, trackBinding} from '../bindings.mjs'
 import type {PlayerChoice} from '../player-choice.mjs'
+import type {TrackChange} from '../track-change.mjs'
 import type {Dial} from '../dial.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
 export interface MediaDialConfig {
     player: PlayerChoice
+    tracks: TrackChange
     label?: string
 }
 
@@ -19,12 +21,12 @@ export class MediaDial implements Dial {
     readonly #ha: HomeAssistantService
     readonly #player: PlayerChoice
 
-    constructor(ha: HomeAssistantService, {player, label = 'MEDIA'}: MediaDialConfig) {
+    constructor(ha: HomeAssistantService, {player, tracks, label = 'MEDIA'}: MediaDialConfig) {
         this.#ha = ha
         this.#player = player
         this.label = label
-        this.left = playerBinding(ha, 'media_previous', player).run
-        this.right = playerBinding(ha, 'media_next', player).run
+        this.left = trackBinding(ha, 'media_previous', player, tracks).run
+        this.right = trackBinding(ha, 'media_next', player, tracks).run
         this.press = playerBinding(ha, 'media_play_pause', player).run
     }
 

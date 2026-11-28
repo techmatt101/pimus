@@ -11,6 +11,7 @@ import {
     type VolumeActionName,
 } from '../actions/catalog.mjs'
 import type {PlayerChoice} from './player-choice.mjs'
+import type {TrackChange} from './track-change.mjs'
 import type {ControlModel} from '../state.mjs'
 import type {AudioControls, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
 
@@ -39,6 +40,22 @@ export function playerBinding(
     data?: Record<string, unknown>,
 ): Binding {
     return {run: () => runHaCommand(command, {ha, entity: player.entity, data})}
+}
+
+export function trackBinding(
+    ha: HomeAssistantService,
+    command: HaActionName,
+    player: PlayerChoice,
+    tracks: TrackChange,
+    data?: Record<string, unknown>,
+): Binding {
+    const change = playerBinding(ha, command, player, data)
+    return {
+        run: () => {
+            tracks.begin(player.entity)
+            return change.run()
+        },
+    }
 }
 
 export function voiceBinding(lva: LvaSender, model: ControlModel, command: VoiceActionName): Binding {

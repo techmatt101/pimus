@@ -659,7 +659,7 @@ Which of its **screens** the stage shows is decided by
 | Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
 | Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
 | Folder controls | Inside a folder, unless the resting face already shows every control the folder has | Each of the folder's controls over its own dial (see [folder controls](#folder-controls)) |
-| Now playing  | A track is playing or paused                       | Play/pause and shuffle over the media dial, the track title and credit (scrolling only when too long), and a position bar |
+| Now playing  | A track is playing or paused, or the deck has just asked for another one | Play/pause and shuffle over the media dial, the track title and credit (scrolling only when too long), and a position bar; a spinner and `LOADING` in place of the title while a skip or playlist loads |
 | Weather      | The player is stopped (nothing playing)            | The outdoor conditions: icon, temperature and a word, centred |
 
 A hand on a knob wins over a live notification — feedback you cannot see while
@@ -703,6 +703,15 @@ its transport: play/pause and shuffle, each lit while it is on. Both run on the
 Music Assistant player; play/pause is the same as pressing that dial, and
 turning it skips tracks. The title itself is not a button: a tap there presses
 the dial beneath, as anywhere else on the stage.
+
+A skip from the media dial or a press of a playlist key is not instant: Music
+Assistant takes a moment to load the next track, and the old title would sit
+there looking as if the turn did nothing. So the command also starts a
+`TrackChange` (`streamdeck/track-change.mts`), and until the player reports a
+different title (or ten seconds pass) the face draws a spinner and `LOADING`
+where the title was, with no credit or position bar. An empty title in between
+still counts as loading, and the face shows through it even when nothing was
+playing, so a playlist started from silence gets the same acknowledgement.
 
 `IdleScreen` is the resting face when the player is stopped: the current outdoor
 conditions, read from the `weather.` entity it is given, rather than a "nothing
