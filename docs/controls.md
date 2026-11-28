@@ -838,8 +838,13 @@ follow blink for blink. Two rules keep it still:
 
 - a small change waits — at most one every 60s, and a burst of readings
   collapses into one write of the last of them
-- a jump of 20 points or more is the room's lights going on or off, and lands at
-  once
+- a jump of 20 points or more is the room's lights going on or off, and is
+  written at once rather than waiting out the settle
+
+Either way the panel fades to the new level over 3s rather than stepping to it,
+so a lamp switched on brightens the deck alongside it instead of flashing it.
+Anything done on the dial — a turn, the press that switches the following on or
+off — lands at once, as does waking.
 
 A dark panel writes nothing at all, and takes the newest reading whole when it
 wakes. Sleep and the lights are the same moment — the amp wakes as you walk in,
@@ -886,8 +891,9 @@ export const BRIGHTNESS = {
   minPercent: 15,                // an unlit room
   maxPercent: 100,               // at or above brightLux
   brightLux: 500,                // the lux the panel is fully lit at; the dial tunes this
-  jumpPercent: 20,               // a change this big lands at once
+  jumpPercent: 20,               // a change this big skips the settle
   settleMilliseconds: 60_000,    // the shortest spell between smaller changes
+  fadeMilliseconds: 3_000,       // how long a sensor-driven change takes; the dial's land at once
 } as const
 ```
 

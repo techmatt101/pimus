@@ -11,4 +11,5 @@ export const BRIGHTNESS = {
     brightLux: 500, // lux at which the panel is fully lit; tuned live on SYSTEM's dial, not persisted
     jumpPercent: 20, // a change this big (lights on or off) lands at once
     settleMilliseconds: 60_000, // shortest spell between smaller changes
+    fadeMilliseconds: 3_000, // how long a change the sensor drives takes to land; the dial's land at once
 } as const
