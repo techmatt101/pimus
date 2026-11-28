@@ -649,7 +649,8 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
   | `lights` | LIGHTS' brightness and temperature dials, and its key's reading |
   | `scenes` | LIGHTS' keys: `[{label, entity, color}]`, `color` optional |
   | `radiator` | CLIMATE's reading and HEAT dial |
-  | `fan`, `blinds` | CLIMATE's FAN and BLINDS dials |
+  | `fan` | CLIMATE's FAN key and dial |
+  | `blinds` | LIGHTS' BLINDS key and dial |
   | `desk` | DESK's preset keys and height: `{height, status, stop, presets: [{label, button, height}]}` |
   | `pc` | DESK's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
   | `satellite` | The TIMER key, which starts timers on that `assist_satellite` |

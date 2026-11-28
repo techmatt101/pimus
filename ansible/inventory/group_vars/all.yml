@@ -476,8 +476,8 @@ house:
 #   lights       a light: LIGHTS' brightness and temperature dials
 #   scenes       LIGHTS' keys: [{label, entity, color}], color optional
 #   radiator     a climate entity: the CLIMATE key's reading and HEAT dial
-#   fan          a fan: CLIMATE's FAN dial
-#   blinds       a cover: CLIMATE's BLINDS dial
+#   fan          a fan: CLIMATE's FAN key and dial
+#   blinds       a cover: LIGHTS' BLINDS key and dial
 #   desk         a standing desk: {height, status, stop, presets}, each preset
 #                {label, button, height}: DESK's preset keys
 #   pc           a computer: {tracker, wake}, the device tracker it reads and

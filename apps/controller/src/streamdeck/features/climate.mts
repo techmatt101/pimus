@@ -21,8 +21,8 @@ const TEMPERATURE_COLORS: ReadonlyArray<readonly [below: number, color: string]>
 ]
 
 export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Feature | null {
-    const {radiator, fan, blinds} = room
-    if (!radiator && !fan && !blinds) return null
+    const {radiator, fan} = room
+    if (!radiator && !fan) return null
     const status = (): TileStatus => {
         if (!radiator) return {}
         const thermostat = ha.entity(radiator)
@@ -65,22 +65,12 @@ export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Fe
                         spin: (entity, phase) => (phase / FAN_TURN_MILLISECONDS) * Math.max(0.25, (numericAttribute(entity, 'percentage') ?? 100) / 100),
                         animationMilliseconds: FAN_FRAME_MILLISECONDS,
                     }) : null,
-                    blinds ? new EntityToggleTile(ha, {
-                        label: 'BLINDS',
-                        entity: blinds,
-                        icon: 'blinds',
-                        onColor: '#1e4d6b',
-                        offColor: '#14222c',
-                        level: (entity) => fraction(numericAttribute(entity, 'current_position'), 100),
-                        caption: (_, on) => (on === undefined ? undefined : `BLINDS ${on ? 'OPEN' : 'CLOSED'}`),
-                    }) : null,
                 ),
             ],
             controls: [
                 radiator ? entityDial(ha, 'HEAT', radiator, haBinding(ha, 'climate_mode', radiator).run) : null,
                 fan ? entityDial(ha, 'FAN', fan) : null,
-                blinds ? entityDial(ha, 'BLINDS', blinds) : null,
-            ].filter((control) => control !== null),
+            ],
         }],
     }
 }

@@ -1,17 +1,19 @@
 import {isEntityOn, numericAttribute} from '../../home-assistant/entity.mjs'
 import {haBinding} from '../bindings.mjs'
 import {hexColor, kelvinColor, shade} from '../color.mjs'
+import {fraction} from '../dial.mjs'
 import {entityDial} from '../dials/entity-dial.mjs'
 import {lightTemperatureDial} from '../dials/light-temperature.mjs'
 import type {ControllerServices} from '../layout.mjs'
+import {EntityToggleTile} from '../tiles/entity-toggle-tile.mjs'
 import type {HomeAssistantEntity} from '../../types.mjs'
 import {back, type Feature, folder, key, row} from './feature.mjs'
 
 const LIGHT_SHADE = 0.6
 
 export function lights({ha, model, room}: Pick<ControllerServices, 'ha' | 'model' | 'room'>): Feature | null {
-    const {lights: light, scenes = []} = room
-    if (!light && scenes.length === 0) return null
+    const {lights: light, scenes = [], blinds} = room
+    if (!light && scenes.length === 0 && !blinds) return null
     const lastScene = (): string | undefined => {
         let latest = Number.NEGATIVE_INFINITY
         let label: string | undefined
@@ -46,8 +48,24 @@ export function lights({ha, model, room}: Pick<ControllerServices, 'ha' | 'model
         }),
         pages: [{
             name: 'LIGHTS',
-            grid: [row(back(), ...scenes.map((scene) => key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb'))), row()],
-            controls: light ? [entityDial(ha, 'BRIGHTNESS', light), lightTemperatureDial(ha, 'TEMPERATURE', light)] : [],
+            grid: [
+                row(back(), ...scenes.map((scene) => key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb'))),
+                // Over the third dial, which turns the same blinds.
+                row(null, null, blinds ? new EntityToggleTile(ha, {
+                    label: 'BLINDS',
+                    entity: blinds,
+                    icon: 'blinds',
+                    onColor: '#1e4d6b',
+                    offColor: '#14222c',
+                    level: (entity) => fraction(numericAttribute(entity, 'current_position'), 100),
+                    caption: (_, on) => (on === undefined ? undefined : `BLINDS ${on ? 'OPEN' : 'CLOSED'}`),
+                }) : null),
+            ],
+            controls: [
+                light ? entityDial(ha, 'BRIGHTNESS', light) : null,
+                light ? lightTemperatureDial(ha, 'TEMPERATURE', light) : null,
+                blinds ? entityDial(ha, 'BLINDS', blinds) : null,
+            ],
         }],
     }
 }

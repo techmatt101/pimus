@@ -56,8 +56,9 @@ HOME     [ VOICE   ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
 
 TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
 LIGHTS   [ ← ][ DAY ][ TRON ][ ]
+         [ ][ ][ BLINDS ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
-         [ HEAT ][ FAN ][ BLINDS ][ ]
+         [ HEAT ][ FAN ][ ][ ]
 MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
          [ PLAY ON ][ CLEAR ][ ][ ]
 DESK     [ ← ][ SIT ][ STAND ][ PC ]
@@ -71,13 +72,15 @@ TRIM     [ ← ][ ][ ][ ]
 
 That is the office, whose room lists everything. A room that lacks a feature
 gets a blank key in that position, so a key never moves between units: no
-`lights` or `scenes` blanks LIGHTS, no `radiator`, `fan`, or `blinds` blanks
+`lights`, `scenes`, or `blinds` blanks LIGHTS, no `radiator` or `fan` blanks
 CLIMATE, no `satellite` blanks TIMER, and no `desk` or `pc` blanks DESK. Inside
-a folder the same holds per key and per dial: a room with a fan and no blinds
-has a blank where BLINDS would be and no BLINDS dial. CLIMATE's bottom row puts
-each device's on/off key directly above the dial that turns it: `HEAT` steps
-the radiator to its next mode (off, auto, heat) exactly as pressing the HEAT
-dial does, `FAN` and `BLINDS` toggle, and each draws on, off, and unknown. MUSIC and SYSTEM are always there; PLAY ON is blank when
+a folder the same holds per key and per dial: a room with lights and no blinds
+has a blank where BLINDS would be and no BLINDS dial. Each device's on/off key
+sits directly above the dial that turns it — CLIMATE's `HEAT` and `FAN`,
+LIGHTS' `BLINDS` over its third dial: `HEAT` steps the radiator to its next
+mode (off, auto, heat) exactly as pressing the HEAT dial does, `FAN` and
+`BLINDS` toggle, and each draws on, off, and unknown. The blinds are with the
+lights because in a room they mostly set how much daylight comes in. MUSIC and SYSTEM are always there; PLAY ON is blank when
 `house.speakers` is empty, since the amp's own player is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
@@ -111,8 +114,8 @@ only when nothing is, so the knob can still start playback:
 | Folder | Dial 1: turn / press | Dial 2: turn / press | Dial 3: turn / press |
 |---|---|---|---|
 | `TIMER` | the length of a new timer / start it | the running timer's time remaining, its bar draining (blank with no timer) / — | — |
-| `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | — |
-| `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | fan speed in its 20% steps / fan on and off | blinds position / open or close |
+| `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | blinds position / open or close |
+| `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | fan speed in its 20% steps / fan on and off | — |
 | `MUSIC` | media: skip / play or pause (on the now-playing face while a track shows) | — | — |
 | `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | the voice level | the amp ceiling, 70–100% |
 | `TRIM` | the first source's trim | the second's | the third's |
