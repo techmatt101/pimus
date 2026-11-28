@@ -15,7 +15,9 @@ set -u
 PATH="$PATH:/usr/sbin:/sbin"
 
 # Below this the link still associates but retries enough to starve a stream.
-# The office amp dropped audio at -79 to -82 dBm and was clean above -70.
+# The office amp dropped audio at -79 to -82 dBm and was clean above -70. Most
+# of that was the background scan read further down, which starts at -70; with
+# the scan off the same amp played at -82 and lost the stream in a fade to -89.
 WEAK_SIGNAL_DBM=-75
 # An access point restarting or changing channel drops a client once or twice.
 # More than that inside an hour is a pattern somebody should look at.
@@ -54,6 +56,36 @@ elif [ "$SIGNAL" -le "$WEAK_SIGNAL_DBM" ]; then
     warn "WiFi signal is $SIGNAL dBm, weak enough to drop audio: move the access point or the amp, or use a cable where the board has a socket"
 else
     pass "WiFi signal is $SIGNAL dBm"
+fi
+
+# NetworkManager's roaming rule as wpa_supplicant holds it for this connection:
+# "simple:<seconds>:<dBm>:<seconds>" scans every other channel at the first
+# interval while the signal is below the level, and "" is the rule cleared
+# (wifi-background-scan.sh, which has the measurements). A scan is about four
+# seconds off the channel, more than Sendspin has buffered. The template says
+# whether inventory wants the scan; a link that disagrees was brought up
+# before the flag changed, or without the hook having run.
+WANT_SCAN=${SMARTAMP_WIFI_BACKGROUND_SCAN:-1}
+NETWORK=$(wpa_cli -i "$DEVICE" list_networks 2>/dev/null | awk -F'\t' '/\[CURRENT\]/ { print $1; exit }')
+RULE=
+[ -n "$NETWORK" ] && RULE=$(wpa_cli -i "$DEVICE" get_network "$NETWORK" bgscan 2>/dev/null | tr -d '"')
+[ "$RULE" = FAIL ] && RULE=
+SCAN_EVERY=$(printf '%s' "$RULE" | cut -s -d: -f2)
+SCAN_BELOW=$(printf '%s' "$RULE" | cut -s -d: -f3)
+case $SCAN_BELOW in -[0-9]*) ;; *) SCAN_BELOW= ;; esac
+
+if [ -z "$NETWORK" ]; then
+    warn 'The background scan could not be read: wpa_supplicant did not answer (run the doctor with sudo)'
+elif [ -z "$RULE" ] && [ "$WANT_SCAN" = 1 ]; then
+    warn 'The background scan is still off from an earlier provision: NetworkManager turns it back on with the next connection it brings up'
+elif [ -z "$RULE" ]; then
+    pass 'The background scan is off: the amp stays on its channel'
+elif [ "$WANT_SCAN" != 1 ]; then
+    warn "The background scan is on ($RULE) though inventory turns it off: provision again, or run /etc/NetworkManager/dispatcher.d/60-smartamp-wifi-background-scan"
+elif [ -n "$SIGNAL" ] && [ -n "$SCAN_BELOW" ] && [ "$SIGNAL" -lt "$SCAN_BELOW" ]; then
+    warn "The amp leaves its channel every ${SCAN_EVERY}s to look for a stronger access point, because $SIGNAL dBm is below $SCAN_BELOW: each scan is seconds without the stream (docs/troubleshooting.md, \"Music stutters every half minute\")"
+else
+    pass "The background scan is on ($RULE) and idle at this signal"
 fi
 
 # A drop the access point made carries no locally_generated=1; one the Pi made

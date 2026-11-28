@@ -17,7 +17,9 @@ Two of its sections read history rather than state, and only ever warn:
 - **Network** says what the amp is connected through and, on WiFi, the network,
   band and signal level. It warns below -75 dBm, and when the access point has
   dropped the amp three or more times in the last hour, with the reason codes,
-  the spacing, and when it last happened.
+  the spacing, and when it last happened. It also reads whether the amp leaves
+  its channel to scan for other access points, and warns when that is on at a
+  signal low enough to set it off.
 - **Logs since boot** names the faults it knows by their signature in the
   journal — a service systemd had to restart, Sendspin falling out of step,
   the controller losing the network or Home Assistant, USB devices leaving the
@@ -320,6 +322,39 @@ tail -1 /proc/net/wireless
 ```
 
 A level near -80 dBm in that last line is a weak link whatever the network, and a Pi 4 has an Ethernet socket.
+
+## Music stutters every half minute
+
+A dropout of a second or two, sometimes a second skip half a minute later, with the amp never leaving the access point
+and nothing in the journal. That is Sendspin's queue running dry: it holds about 0.7 seconds of music, pads with
+silence when the queue empties without logging it, and only says `scheduling reanchor` once it is 500 ms behind. Two
+things empty it, and the first is the amp's own doing.
+
+NetworkManager's background scan takes the radio off its channel to look for a stronger access point: every 30
+seconds while the signal is below -70 dBm, about four seconds a time, for all 24 channels a Pi 4 has. Watch it happen,
+and compare the times with the stutters:
+
+```sh
+sudo iw event -t | grep scan             # "scan started" every 34 s is the background scan
+sudo wpa_cli -i wlan0 get_network 0 bgscan   # "simple:30:-70:86400" is the rule; "" is off
+```
+
+`smartamp_wifi_background_scan: false` turns it off (`docs/configuration.md`), and `sudo smartamp-doctor` says under
+**Network** whether the running link has the rule. Other devices on the same access point never show this because they
+hear it above -70 dBm, so the scan never starts for them.
+
+The second is the weak link itself. With the scan off, the office amp played at -82 dBm and lost the stream when the
+signal faded to -89 for half a minute. The access point's view is the quick check: in UniFi the client's signal was
+-78 dBm with a "Poor" signal balance, where other devices on the same radio read -37 to -52, while the client list
+still rated it "Excellent". A HiFiBerry stacked over the Pi's on-board antenna costs range, and a case under a desk
+costs more; move the amp until the doctor's signal reads in the low -70s or better, or use the Ethernet socket.
+
+To see the queue itself, run Sendspin at debug level for a while (`sendspin_extra_args: "--log-level DEBUG"`, or a
+drop-in under `/run/systemd/system/smartamp-sendspin.service.d/`), which logs it once a second:
+
+```sh
+sudo journalctl -f -u smartamp-sendspin | grep 'Sync error'   # "buffer: 0.00 s" is the gap
+```
 
 ## Music crackles or pops every few seconds
 

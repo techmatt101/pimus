@@ -39,10 +39,13 @@ swapon --show=NAME --noheadings 2>/dev/null | grep -q . \
     || pass 'No swap configured and none active'
 {% endif %}
 
-{# What the amp is connected through, how strongly, and whether the access
-   point keeps dropping it. A plain script beside this one, so it is linted. #}
+{# What the amp is connected through, how strongly, whether the access point
+   keeps dropping it, and whether it leaves its channel to scan. A plain script
+   beside this one, so it is linted; it is told whether inventory wants the
+   background scan, to say when the running link disagrees. #}
 heading 'Network'
-{{ (smartamp_app_dir ~ '/doctor-network.sh') | quote }}
+SMARTAMP_WIFI_BACKGROUND_SCAN={{ '1' if (smartamp_wifi_background_scan | bool) else '0' }} \
+    {{ (smartamp_app_dir ~ '/doctor-network.sh') | quote }}
 
 heading 'ALSA hardware'
 printf 'HiFiBerry board: %s\n' '{{ smartamp_hifiberry_caps.label }}'

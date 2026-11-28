@@ -55,6 +55,14 @@ smartamp_wifi_enabled: true
 # Bluetooth is unused by this stack today (~0.05-0.1W plus a bluetoothd the Pi
 # never talks to). Flip it on if the amp ever streams Bluetooth audio.
 smartamp_bluetooth_enabled: false
+# NetworkManager's background scan. While the signal is below -70 dBm it takes
+# the radio off its channel every 30 seconds, for about four seconds, to look
+# for a stronger access point with the same name; on an amp with a weak link
+# that is a stutter in the music every half minute (docs/troubleshooting.md).
+# False stops it, and costs nothing in a house with one access point, where
+# there is nothing to roam to. Set it true on a network of several, where the
+# scan is how an amp finds the nearer one.
+smartamp_wifi_background_scan: false
 
 # SD-card endurance. True keeps systemd logs for the current boot in RAM only;
 # false persists them (capped at 64M) so crashes leave evidence. A unit being

@@ -45,3 +45,41 @@
     - bluetooth.service
     - hciuart.service
   when: smartamp_bluetooth_enabled | bool
+
+# NetworkManager has no setting for the roaming scan it asks wpa_supplicant to
+# run, so the flag is a dispatcher script's presence: installed, it clears the
+# rule each time a connection comes up (files/scripts/wifi-background-scan.sh
+# says why, with the measurements). NetworkManager only runs a dispatcher
+# script that root owns and nobody else can write.
+- name: Configure the WiFi background scan
+  vars:
+    smartamp_wifi_background_scan_hook: /etc/NetworkManager/dispatcher.d/60-smartamp-wifi-background-scan
+  block:
+    - name: Install the WiFi background-scan hook when scanning is off
+      ansible.builtin.copy:
+        src: scripts/wifi-background-scan.sh
+        dest: "{{ smartamp_wifi_background_scan_hook }}"
+        owner: root
+        group: root
+        mode: "0755"
+      when: not (smartamp_wifi_background_scan | bool)
+
+    # The dispatcher runs the hook for connections that come up from now on.
+    # This is the one already up, the one this run arrives over. The hook
+    # prints a line only when it cleared a rule.
+    - name: Stop the background scan on the running connection
+      ansible.builtin.command:
+        cmd: "{{ smartamp_wifi_background_scan_hook }}"
+      register: smartamp_wifi_background_scan_cleared
+      changed_when: smartamp_wifi_background_scan_cleared.stdout | default('') | length > 0
+      when: not (smartamp_wifi_background_scan | bool)
+
+    # The flag in reverse. NetworkManager writes its rule again with the next
+    # connection it brings up; nothing here forces one, because the only way
+    # is to drop the link this run arrives over. Until then smartamp-doctor
+    # says the scan is still off.
+    - name: Remove the WiFi background-scan hook when scanning is on
+      ansible.builtin.file:
+        path: "{{ smartamp_wifi_background_scan_hook }}"
+        state: absent
+      when: smartamp_wifi_background_scan | bool
