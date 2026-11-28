@@ -16,6 +16,9 @@ interface DialDomain extends LevelDomain {
     detail?(entity: HomeAssistantEntity): string | undefined
 }
 
+// Sent on the scale it is reported on, so the report can be told from an earlier command's.
+const brightnessAt = (level: number): number => Math.round(level * BRIGHTNESS_MAX)
+
 const DEFAULT_TEMPERATURE_STEP = 0.5
 
 function temperatureRange(thermostat: HomeAssistantEntity | undefined): { coldest: number; span: number } {
@@ -40,10 +43,10 @@ const DIAL_DOMAINS: Record<string, DialDomain> = {
         read: (entity) => fraction(numericAttribute(entity, 'brightness'), BRIGHTNESS_MAX),
         step: () => STEP,
         optimistic: (level) => level > 0
-            ? {state: 'on', attributes: {brightness: Math.round(level * BRIGHTNESS_MAX)}}
+            ? {state: 'on', attributes: {brightness: brightnessAt(level)}}
             : {state: 'off', attributes: {brightness: null}},
         apply: (ha, entity, level) => level > 0
-            ? ha.call('light', 'turn_on', entity, {brightness_pct: Math.round(level * 100)})
+            ? ha.call('light', 'turn_on', entity, {brightness: brightnessAt(level)})
             : ha.call('light', 'turn_off', entity),
         on: 'ON',
         off: 'OFF',

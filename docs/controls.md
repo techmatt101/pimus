@@ -279,12 +279,22 @@ A key does not wait for Home Assistant before it moves. Toggling a light, fan,
 blind or switch, turning a folder's dial, changing the radiator's mode, and
 the strip's play/pause and shuffle all draw the result at once — a
 prediction. A key marks its prediction with a small turning arc in its top-right
-corner; the strip stays plain and simply shows the predicted value. The arc
-stays until Home Assistant reports that entity back,
-whatever it reports, and that report is what the key then shows. One that never
-comes within ten seconds puts the key back on the last state Home Assistant did
-report, so a dropped command never leaves a key claiming something the house
-did not do. Predictions live in `home-assistant/predictions.mts`; what each
+corner; the strip stays plain and simply shows the predicted value.
+
+A prediction stays on show until Home Assistant reports a state that agrees
+with it: the same state, and every attribute the command predicted (within one
+percent, because a colour temperature sent in kelvin is reported back through
+mireds). That report is what the key then shows. Any other report in the
+meantime is an earlier command landing, or a group whose lamps have not all
+arrived, and stays off the screen — which is what keeps a reading from dropping
+back to a level the hand has already left while a knob is turning. It is not
+hidden for long: two seconds after the first report that disagrees, with no
+agreeing one since, the key shows what Home Assistant says, so a light that
+settled somewhere else or a blind stopped part-way is seen rather than covered
+up. With no report at all, the key goes back after ten seconds to the last
+state Home Assistant did report, so a dropped command never leaves a key
+claiming something the house did not do. Predictions live in
+`home-assistant/predictions.mts`; what each
 command predicts is beside it in the catalog. A key that only sends something
 with no state to read back — a scene, the desk presets, wake-on-LAN — predicts
 nothing and shows no arc.
@@ -600,12 +610,17 @@ service does:
 | `climate` | Target temperature down / up, by the thermostat's own step | The target, `19.5°`, with ` OFF` after it while the thermostat is off |
 
 Each detent nudges the cached level so the zone and folder key move under your
-hand at once, but the device command is debounced (`EntityLevel` in
-`streamdeck/dials/entity-level.mts`): a quick spin settles into a single
-absolute set — `brightness_pct`, `set_percentage`, `set_cover_position` —
-rather than a burst of steps, so a fast turn never floods the light, fan, or
-blind. The nudge goes through `HomeAssistantService.patch`, which overwrites the
-cached state until Home Assistant echoes the real one back. An unreachable Home
+hand at once, and the device follows the knob rather than waiting for it to
+rest (`EntityLevel` in `streamdeck/dials/entity-level.mts`): the first detent
+is sent straight away, then at most one absolute set every 250 ms —
+`brightness`, `set_percentage`, `set_cover_position` — always ending on where
+the knob stopped. A fast spin is two commands and a slow turn four a second,
+so the light moves while you turn it and is never flooded. The nudge goes
+through `HomeAssistantService.patch`, a prediction like a key's: it holds the
+reading where the hand left it until Home Assistant reports that level back
+(see [Tiles](#tiles)). Each domain sends the same quantity it predicts, which
+is why a light is sent `brightness` on the 0–255 scale it reports rather than
+a percentage. An unreachable Home
 Assistant reads `--` rather than a light turned all the way down — the same
 rule the keys follow. A new domain becomes turnable by adding a row to
 `DIAL_DOMAINS`.

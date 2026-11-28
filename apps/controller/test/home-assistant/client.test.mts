@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import {runHaCommand} from '../../src/actions/catalog.mjs'
 import {HomeAssistantClient} from '../../src/home-assistant/client.mjs'
+import {entityDial} from '../../src/streamdeck/dials/entity-dial.mjs'
 import type {Logger} from '../../src/log.mjs'
 import type WebSocket from 'ws'
 
@@ -157,7 +158,8 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
         url: 'http://homeassistant.local:8123',
         token: 'token',
         WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
-        predictionTimeoutMilliseconds: 20,
+        predictionTimeoutMilliseconds: 60,
+        predictionDisagreedMilliseconds: 15,
         logger: quiet,
     })
     client.connect()
@@ -181,7 +183,7 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
     assert.equal(pendingWhenTold, true)
 
     // The diff is against what Home Assistant last reported, not the prediction,
-    // and any report of the entity answers it.
+    // and a report that agrees with the prediction answers it.
     repaints = 0
     socket.deliver({id: subscriptionId, type: 'event', event: {c: {'fan.office': {'+': {s: 'on', a: {percentage: 50}}}}}})
     assert.equal(client.pending('fan.office'), false)
@@ -191,11 +193,91 @@ test('a toggle shows at once, waits for Home Assistant, and rolls back if it nev
     runHaCommand('toggle', {ha: client, entity: 'fan.office'})
     assert.equal(client.entity('fan.office')?.state, 'off')
     repaints = 0
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await new Promise((resolve) => setTimeout(resolve, 90))
     assert.equal(client.pending('fan.office'), false)
     assert.equal(client.entity('fan.office')?.state, 'on')
     assert.equal(client.entity('fan.office')?.attributes.percentage, 50)
     assert.ok(repaints > 0)
+
+    // A report that does not agree leaves the prediction showing, and is itself
+    // shown soon after, well before an unanswered prediction would give up.
+    runHaCommand('toggle', {ha: client, entity: 'fan.office'})
+    socket.deliver({id: subscriptionId, type: 'event', event: {c: {'fan.office': {'+': {a: {percentage: 75}}}}}})
+    assert.equal(client.entity('fan.office')?.state, 'off')
+    assert.equal(client.pending('fan.office'), true)
+    await new Promise((resolve) => setTimeout(resolve, 35))
+    assert.equal(client.pending('fan.office'), false)
+    assert.equal(client.entity('fan.office')?.state, 'on')
+    assert.equal(client.entity('fan.office')?.attributes.percentage, 75)
+})
+
+test('a turned dial keeps the level the hand left while earlier commands land', async () => {
+    const client = new HomeAssistantClient({
+        url: 'http://homeassistant.local:8123',
+        token: 'token',
+        WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+        logger: quiet,
+    })
+    client.connect()
+    const socket = FakeWebSocket.instances.at(-1)
+    assert.ok(socket)
+    client.watch(['light.office'], ignore)
+    socket.deliver({type: 'auth_required'})
+    socket.deliver({type: 'auth_ok'})
+    const subscriptionId = socket.lastOf('subscribe_entities')?.id
+    const report = (brightness: number): void => {
+        socket.deliver({id: subscriptionId, type: 'event', event: {c: {'light.office': {'+': {a: {brightness}}}}}})
+    }
+    const brightness = (): unknown => client.entity('light.office')?.attributes.brightness
+    const sent = (): unknown => (socket.lastOf('call_service')?.service_data as {brightness?: number} | undefined)?.brightness
+    const calls = (): number => socket.sent.filter((message) => message.type === 'call_service').length
+    const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds))
+    socket.deliver({id: subscriptionId, type: 'event', event: {a: {'light.office': {s: 'on', a: {brightness: 51}}}}})
+
+    const dial = entityDial(client, 'BRIGHTNESS', 'light.office')
+    assert.ok(dial?.right && dial.left)
+
+    // The first detent reaches the light at once, not after the knob rests.
+    dial.right()
+    const first = brightness()
+    assert.equal(dial.detail(), '30%')
+    await wait(5)
+    assert.equal(calls(), 1)
+    assert.equal(sent(), first)
+
+    // The hand keeps turning; the commands behind it are spaced out.
+    dial.right()
+    dial.right()
+    const turned = brightness()
+    assert.notEqual(turned, first)
+    await wait(5)
+    assert.equal(calls(), 1)
+
+    // The first command lands while the knob is ahead of it: the reading stays
+    // with the hand, and the next detent counts on from there.
+    report(Number(first))
+    assert.equal(brightness(), turned)
+    assert.equal(client.pending('light.office'), true)
+    dial.right()
+    const left = brightness()
+    assert.ok(Number(left) > Number(turned))
+
+    // The spacing ends on where the knob stopped.
+    await wait(300)
+    assert.equal(calls(), 2)
+    assert.equal(sent(), left)
+
+    // A group reports member by member; only the level that was asked for answers.
+    report(Number(left) - 40)
+    assert.equal(brightness(), left)
+    report(Number(left))
+    assert.equal(brightness(), left)
+    assert.equal(client.pending('light.office'), false)
+
+    // Settled, a change made elsewhere shows at once.
+    report(26)
+    assert.equal(brightness(), 26)
+
 })
 
 test('a dropped socket reconnects, but a rejected token is not retried', async () => {

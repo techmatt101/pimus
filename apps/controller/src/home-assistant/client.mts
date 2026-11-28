@@ -36,6 +36,7 @@ export interface HomeAssistantClientOptions {
     fetchImpl?: typeof fetch
     logger?: Logger
     predictionTimeoutMilliseconds?: number
+    predictionDisagreedMilliseconds?: number
 }
 
 function baseUrl(url: string): string {
@@ -93,8 +94,9 @@ export class HomeAssistantClient implements HomeAssistantService {
                     fetchImpl = fetch,
                     logger = componentLogger('ha'),
                     predictionTimeoutMilliseconds,
+                    predictionDisagreedMilliseconds,
                 }: HomeAssistantClientOptions) {
-        this.#predictions = new Predictions(predictionTimeoutMilliseconds)
+        this.#predictions = new Predictions(predictionTimeoutMilliseconds, predictionDisagreedMilliseconds)
         this.url = websocketUrl(url)
         this.#restUrl = baseUrl(url)
         this.#token = token
@@ -191,7 +193,7 @@ export class HomeAssistantClient implements HomeAssistantService {
         const predicted = {entity_id: entityId, state, attributes: {...current.attributes, ...attributes}}
         if (!this.#store.differs(predicted)) return
         // Held before the store tells its watchers, so the repaint they ask for already reads pending.
-        this.#predictions.hold(current, () => this.#rollBack(entityId))
+        this.#predictions.hold(current, state, attributes, () => this.#rollBack(entityId))
         this.#store.set(predicted)
         this.#onStateChange()
     }
@@ -203,17 +205,19 @@ export class HomeAssistantClient implements HomeAssistantService {
     #rollBack(entityId: string): void {
         const confirmed = this.#predictions.settle(entityId)
         if (!confirmed) return
-        this.#logger.info(`Home Assistant did not report ${entityId} back; showing its last reported state`)
+        this.#logger.info(`Home Assistant did not report ${entityId} as predicted; showing its last reported state`)
         if (!this.#store.set(confirmed)) this.#store.refresh(entityId)
         this.#onStateChange()
     }
 
-    // Any report answers a prediction, even one matching it that changes nothing in the cache.
+    // Only a report that agrees with a prediction answers it: until then the reports are earlier
+    // commands landing, or a group part of the way there, and stay off the cache for a few seconds.
     #adopt(entity: HomeAssistantEntity): boolean {
-        const settled = this.#predictions.settle(entity.entity_id) !== undefined
+        const predicted = this.#predictions.has(entity.entity_id)
+        if (this.#predictions.outlasts(entity)) return false
         const changed = this.#store.set(entity)
-        if (settled && !changed) this.#store.refresh(entity.entity_id)
-        return changed || settled
+        if (predicted && !changed) this.#store.refresh(entity.entity_id)
+        return changed || predicted
     }
 
     connect(): void {

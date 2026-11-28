@@ -131,10 +131,13 @@ export interface HomeAssistantService {
      */
     intent(name: string, data: Record<string, unknown>, deviceEntity: string): void
 
-    /** Merges onto the cached attributes before Home Assistant echoes; a no-op where nothing is cached. */
+    /**
+     * Shows a state ahead of Home Assistant, merged onto the cached attributes, until Home Assistant reports
+     * one that agrees with it, or a few seconds after it reports one that does not; a no-op where nothing is cached.
+     */
     patch(entityId: string, state: string, attributes: Record<string, unknown>): void
 
-    /** True while a patched state is unconfirmed; one Home Assistant never confirms rolls back. */
+    /** True while a patched state is unconfirmed; one Home Assistant never confirms gives way to what it last reported. */
     pending(entityId: string): boolean
 
     watch(entityIds: readonly string[], listener: () => void): () => void
