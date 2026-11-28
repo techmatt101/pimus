@@ -56,10 +56,10 @@ HOME     [ VOICE   ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
 
 TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
          [ 10 ][ 15 ][ 30 ][ 1 HOUR ]
-LIGHTS   [ ← ][ DAY ][ TRON ][ ]
-         [ ][ ][ BLINDS ][ ]
+LIGHTS   [ ← ][ BLINDS ][ ][ ]
+         [ DAY ][ TRON ][ ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
-         [ HEAT ][ FAN ][ ][ ]
+         [ MODE ][ FAN ][ ][ ]
 MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
          [ PLAY ON ][ CLEAR ][ ][ ]
 DESK     [ ← ][ SIT ][ STAND ][ PC ]
@@ -76,11 +76,13 @@ gets a blank key in that position, so a key never moves between units: no
 `lights`, `scenes`, or `blinds` blanks LIGHTS, no `radiator` or `fan` blanks
 CLIMATE, no `satellite` blanks TIMER, and no `desk` or `pc` blanks DESK. Inside
 a folder the same holds per key and per dial: a room with lights and no blinds
-has a blank where BLINDS would be and no BLINDS dial. Each device's on/off key
-sits directly above the dial that turns it — CLIMATE's `HEAT` and `FAN`,
-LIGHTS' `BLINDS` over its third dial: `HEAT` steps the radiator to its next
-mode (off, auto, heat) exactly as pressing the HEAT dial does, `FAN` and
-`BLINDS` toggle, and each draws on, off, and unknown. The blinds are with the
+has a blank where BLINDS would be and no BLINDS dial. CLIMATE's on/off keys
+sit directly above the dials that turn the same devices: `MODE` steps the
+radiator to its next mode (off, auto, heat) exactly as pressing the HEAT dial
+does, with a dot per mode the thermostat offers and the current one lit, and
+`FAN` toggles. LIGHTS puts `BLINDS` beside the back key and its scene presets
+along the bottom row; the blinds toggle there and turn on the third dial. Each
+of these keys draws on, off, and unknown. The blinds are with the
 lights because in a room they mostly set how much daylight comes in. MUSIC and SYSTEM are always there; PLAY ON is blank when
 `house.speakers` is empty, since the amp's own player is then the only choice.
 
@@ -238,7 +240,7 @@ central dispatcher:
 | `PlaylistTile`     | One playlist: a press plays it on the Music Assistant player, and the key is lit while the player reports that playlist back. The `MELLOW`, `ROCK` and `FOCUS` keys on MUSIC. |
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
-| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin` and `level`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `HEAT` steps the thermostat's mode. CLIMATE's `HEAT`, `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
+| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
 | `DeskPresetTile`   | One stored desk height (`SIT`, `STAND`): the height it moves to, lit while the desk rests there. A press sends the desk there; while it is travelling the key turns amber, captioned `STOP`, and any press stops it. |
 | `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is; with no timer, the timer icon inside a full ring. It carries the folder arrow, because a press opens the `TIMER` folder — except while the timer is ringing, when the key turns red with a warm glow, reads `STOP`, and a press silences it. |
 

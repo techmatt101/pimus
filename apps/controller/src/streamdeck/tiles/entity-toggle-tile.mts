@@ -30,6 +30,9 @@ export interface EntityToggleTileConfig {
     /** 0..1, or undefined for no bar. */
     level?(entity: HomeAssistantEntity | undefined): number | undefined
 
+    /** A dot per setting the key steps through, the current one lit, in place of the bar. */
+    steps?(entity: HomeAssistantEntity | undefined): Steps | undefined
+
     /** `on` is undefined for the unknown state. */
     caption?(entity: HomeAssistantEntity | undefined, on: boolean | undefined): string | undefined
 
@@ -39,6 +42,11 @@ export interface EntityToggleTileConfig {
     press?: Binding
 }
 
+export interface Steps {
+    count: number
+    current: number
+}
+
 const UNKNOWN_COLOR = '#1a1a1a'
 const UNKNOWN_ICON = '#424242'
 
@@ -46,6 +54,8 @@ const ICON_SIZE = 54
 const LEVEL_Y = 78
 const LEVEL_WIDTH = 64
 const LEVEL_HEIGHT = 5
+const DOT_RADIUS = 3.5
+const DOT_GAP = 14
 
 export class EntityToggleTile implements Tile {
     readonly #ha: HomeAssistantService
@@ -132,11 +142,24 @@ export class EntityToggleTile implements Tile {
             })
         }
 
+        const steps = this.#config.steps?.(entity)
+        if (steps) drawSteps(surface, steps, on)
+
         drawCaption(surface, this.#config.caption?.(entity, on) ?? `${label} ${on ? 'ON' : 'OFF'}`)
         this.#drawStatus(surface)
     }
 
     #drawStatus(surface: Surface): void {
         if (this.#ha.pending(this.#entity)) drawPending(surface, this.#phase)
+    }
+}
+
+function drawSteps({ctx, width}: Surface, {count, current}: Steps, on: boolean): void {
+    const first = width / 2 - ((count - 1) * DOT_GAP) / 2
+    for (let index = 0; index < count; index += 1) {
+        ctx.fillStyle = index === current ? (on ? '#ffffff' : '#90a4ae') : withAlpha('#000000', 0.45)
+        ctx.beginPath()
+        ctx.arc(first + index * DOT_GAP, LEVEL_Y + LEVEL_HEIGHT / 2, DOT_RADIUS, 0, Math.PI * 2)
+        ctx.fill()
     }
 }

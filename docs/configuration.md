@@ -648,7 +648,7 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
   | --- | --- |
   | `lights` | LIGHTS' brightness and temperature dials, and its key's reading |
   | `scenes` | LIGHTS' keys: `[{label, entity, color}]`, `color` optional |
-  | `radiator` | CLIMATE's reading and HEAT dial |
+  | `radiator` | CLIMATE's reading, MODE key, and HEAT dial |
   | `fan` | CLIMATE's FAN key and dial |
   | `blinds` | LIGHTS' BLINDS key and dial |
   | `desk` | DESK's preset keys and height: `{height, status, stop, presets: [{label, button, height}]}` |

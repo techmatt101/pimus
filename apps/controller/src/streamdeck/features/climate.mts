@@ -3,7 +3,7 @@ import {haBinding} from '../bindings.mjs'
 import {entityDial, formatTemperature} from '../dials/entity-dial.mjs'
 import type {ControllerServices} from '../layout.mjs'
 import {fraction} from '../dial.mjs'
-import {EntityToggleTile} from '../tiles/entity-toggle-tile.mjs'
+import {EntityToggleTile, type Steps} from '../tiles/entity-toggle-tile.mjs'
 import {StatusTile, type TileStatus} from '../tiles/status-tile.mjs'
 import type {HomeAssistantEntity} from '../../types.mjs'
 import {back, type Feature, folder, row} from './feature.mjs'
@@ -47,12 +47,13 @@ export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Fe
                 row(back(), radiator ? new StatusTile(ha, {label: 'ROOM', ...reading}) : null),
                 row(
                     radiator ? new EntityToggleTile(ha, {
-                        label: 'HEAT',
+                        label: 'MODE',
                         entity: radiator,
                         icon: 'flame',
                         onColor: '#b25a00',
                         offColor: '#2a1a0d',
-                        caption: (thermostat, on) => (on === undefined ? undefined : `HEAT ${heatMode(thermostat)}`),
+                        steps: modeSteps,
+                        caption: (_, on) => (on === undefined ? undefined : 'MODE'),
                         press: haBinding(ha, 'climate_mode', radiator),
                     }) : null,
                     fan ? new EntityToggleTile(ha, {
@@ -75,9 +76,11 @@ export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Fe
     }
 }
 
-function heatMode(thermostat: HomeAssistantEntity | undefined): string {
-    const mode = thermostat?.state ?? ''
-    return mode === 'heat' ? 'ON' : mode.replace(/_/g, ' ').toUpperCase()
+function modeSteps(thermostat: HomeAssistantEntity | undefined): Steps | undefined {
+    const offered = thermostat?.attributes.hvac_modes
+    if (!thermostat || !Array.isArray(offered)) return undefined
+    const current = offered.indexOf(thermostat.state)
+    return current < 0 ? undefined : {count: offered.length, current}
 }
 
 function temperatureColor(celsius: number): string | undefined {

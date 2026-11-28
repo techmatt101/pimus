@@ -49,17 +49,16 @@ export function lights({ha, model, room}: Pick<ControllerServices, 'ha' | 'model
         pages: [{
             name: 'LIGHTS',
             grid: [
-                row(back(), ...scenes.map((scene) => key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb'))),
-                // Over the third dial, which turns the same blinds.
-                row(null, null, blinds ? new EntityToggleTile(ha, {
+                row(back(), blinds ? new EntityToggleTile(ha, {
                     label: 'BLINDS',
                     entity: blinds,
                     icon: 'blinds',
                     onColor: '#1e4d6b',
                     offColor: '#14222c',
                     level: (entity) => fraction(numericAttribute(entity, 'current_position'), 100),
-                    caption: (_, on) => (on === undefined ? undefined : `BLINDS ${on ? 'OPEN' : 'CLOSED'}`),
+                    caption: (_, on) => (on === undefined ? undefined : 'BLINDS'),
                 }) : null),
+                row(...scenes.map((scene) => key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb'))),
             ],
             controls: [
                 light ? entityDial(ha, 'BRIGHTNESS', light) : null,
