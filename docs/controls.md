@@ -788,9 +788,11 @@ scrolling title, the fan's spin, the voice pulse, a flashing fault icon — so
 there is no movement in the corner of your eye in a dark room, and each resumes
 from that point rather than jumping when the light comes back. What the faces
 *say* stays current: a state change still repaints, and the strip keeps its
-clock honest on the minute. The first touch on a dimmed panel is spent waking
-it, exactly as on a dark one, so a key you press without being able to read it
-does nothing until you press it again.
+clock honest on the minute. The first key press or strip tap on a dimmed panel
+is spent waking it, exactly as on a dark one, so a key you press without being
+able to read it does nothing until you press it again. A dial is the exception:
+its turn or press wakes the panel and acts at once, because you reach for a knob
+by feel and a volume turn that did nothing would only be turned again, harder.
 
 **Sleep** is about the room. Five minutes after the presence sensor reads
 `off` — or at once when the POWER key's SLEEP choice on the SYSTEM page or the
@@ -806,7 +808,7 @@ Waking from sleep, in the order you will meet them:
 |--------------------------------------|---------------------------------------------------------------|
 | The presence sensor turning `on`     | Walking back in; everything is powered before you reach it    |
 | The board's power button (Pi 5)      | Its shutdown meaning is disabled by provisioning; a press wakes a sleeping amp and forces sleep on a waking one. A Pi 4B and a Pi Zero 2 W have none, and keep stock power-key handling |
-| A key press                          | Only when USB power stays on; **the first press on a dark or dimmed deck only wakes it**. On a Pi 4B with the USB power cut there is no button either, so presence is the only wake. A Pi Zero 2 W cannot cut USB power at all, so a key press is always a wake there |
+| A key press, strip tap, or dial      | Only when USB power stays on; **the first key press or strip tap on a dark or dimmed deck only wakes it**, while a dial turn or press wakes it and acts. On a Pi 4B with the USB power cut there is no button either, so presence is the only wake. A Pi Zero 2 W cannot cut USB power at all, so a key press is always a wake there |
 
 A forced sleep holds while you remain in the room; leave and return (or press
 the power button) and it wakes as usual.

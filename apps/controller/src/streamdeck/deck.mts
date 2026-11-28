@@ -43,11 +43,13 @@ export function createDispatcher(logger: Pick<Console, 'error'> = console): Disp
     }
 }
 
+export type DeckInput = 'key' | 'dial' | 'strip'
+
 export interface DeckLoopOptions {
     layout: StreamDeckLayout
     renderer: DeckRenderer
-    /** True when the input was spent waking the deck and must not also run. */
-    onActivity?: () => boolean
+    /** True when the input was spent waking the deck and must not also run; a dial acts regardless. */
+    onActivity?: (input: DeckInput) => boolean
     listDevices?: () => Promise<StreamDeckDeviceInfo[]>
     openDevice?: (path: string) => Promise<StreamDeck>
     retryMilliseconds?: number
@@ -65,7 +67,7 @@ export async function runDeckLoop({
 }: DeckLoopOptions): Promise<never> {
     let deck: StreamDeck | null = null
     const dispatch = createDispatcher(logger)
-    const consumedByWake = (): boolean => onActivity?.() === true
+    const spentWaking = (input: DeckInput): boolean => onActivity?.(input) === true
 
     while (true) {
         try {
@@ -86,10 +88,11 @@ export async function runDeckLoop({
             const disconnected = new Promise<void>((resolve) => deck?.once('error', () => resolve()))
             deck.on('down', (controlDefinition) => {
                 log.debug('down', controlDefinition.type, controlDefinition.index)
-                if (consumedByWake()) return
                 if (controlDefinition.type === 'button') {
+                    if (spentWaking('key')) return
                     void dispatch(renderer.pressAt(controlDefinition.index))
                 } else if (controlDefinition.type === 'encoder') {
+                    onActivity?.('dial')
                     void dispatch(layout.dials[controlDefinition.index]?.press)
                     // Queued after the press, so the dial face reads the value it left.
                     void dispatch(() => layout.strip.showDial(controlDefinition.index))
@@ -97,7 +100,7 @@ export async function runDeckLoop({
             })
             deck.on('rotate', (controlDefinition, amount) => {
                 log.debug('rotate', controlDefinition.index, amount)
-                if (consumedByWake()) return
+                onActivity?.('dial')
                 const dial = layout.dials[controlDefinition.index]
                 const selected = amount < 0 ? dial?.left : dial?.right
                 for (let count = 0; count < Math.min(10, Math.abs(amount)); count += 1) void dispatch(selected)
@@ -106,7 +109,7 @@ export async function runDeckLoop({
             })
             deck.on('lcdShortPress', (_controlDefinition, position) => {
                 log.debug('strip tap', position.x)
-                if (consumedByWake()) return
+                if (spentWaking('strip')) return
                 void dispatch(layout.strip.pressAt(position.x))
             })
             await disconnected

@@ -84,8 +84,9 @@ The controller configuration is written out and then read back through the real
 - **The panel** — the deck is drawn as bright as the controller has set it, so
   a dimmed panel looks dimmed, and the heading beside it names the page and the
   panel state (`CLIMATE · panel dim 18%`). Standby is thirty seconds here
-  rather than three minutes (`--standby=<seconds>`). The first touch on a dimmed
-  panel only wakes it, exactly as on the device, and the log says so.
+  rather than three minutes (`--standby=<seconds>`). The first key press or strip
+  tap on a dimmed panel only wakes it, exactly as on the device, and the log
+  says so; a dial turn or press wakes it and acts.
 - **Deck size** — the `deck` button in the header switches between one deck
   pixel per CSS pixel and one per physical pixel, which on a high-density
   display is life size. Either shrinks to fit a narrow window, where the page
