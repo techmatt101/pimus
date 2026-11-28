@@ -42,6 +42,7 @@ export async function inventory(host) {
         sendspin: Boolean(raw.sendspin_enabled),
         sendspinName: render(raw.sendspin_name || '{{ smartamp_hostname }}'),
         player: String(raw.room?.player ?? ''),
+        wakeModel: String(raw.voice_assistant_wake_model ?? ''),
     }
 }
 
@@ -57,12 +58,23 @@ export async function hosts(limit) {
 
 export const shellQuote = (argument) => `'${String(argument).replace(/'/g, `'\\''`)}'`
 
-export function ssh(unit, command, {timeoutMs = 600_000} = {}) {
+const target = (unit) => `${unit.user}@${unit.address}`
+
+// `onLine` is handed each whole line of stdout as it arrives, for a remote
+// command that says when it is ready for something to happen here.
+export function ssh(unit, command, {timeoutMs = 600_000, onLine = null} = {}) {
     return new Promise((resolve) => {
-        const child = spawn('ssh', [...SSH_OPTIONS, `${unit.user}@${unit.address}`, command], {stdio: ['ignore', 'pipe', 'pipe']})
+        const child = spawn('ssh', [...SSH_OPTIONS, target(unit), command], {stdio: ['ignore', 'pipe', 'pipe']})
         let stdout = ''
         let stderr = ''
-        child.stdout.on('data', (chunk) => { stdout += chunk })
+        let pending = ''
+        child.stdout.on('data', (chunk) => {
+            stdout += chunk
+            if (!onLine) return
+            const lines = (pending + chunk).split('\n')
+            pending = lines.pop() ?? ''
+            for (const line of lines) onLine(line)
+        })
         child.stderr.on('data', (chunk) => { stderr += chunk })
         const timer = setTimeout(() => child.kill(), timeoutMs)
         child.on('close', (code) => {
@@ -71,6 +83,20 @@ export function ssh(unit, command, {timeoutMs = 600_000} = {}) {
         })
     })
 }
+
+async function scp(args) {
+    try {
+        await execFileAsync('scp', ['-q', ...SSH_OPTIONS, ...args])
+        return ''
+    } catch (error) {
+        return String(error.stderr || error.message || error).trim()
+    }
+}
+
+// Both answer with what went wrong, or an empty string.
+export const upload = (unit, files, directory) => scp([...files, `${target(unit)}:${directory}/`])
+
+export const download = (unit, directory, into) => scp(['-r', `${target(unit)}:${directory}`, into])
 
 // When a report was made, in a form any filesystem takes as part of a name.
 export const reportStamp = () => new Date().toISOString().replace(/[:.]/g, '-')

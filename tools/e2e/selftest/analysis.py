@@ -419,3 +419,139 @@ def _scaled(gain: float, worst_db: float, target_db: float, tolerance_db: float,
         return gain, True
     wanted = round(gain * 10 ** ((target_db - worst_db) / 20.0), 2)
     return min(limits[1], max(limits[0], wanted)), False
+
+
+# What `smartamp-selftest listen` measures: a talker played from a second
+# loudspeaker, alone and then over music from the amp. The recordings are a
+# microphone before the canceller and the ASR output after it, and the same
+# speech track is played in every scene, so a scene's take can be laid over
+# the quiet room's take of the same words.
+
+# Where speech carries its intelligibility. Music measured full-band is
+# mostly bass the recogniser never weighs, which would flatter anything
+# with a high-pass in it.
+SPEECH_BAND_HZ = (200.0, 4000.0)
+BAND_EDGE_OCTAVES = 0.25
+# A room smears the track's correlation peak over tens of milliseconds;
+# rivals nearer than this belong to the peak.
+ALIGN_PEAK_SECONDS = 0.05
+# Two takes of one utterance sit within a sample or two of each other once
+# their tracks are aligned; the search covers the rounding of both.
+PROJECT_SEARCH = 8
+
+
+def speech_band(signal: Signal, rate: int, band: tuple[float, float] = SPEECH_BAND_HZ) -> Signal:
+    """`signal` with everything outside the speech band removed, zero-phase,
+    with raised-cosine edges a quarter octave wide so nothing rings."""
+    if signal.size == 0:
+        return signal
+    spectrum = np.fft.rfft(signal)
+    frequencies: Signal = np.fft.rfftfreq(len(signal), 1.0 / rate)
+    low, high = band
+    ratio = 2.0 ** BAND_EDGE_OCTAVES
+    rise: Signal = np.minimum(np.maximum((frequencies - low / ratio) / (low - low / ratio), 0.0), 1.0)
+    fall: Signal = np.minimum(np.maximum((high * ratio - frequencies) / (high * ratio - high), 0.0), 1.0)
+    mask: Signal = 0.25 * (1.0 - np.cos(np.pi * rise)) * (1.0 - np.cos(np.pi * fall))
+    filtered: Signal = np.fft.irfft(spectrum * mask, len(signal))
+    return filtered
+
+
+@dataclass(frozen=True)
+class Alignment:
+    """Where a known track starts in a recording of it, in samples, and how
+    far the correlation peak stands over its tallest rival."""
+
+    offset: int
+    sharpness: float
+
+
+def align(recording: Signal, track: Signal, rate: int, max_offset_s: float) -> Alignment:
+    """Finds `track` in `recording` by cross-correlating the whole of both.
+    A first difference flattens speech and music alike, and the length does
+    the rest: half a minute of speech is found under music far louder than
+    it, where no single word would be."""
+    if recording.size < 2 or track.size < 2:
+        return Alignment(0, 0.0)
+    heard, known = np.diff(recording), np.diff(track)
+    size = 1 << int(math.ceil(math.log2(len(heard) + len(known))))
+    correlation = np.fft.irfft(np.fft.rfft(heard, size) * np.conj(np.fft.rfft(known, size)), size)
+    limit = max(1, min(int(max_offset_s * rate), len(heard)))
+    values = np.abs(correlation[:limit])
+    best = int(values.argmax())
+    away = np.abs(np.arange(limit) - best) > int(ALIGN_PEAK_SECONDS * rate)
+    rival = float(np.max(values[away])) if bool(away.any()) else 0.0
+    return Alignment(best, float(values[best]) / (rival + 1e-30))
+
+
+@dataclass(frozen=True)
+class Projection:
+    """How much of a clean take survives in another take of the same words.
+    `kept_db` is the gain the clean take is found at (0 is untouched, negative
+    is speech the processing removed), `sdr_db` the scale-invariant ratio of
+    that speech to everything else in the take - music, residual echo, and
+    whatever the processing did to the speech itself."""
+
+    kept_db: float
+    sdr_db: float
+    similarity: float
+    shift: int
+
+
+def project(take: Signal, clean: Signal, search: int = PROJECT_SEARCH) -> Projection | None:
+    """The projection of `take` onto `clean`, at the shift within `search`
+    samples that fits best. None when either is too short or silent."""
+    length = min(len(take), len(clean)) - 2 * search
+    if length <= 0:
+        return None
+    reference = clean[search:search + length]
+    energy = float(np.dot(reference, reference))
+    if energy <= 0.0:
+        return None
+    best_shift, best_dot = 0, -math.inf
+    for shift in range(-search, search + 1):
+        dot = float(np.dot(take[search + shift:search + shift + length], reference))
+        if dot > best_dot:
+            best_shift, best_dot = shift, dot
+    heard = take[search + best_shift:search + best_shift + length]
+    total = float(np.dot(heard, heard))
+    if total <= 0.0:
+        return None
+    gain = best_dot / energy
+    rest = heard - gain * reference
+    speech_energy = gain * gain * energy
+    return Projection(
+        kept_db=db(abs(gain)),
+        sdr_db=10.0 * math.log10(max(speech_energy, TINY) / max(float(np.dot(rest, rest)), TINY)),
+        similarity=best_dot / math.sqrt(total * energy),
+        shift=best_shift,
+    )
+
+
+def stereo_programme(seconds: float, rate: int, width: float, seed: int = 7,
+                     level_db: float = -14.0, ceiling: float = 0.9) -> Signal:
+    """A music-like stereo programme as an (n, 2) array within +-1: pink
+    noise pulsing at two beats a second, at the loudness of mastered music.
+    `width` is the side signal's amplitude against the mid's - 0 is the same
+    on both channels, 0.5 a typical mix, 1 two unrelated channels - which is
+    the part a mono echo reference cannot describe. It is made in the
+    frequency domain over a whole number of beats, so it loops without a
+    seam."""
+    count = int(seconds * rate)
+    generator = np.random.default_rng(seed)
+    frequencies = np.fft.rfftfreq(count, 1.0 / rate)
+    shape = np.zeros_like(frequencies)
+    audible = (frequencies >= 40.0) & (frequencies <= 16000.0)
+    shape[audible] = 1.0 / np.sqrt(frequencies[audible])
+    time_s = np.arange(count) / rate
+
+    def part(beat_offset: float) -> Signal:
+        spectrum = shape * (generator.standard_normal(len(shape)) + 1j * generator.standard_normal(len(shape)))
+        noise: Signal = np.fft.irfft(spectrum, count)
+        envelope = 0.35 + 0.65 * np.exp(-((time_s + beat_offset) % 0.5) / 0.15)
+        return noise / (float(np.std(noise)) + TINY) * envelope
+
+    mid, side = part(0.0), part(0.25) * width
+    programme = np.stack([mid + side, mid - side], axis=1)
+    programme *= 10.0 ** (level_db / 20.0) / (math.sqrt(float(np.mean(programme**2))) + TINY)
+    limited: Signal = ceiling * np.tanh(programme / ceiling)
+    return limited

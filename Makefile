@@ -18,7 +18,7 @@ ANSIBLE_LIMIT := $(if $(LIMIT),--limit $(LIMIT),)
 E2E_VENV := tools/e2e/.venv
 E2E_PYTHON := $(E2E_VENV)/bin/python
 
-.PHONY: help install build icons update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune firmware
+.PHONY: help install build icons update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune listen firmware
 
 help:
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -152,6 +152,20 @@ TUNE_ARGS ?=
 tune: ## Measure one amp's echo canceller and recommend its tuning (loud; LIMIT=<unit> required)
 	@[ -n "$(LIMIT)" ] || { echo "make tune plays loud noise in the room: name one unit, e.g. make tune LIMIT=office-amp"; exit 2; }
 	node tools/e2e/src/tune.mjs --limit $(LIMIT) $(TUNE_ARGS)
+
+# Measures how well one amp hears a talker over its own music: this computer
+# plays recorded speech and wake phrases from a second loudspeaker (SPEAKER, an
+# output of this computer, placed where a person would stand) while the amp
+# plays stereo music, and the Pi compares a microphone before the echo
+# canceller with what the assistant hears and counts the wakes (docs/e2e.md).
+# About six minutes, as loud as the music level it tests, and macOS only (say,
+# ffmpeg). Extra flags go in LISTEN_ARGS, e.g. LISTEN_ARGS="--levels 40,60" or
+# LISTEN_ARGS="--only quiet" to set the loudspeaker's volume first.
+LISTEN_ARGS ?=
+SPEAKER ?=
+listen: ## Measure how one amp hears speech over its music (audible; LIMIT=<unit> SPEAKER=<output> required)
+	@[ -n "$(LIMIT)" ] || { echo "make listen plays speech and music in one room: name one unit, e.g. make listen LIMIT=office-amp SPEAKER=\"External Headphones\""; exit 2; }
+	node tools/e2e/src/listen.mjs --limit $(LIMIT) $(if $(SPEAKER),--speaker "$(SPEAKER)",) $(LISTEN_ARGS)
 
 # Flashes one amp's microphone array - an XVF3800 or a ReSpeaker Lite - to the
 # firmware its inventory pins (respeaker_firmware_version), from the image

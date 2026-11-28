@@ -82,6 +82,10 @@
       - dbus-user-session
       # Fetches the pinned Linux Voice Assistant source release.
       - git
+      # Reads the WiFi link's signal level in dBm for smartamp-doctor's network
+      # check. Pi OS Lite carries it today; the doctor depends on it, so it is
+      # named here rather than assumed.
+      - iw
       # Reads JSON status files in smartamp-doctor and during troubleshooting.
       - jq
       # Makes ALSA applications able to use the PipeWire/Pulse compatibility

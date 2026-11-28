@@ -79,7 +79,10 @@ the ESPHome integration. Add it and pick an Assist pipeline. 🗣️
 For Music Assistant, the Sendspin players appear on their own: the provider is
 built in and mDNS discovery normally just works. If it does not, set
 `sendspin_server_url` to the Music Assistant Sendspin WebSocket URL and provision
-again.
+again. In each amp's player settings there, show the advanced settings and set
+**Sample rate selection** to **48 kHz**: the amp mixes everything at 48 kHz, so
+this has the server do the one conversion a 44.1 kHz track needs rather than the
+Pi ([why](configuration.md#audio)).
 
 Stream Deck keys that read house state need a second connection: set
 `home_assistant_url` in inventory and put a long-lived access token in the Pi's
@@ -110,6 +113,7 @@ make deploy-controller LIMIT=office-amp,bedroom-amp
 | `make check` | Ansible dry run |
 | `make test` | Every local check, without contacting a Pi |
 | `make playground` / `make dev` | Run the controller here against fake hardware — see [playground](playground.md) |
+| `make listen LIMIT=<unit> SPEAKER=<output>` | Measure how one amp hears speech from a second loudspeaker over its own music, and count wakes; audible, macOS — see [e2e](e2e.md#listening-over-music) |
 | `make firmware LIMIT=<unit>` | Flash one amp's microphone array to its pinned firmware; follow it with `make tune` — see [xvf3800](xvf3800.md#firmware) |
 | `make update-versions` | Refresh every upstream version pin to the latest; the array's firmware pin is reported, not moved |
 

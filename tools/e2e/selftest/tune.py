@@ -150,6 +150,8 @@ NOISY_ROOM_DB = -50.0
 REBOOT_SETTLE_SECONDS = 1.0
 REBOOT_TIMEOUT_SECONDS = 30.0
 TUNING_SERVICE_TIMEOUT_SECONDS = 30.0
+# What systemd writes to the journal when the one-shot ends, either way.
+TUNING_SERVICE_DONE = ("Deactivated successfully", "Finished ", "Failed with result")
 NODE_TIMEOUT_SECONDS = 20.0
 REFERENCE_TIMEOUT_SECONDS = 10.0
 SESSION_TIMEOUT_SECONDS = 60.0
@@ -635,7 +637,7 @@ class Tuner:
         verification starts from what a power cycle would; the tuning
         service then writes inventory's values, which are overwritten next."""
         runtime = self.runtime
-        since = int(time.monotonic() * 1_000_000)
+        since = f"@{int(time.time())}"
         self.touched_array = True
         # Its own exit status means nothing: the device leaves mid-answer.
         runtime.xvf_host_write("REBOOT", "1")
@@ -654,17 +656,13 @@ class Tuner:
         if not self.session.wait_until(lambda: source in runtime.source_names(), NODE_TIMEOUT_SECONDS):
             raise TuneError(f"{source} did not come back after the chip reboot")
 
-    def _tuning_service_ran(self, since_us: int) -> bool:
-        """A one-shot without RemainAfterExit clears its ExecMain timestamps
-        the moment it finishes; the instant it went inactive is what survives
-        a completed run."""
-        properties = self.runtime.unit_properties(
-            TUNING_SERVICE, "ActiveState", "InactiveEnterTimestampMonotonic")
-        try:
-            finished = int(properties.get("InactiveEnterTimestampMonotonic") or 0)
-        except ValueError:
-            return False
-        return finished > since_us and properties.get("ActiveState") in ("inactive", "failed")
+    def _tuning_service_ran(self, since: str) -> bool:
+        """systemd unloads a finished one-shot that nothing else refers to,
+        and its timestamps go with it, sometimes before the first poll; the
+        journal is the record of a run that survives. `since` is an instant
+        journalctl takes, from before the reboot was asked for."""
+        log = self.runtime.journal(TUNING_SERVICE, since)
+        return any(marker in log for marker in TUNING_SERVICE_DONE)
 
     def _write_recommendation(self, recommendation: Recommendation) -> dict[str, str | None]:
         wanted = {

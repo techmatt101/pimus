@@ -5,7 +5,6 @@ import io
 import json
 import sys
 import tempfile
-import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -97,7 +96,7 @@ class FakeArray(Runtime):
         self.headroom = 1920
         self.active = {unit: True for unit in [*config.services, "smartamp-controller"]}
         self.log: list[tuple[str, ...]] = []
-        self.tuning_started_us = 0
+        self.rebooted = False
 
     def unit_active(self, unit: str) -> bool:
         return self.active.get(unit, False)
@@ -127,7 +126,7 @@ class FakeArray(Runtime):
             self.mux = dict(BASELINE_MUX)
             self.registers.update(FIRMWARE_DEFAULTS)
             self.registers.update(INVENTORY)
-            self.tuning_started_us = int(time.monotonic() * 1_000_000) + 1
+            self.rebooted = True
         elif command in self.mux:
             self.mux[command] = (int(values[0]), int(values[1]))
         else:
@@ -139,11 +138,13 @@ class FakeArray(Runtime):
                 "Valid range: val0: [-64 .. 256]. Default value(s): -32\n"
                 "AUDIO_MGR_REF_GAIN  READ/WRITE  1  float  Audio Mgr pre SHF reference gain.\n")
 
-    def unit_properties(self, unit: str, *names: str) -> dict[str, str]:
-        return {"ActiveState": "inactive", "InactiveEnterTimestampMonotonic": str(self.tuning_started_us)}
-
     def journal(self, unit: str, since: str) -> str:
-        return "Device (USB)::device_init() -- Found device\nAUDIO_MGR_SYS_DELAY 184\n"
+        # The tool asks for the lines since an instant ("@<epoch>") to see
+        # whether the service ran after the reboot it asked for.
+        if since.startswith("@") and not self.rebooted:
+            return ""
+        return ("Device (USB)::device_init() -- Found device\nAUDIO_MGR_SYS_DELAY 184\n"
+                "Finished smartamp-xvf3800-tuning.service - Apply the tuning.\n")
 
     def alsa_card_number(self, match: str) -> int | None:
         return 1 if "hifiberry" in match else 0

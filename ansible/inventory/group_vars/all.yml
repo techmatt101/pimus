@@ -349,7 +349,10 @@ usb_audio_psu_max_current_ma: 3000
 # the player advertises itself over mDNS and Music Assistant discovers it, or
 # set the server WebSocket URL, e.g. "ws://192.168.1.10:8097/sendspin". The
 # player name is what appears in Music Assistant, so each unit gives itself a
-# room name in host_vars rather than taking the hostname below.
+# room name in host_vars rather than taking the hostname below. The amp mixes
+# at 48 kHz and the client offers Music Assistant every rate PipeWire accepts,
+# so set each player's "Sample rate selection" there to 48 kHz; otherwise a
+# 44.1 kHz track is resampled on the Pi rather than the server.
 sendspin_enabled: true
 sendspin_name: "{{ smartamp_hostname }}"
 sendspin_server_url: ""

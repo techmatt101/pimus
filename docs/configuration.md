@@ -27,6 +27,32 @@ every graph it plays in and each input or the microphone array follows it. In `p
 row with the buses, bridges, inputs and the array's playback endpoint listed beneath it; a different device at the
 head of that tree while music plays means the rule did not apply ([architecture](architecture.md)).
 
+The graph's rate is not a setting either: the same file fixes it at 48 kHz, and `pw-metadata -n settings` shows
+`clock.allowed-rates` as `[ 48000 ]`. The DAC plays 44.1 kHz perfectly well; the amp does not follow a track's rate
+because it is a mixer with one clock, not a stream into a DAC:
+
+- Music, the assistant's voice, the USB sound card (`usb_audio_sample_rate`, 48 kHz) and the echo reference all run
+  in one graph. At 44.1 kHz the resampler would only move onto those.
+- Following the rate track by track means re-opening the HiFiBerry at the new rate, which on the speakers is a click
+  of the kind the clock-driver rule exists to prevent.
+- The echo canceller's measured set is in frames: 1920 frames of headroom is 40 ms at 48 kHz and about 43.5 ms at
+  44.1 kHz, so each rate would need its own `make tune` values.
+- Nothing would be bit-perfect anyway. The music level, each source's trim and the duck are applied in software on
+  the music bus, so the samples are rewritten before the DAC whatever the rate.
+
+So anything that arrives at another rate is resampled on the Pi, and the place to avoid that is the sender. Sendspin
+offers Music Assistant every rate PipeWire will accept (48, 44.1, 96 and 192 kHz), and Music Assistant's default
+**Sample rate selection** for a player, `Smart`, sends each track at its own rate: on office-amp every stream arrived
+as 44.1 kHz FLAC and was converted by PipeWire. Set that player setting (it is an advanced one) to **48 kHz** on every
+amp, and Music Assistant resamples on the server instead and the Pi does none. Not `96 kHz` or `Highest supported by
+player`: the amp only advertises those because PipeWire accepts anything, and it would resample them back down to 48.
+Sendspin's own `--audio-format` does not help, since 48 kHz is already its first choice and it still lists the others.
+The rate each stream was negotiated at is in the journal:
+
+```sh
+sudo journalctl -u smartamp-sendspin --no-pager | grep 'Audio stream configured' | tail -1   # sample_rate=48000
+```
+
 `smartamp_loopback_latency_ms` remains 20. The manager's `module-loopback`
 asks for a quantum about one third of it, whereas the input clients' `pw-loopback
 --latency` requests a processing cycle: 20 ms requests 320 frames at 48 kHz, rounded

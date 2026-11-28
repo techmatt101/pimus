@@ -47,15 +47,17 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 None contacts a Pi.
 
 **Commands that touch the real amps.** `make provision`, `make check`,
-`make verify`, `make doctor`, `make e2e`, `make tune`, `make firmware`,
-`make deploy-controller`, and anything over SSH. They run against every unit
-unless `LIMIT` names one (`make tune` and `make firmware` refuse to run without
-exactly one). Do not run them unless the
+`make verify`, `make doctor`, `make e2e`, `make tune`, `make listen`,
+`make firmware`, `make deploy-controller`, and anything over SSH. They run
+against every unit unless `LIMIT` names one (`make tune`, `make listen` and
+`make firmware` refuse to run without exactly one). Do not run them unless the
 user asks for remote deployment or verification; provisioning can reboot a Pi,
 `make e2e` moves levels, plays sound, and with `--restart` or `--reboot`
 restarts daemons or the Pi, and `make tune` plays bursts of loud noise for four minutes, stops
 the controller and the voice assistant, and reboots the microphone array's
-DSP. `make firmware` rewrites the microphone array's firmware, and leaves the
+DSP. `make listen` plays music from the amp and speech from a loudspeaker on
+this computer for about six minutes, and wakes the assistant on purpose.
+`make firmware` rewrites the microphone array's firmware, and leaves the
 unit's echo-canceller values measured on a firmware it no longer runs until
 `make tune` has been run again. Stopping `smartamp-audio-manager` on a Pi
 also stops Sendspin and the voice assistant, and they do not come back on their
@@ -163,12 +165,14 @@ tools/                   Development-only; nothing here runs as a service on
   e2e/                   make e2e, in two halves: src/e2e.mjs runs here and
                          makes the checks only this computer can (USB audio,
                          a Home Assistant event, the satellite, Sendspin);
-                         src/tune.mjs is make tune; both share src/fleet.mjs
+                         src/tune.mjs is make tune and src/listen.mjs make
+                         listen; all three share src/fleet.mjs
     selftest/            the Pi half, smartamp-selftest, deployed by Ansible
       tiers/             and run over SSH: one module per tier, in order;
                          observe.py is what the dev half asks the amp to
-                         watch for; tune.py and analysis.py are the echo-
-                         canceller measurement. test/ holds its hardware-
+                         watch for; tune.py is the echo-canceller
+                         measurement and listen.py the speech-over-music
+                         one, both on analysis.py. test/ holds its hardware-
                          free unit tests, run on .venv (requirements.txt)
 ansible/
   inventory/
@@ -516,9 +520,12 @@ runtime validation, and relevant documentation together.
   list; it must snapshot and restore any level it moves, and skip itself by
   name on a unit without the feature. `tune` is a subcommand, not a tier: it
   writes the array's registers and recommends inventory values rather than
-  passing or failing, and it is the one part that needs numpy (`analysis.py`,
-  pure functions of recordings, translated from the October 2026 campaign).
-  Import it only on that path, so the tiers never need numpy. `daemon.py`
+  passing or failing. `listen` is another: it measures speech from a second
+  loudspeaker over the amp's music, to a plan the control computer writes,
+  and touches only the array's unused left mux channel. The two are the only
+  parts that need numpy (`analysis.py`, pure functions of recordings, the
+  tuning half translated from the October 2026 campaign). Import them only
+  on their own paths, so the tiers never need numpy. `daemon.py`
   owns the reconcile order and nothing else; each concern it drives (a bus,
   the source mixer, the AEC reference, the control socket) lives in its own
   module and holds its own state. Reach the outside world through the shared
@@ -583,6 +590,15 @@ runtime validation, and relevant documentation together.
   When a value moves into a unit's `Environment=`, make sure that unit's task
   notifies whatever a change to the value requires (a reboot for the USB
   gadget, a service restart for HiFiBerry).
+- `smartamp-doctor` fails only for what is absent or broken now. What it reads
+  from history — the WiFi link and the access point's drops
+  (`files/scripts/doctor-network.sh`), and the journal since boot
+  (`files/scripts/doctor-logs.sh`) — is a warning at worst, each with when it
+  last happened. A fault found on a live amp becomes a signature in
+  `doctor-logs.sh` with its section in `docs/troubleshooting.md`; a line every
+  healthy amp logs goes in that script's benign list with the reason beside
+  it. The template passes those scripts what differs by unit as environment,
+  and they branch on nothing else.
 - Run long-lived processes as the restricted `smartamp` service account, not
   root. Grant hardware access through narrow group/udev permissions.
 - Every package entry and non-obvious task needs a nearby comment explaining
@@ -694,7 +710,9 @@ targets are expected to be reachable. Provisioning can reboot a Pi when boot
 overlays change. `make e2e` is the hardware check (`docs/e2e.md`): it moves
 levels and plays sound on the amp, so it is run when the user asks for it,
 never to validate a local change. `make tune LIMIT=<unit>` is the same for the
-echo canceller's measurement, and louder.
+echo canceller's measurement, and louder; `make listen LIMIT=<unit>` is the
+same for speech over music, and needs a second loudspeaker on this computer
+and someone in the room to have placed it.
 
 ## Hardware constraints
 

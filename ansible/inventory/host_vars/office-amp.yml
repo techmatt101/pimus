@@ -24,6 +24,14 @@ hifiberry_board: dac2adcpro
 # over (docs/xvf3800.md). The others follow the default in all.yml once this
 # one has been flashed, re-tuned, and lived with.
 respeaker_firmware_version: "2.1.1"
+# The echo canceller's delay register, re-measured with `make tune` on
+# 2026-11-28, after this unit moved to firmware 2.1.1 and its output became
+# the graph's clock driver. The 184 in all.yml then left the reference 141
+# samples behind the echo, where the canceller cannot use it; 11 puts it 34
+# ahead (docs/xvf3800.md). Which of the two changes moved it is not known
+# until another unit has been tuned with only one of them, so this stays here
+# rather than in all.yml.
+respeaker_sys_delay_samples: 11
 
 # The Stream Deck+ and the names the house knows this amp by.
 streamdeck_enabled: true

@@ -1,7 +1,8 @@
 """Entry point: `smartamp-selftest [options]` runs the tiers;
 `smartamp-selftest observe <what>` watches for an outside stimulus;
 `smartamp-selftest tune` measures the echo canceller and recommends its
-tuning."""
+tuning; `smartamp-selftest listen` measures how well the amp hears a talker
+over its own music."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from .session import Options, Session
 from .tiers import TIER_NAMES, TIERS
 
 if TYPE_CHECKING:
+    from .listen import ListenOptions
     from .tune import TuneOptions
 
 
@@ -60,6 +62,16 @@ def main(argv: list[str] | None = None) -> int:
                       help="leave the recommended registers in place until the array next enumerates")
     tune.add_argument("--force", dest="tune_force", action="store_true",
                       help="tune even while something is playing")
+    listen = subparsers.add_parser(
+        "listen", help="measure speech from a second loudspeaker over the amp's music (as loud as its plan)")
+    listen.add_argument("--plan", type=Path, required=True,
+                        help="the scenes and speech tracks, as tools/e2e/src/listen.mjs writes them")
+    listen.add_argument("--json", dest="listen_json", action="store_true",
+                        help="print the report as JSON")
+    listen.add_argument("--save", type=Path, default=None,
+                        help="a directory to keep each scene's recording in")
+    listen.add_argument("--force", dest="listen_force", action="store_true",
+                        help="test even while something is playing")
     args = parser.parse_args(argv)
 
     config = SelftestConfig.load(args.config)
@@ -67,9 +79,11 @@ def main(argv: list[str] | None = None) -> int:
         print("smartamp-selftest must run as root (sudo) or as the service account", file=sys.stderr)
         return 2
     tuning = args.mode == "tune"
+    listening = args.mode == "listen"
     options = Options(
         silent=bool(args.silent),
-        force=bool(args.force) or (tuning and bool(args.tune_force)),
+        force=(bool(args.force) or (tuning and bool(args.tune_force))
+               or (listening and bool(args.listen_force))),
         restart=bool(args.restart),
         only=_names(args.only),
         skip=_names(args.skip),
@@ -87,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     if tuning:
         return _tune(session, _tune_options(parser, args, options.force),
                      as_json=bool(args.json or args.tune_json))
+    if listening:
+        return _listen(session, parser, args, options.force)
     return _run(session, report, as_json=bool(args.json))
 
 
@@ -161,6 +177,30 @@ def _tune(session: Session, options: TuneOptions, *, as_json: bool) -> int:
         finally:
             session.control.close()
     print(report.render_json() if as_json else report.render_text())
+    return report.exit_code
+
+
+def _listen(session: Session, parser: argparse.ArgumentParser, args: argparse.Namespace,
+            force: bool) -> int:
+    # Like tuning, the one other mode that needs numpy.
+    from .listen import ListenOptions, ListenReport, Plan, run_listen
+
+    try:
+        plan = Plan.load(Path(args.plan))
+    except (OSError, ValueError, KeyError) as error:
+        parser.error(f"--plan: {error}")
+    listen_options: ListenOptions = ListenOptions(plan=plan, force=force, save=args.save)
+    try:
+        session.open()
+    except OSError as error:
+        report = ListenReport.refused(socket.gethostname(),
+                                      f"audio manager socket {session.config.socket}: {error}")
+    else:
+        try:
+            report = run_listen(session, listen_options)
+        finally:
+            session.control.close()
+    print(report.render_json() if bool(args.json or args.listen_json) else report.render_text())
     return report.exit_code
 
 

@@ -34,7 +34,7 @@ own:
   requests on that same socket.
 - `home-assistant/` — the WebSocket `client.mts`, the compressed entity feed
   and `store.mts` cache behind it, `predictions.mts` for the optimistic states
-  a key shows before Home Assistant confirms them, `entity.mts` for reading
+  a key or dial shows until Home Assistant agrees with them, `entity.mts` for reading
   state, and `notifications.mts` for the `smartamp_notify` event automations
   fire.
 - `voice/` — `lva-client.mts` owns the reconnecting Linux Voice Assistant

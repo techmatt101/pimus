@@ -33,8 +33,13 @@ Dependency-free Node; needs `HOME_ASSISTANT_TOKEN` for the Home Assistant
 parts. `e2e/src/tune.mjs` is `make tune`: it runs the package's `tune`
 subcommand on one amp, which measures the echo canceller inside the
 microphone array (`selftest/tune.py`, with the numpy analysis in
-`selftest/analysis.py`) and prints the unit's `host_vars` tuning; both scripts
-share `e2e/src/fleet.mjs`. The tests run on `e2e/.venv`, which `make install`
+`selftest/analysis.py`) and prints the unit's `host_vars` tuning.
+`e2e/src/listen.mjs` is `make listen`: this computer speaks sentences and wake
+phrases (macOS `say`, played with `ffmpeg`) from a second loudspeaker while
+the package's `listen` subcommand plays stereo music through the amp, records
+a microphone beside what the assistant hears, and reports what the canceller
+was worth and how many phrases woke it (`selftest/listen.py`). All three
+scripts share `e2e/src/fleet.mjs`. The tests run on `e2e/.venv`, which `make install`
 or `make test` builds from `e2e/requirements.txt` for numpy. Reports land in
 `e2e/reports/`, ignored by git. See [docs/e2e.md](../docs/e2e.md).
 

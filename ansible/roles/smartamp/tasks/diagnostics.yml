@@ -9,6 +9,20 @@
     group: root
     mode: "0755"
 
+# The doctor's two halves that read history rather than state: the network
+# link and the access point's drops, and what the journal has logged since
+# boot. Plain files rather than part of the template, so make test lints them.
+- name: Install the doctor's network and log checks
+  ansible.builtin.copy:
+    src: "scripts/{{ item }}"
+    dest: "{{ smartamp_app_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - doctor-network.sh
+    - doctor-logs.sh
+
 # What the microphone array declares as its firmware version, for the doctor
 # and for provisioning's firmware check (firmware.yml). Every unit has an
 # array, so every unit gets it.

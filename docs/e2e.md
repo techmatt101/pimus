@@ -249,15 +249,115 @@ reads the suppression straight off the device's own two channels (1 a raw
 microphone, 0 the processed output). Its headroom could only be swept
 acoustically, which the tool does not yet do.
 
+## Listening over music
+
+`make listen LIMIT=<unit> SPEAKER=<output>` answers the question the tuning
+only sets up: with music playing, how well does the amp hear someone speak?
+It needs a second loudspeaker, driven by this computer and stood where a
+person would stand, because speech played through the amp's own speakers is
+the echo its canceller removes. This computer is the talker; the amp plays
+the music and listens.
+
+```sh
+node tools/e2e/src/listen.mjs --list-speakers                      # this computer's outputs
+make listen LIMIT=office-amp SPEAKER="External Headphones" LISTEN_ARGS="--only quiet"   # set the loudspeaker's volume
+make listen LIMIT=office-amp SPEAKER="External Headphones"         # the whole run
+make listen LIMIT=office-amp SPEAKER=3 LISTEN_ARGS="--levels 40,60,80 --music ~/Music/track.flac"
+```
+
+Like `make tune` it is neither a tier nor a pass or a fail, and it takes one
+unit. A default run is six scenes over about six minutes, three of them with
+music from the amp at 60%. It is macOS only: the speech is rendered with
+`say`, and played to the chosen output with `ffmpeg` (`brew install ffmpeg`).
+Nothing on the amp is stopped, because a wake is only a wake with the
+controller and the assistant running; on the Pi it is
+`sudo smartamp-selftest listen --plan <file>`, which needs numpy as `tune`
+does and refuses while something is playing.
+
+**How it measures.** For the run the array's left capture channel, which
+nothing on the amp listens to, is pointed at microphone 0 before the echo
+canceller (mux category 3); the right stays the ASR output the assistant
+hears. Each scene is one recording of both. This computer renders six Harvard
+sentences in four voices onto one track, every utterance at the same level,
+and plays that same track in every scene. The Pi starts recording, prints
+`READY`, and this computer plays; the Pi then finds the track in the
+microphone's recording by cross-correlating the whole of both, which works
+with music well above the speech. Because the words are the same, a scene
+over music can be laid over the quiet room's take of them:
+
+| Column | Is |
+| --- | --- |
+| noise | The level between the utterances: the room when quiet, the music at the microphone and what is left of it at the ASR output otherwise. |
+| speech | The level of the utterances in the quiet take. |
+| SNR | Speech over noise, at the microphone and at the ASR output. The difference between the two is what the canceller was worth, by level. |
+| SDR | Each utterance projected onto the quiet take of it: the ratio of that speech to everything else in the take, music, residual echo, and whatever the processing did to the words. This is the honest one: a canceller that removes the music and half the speech scores well on SNR and badly here. |
+| kept | The gain the quiet take's speech is found at in this take; 0 dB is untouched, negative is speech the canceller ate. |
+| alike | The same comparison as a correlation, 1 being identical. |
+
+Every level is taken in the speech band, 200 to 4000 Hz, so the numbers are
+not `make tune`'s full-band ones: music measured full-band is mostly bass a
+recogniser never weighs. The second quiet scene is the first one again, and
+its SDR is the ceiling: what a repeat of the same words reaches with no music
+at all, the array's own processing not being the same twice.
+
+**The music** is synthetic by default: pink noise pulsing at two beats a
+second at the loudness of mastered music (−14 dBFS), once the same on both
+channels and once as stereo with the side signal 6 dB under the mid
+(`--width 0.5`), about what a pop mix carries. The pair is the point: the
+canceller is sent a mono reference, so the difference between the two rows is
+what stereo playback costs it. `--music <file>` plays a real track instead of
+the stereo row (anything `ffmpeg` reads; it is looped to length and copied to
+the Pi for the run). Music plays for fifteen seconds before a scene is
+recorded, so the canceller is measured adapted to it.
+
+**Wake phrases** are counted in their own scenes: the unit's wake word
+(`voice_assistant_wake_model`, or `--wake "Alexa"`) six times in rotating
+voices, fourteen seconds apart, each followed by "Never mind." so the
+conversation it opens ends on its own and changes nothing in the house. A
+wake is seen as the controller ducking the music, which it does the moment
+the assistant reports one, so the count needs ducking on. A phrase spoken
+into a conversation the one before left open is reported `busy` and not
+counted; a duck with no phrase behind it, in any scene, is listed as a false
+wake. What Home Assistant made of the words after the wake is not read.
+
+| Flag | Does |
+| --- | --- |
+| `--speaker <name or number>` | The output of this computer the second loudspeaker is on (`SPEAKER=` in the make target). |
+| `--levels 40,60` | The music levels to test; each adds a mono, a stereo and a wake scene. |
+| `--width 0.5` | The synthetic stereo programme's side level against its mid, 0 to 1. |
+| `--music <file>` | A real track in place of the synthetic stereo programme. |
+| `--only quiet\|speech\|wake` | One quiet scene (to set the loudspeaker's volume), the speech scenes, or the wake scenes. |
+| `--voices Daniel,Karen` | The `say` voices to rotate through; four of the usual English ones by default. |
+| `--wake "Okay Nabu"`, `--wakes 6` | The phrase, and how many times. |
+| `--no-recordings` | Do not copy the recordings back. |
+| `--force` | Test even while something is playing. |
+| `--dry-run` | Render the tracks and the plan here and stop. |
+
+**Setting it up.** Put the loudspeaker where you would stand, facing the
+array, and set its volume so the speech is about as loud as you would speak
+from there; `--only quiet` is a twenty-second run that reports the level it
+arrived at. The report notes it when the track could not be found in the
+recording at all, which is a loudspeaker that is off, muted, or on another
+output.
+
+The report prints here and is saved in `tools/e2e/reports/` as
+`<unit>-listen-<time>.json` and `.txt`, beside a folder of the same name with
+each scene's recording: a 16 kHz stereo WAV with the microphone on the left
+and what the assistant heard on the right, which is the quickest way to hear
+what a number means.
+
 ## What stays manual
 
 - Speech quality, pops, and anything you would judge by ear.
 - Ring colours and deck faces, which need eyes or a camera; the playground
   covers their logic.
-- Waking the assistant acoustically. A recorded wake phrase played through the
-  amp's own speaker is exactly what its echo canceller removes, so it is not a
-  fair test; the announcement check proves the satellite path without the
-  wake word, and `docs/xvf3800.md` records how the wake word was measured.
+- Waking the assistant with your own voice. `make listen` counts wakes from a
+  second loudspeaker and synthetic voices, which is repeatable but is not
+  you; a recorded wake phrase played through the amp's own speaker is
+  exactly what its echo canceller removes, so `make e2e` does not try. The
+  announcement check proves the satellite path without the wake word.
+- What Home Assistant transcribes after a wake: `make listen` measures the
+  audio the recogniser is sent, not the text it returns.
 - Sleep and wake, which the deck's presence entity drives on a timer measured
   in minutes; the hardware tier confirms the port controls are writable and
   the recovery tier confirms the devices are reopened.

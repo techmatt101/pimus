@@ -12,6 +12,28 @@ you can distinguish a past transient from a currently broken endpoint. It
 reports only what that unit is configured for, so a deck-less amp is not asked
 about a deck.
 
+Two of its sections read history rather than state, and only ever warn:
+
+- **Network** says what the amp is connected through and, on WiFi, the network,
+  band and signal level. It warns below -75 dBm, and when the access point has
+  dropped the amp three or more times in the last hour, with the reason codes,
+  the spacing, and when it last happened.
+- **Logs since boot** names the faults it knows by their signature in the
+  journal — a service systemd had to restart, Sendspin falling out of step,
+  the controller losing the network or Home Assistant, USB devices leaving the
+  bus, under-voltage, a process killed for memory, storage errors, an unclean
+  shutdown — each with when it last happened and where to read next. Whatever
+  else the amp's services logged as a warning or an error is then counted by
+  what it said, most frequent first, so a fault nobody has met before is still
+  a line in the report. A `NOTE` is something worth knowing that is expected
+  on that unit, such as devices leaving the bus on an amp whose sleep cuts USB
+  power.
+
+Both are plain scripts beside the doctor (`doctor-network.sh` and
+`doctor-logs.sh` in `ansible/roles/smartamp/files/scripts/`). A fault met on a
+live amp that the doctor did not name belongs in `doctor-logs.sh` as a
+signature, with its section here.
+
 From the control computer, `make doctor` runs it on every amp at once, or
 `make doctor LIMIT=kitchen-amp` on one. The examples below use `office-amp`;
 substitute the unit you are chasing.
@@ -269,6 +291,35 @@ created with `monitor.channel-volumes=false` to prevent exactly that; confirm it
 sudo -u smartamp XDG_RUNTIME_DIR=/run/user/$(id -u smartamp) \
   pactl list sinks | grep -B 20 smartamp_music | grep -i monitor.channel-volumes
 ```
+
+## Music stops and starts every minute or two
+
+Silence for a few seconds, then the music carries on, while every service stays up. Look at the network before the
+audio stack: Sendspin plays to the server's clock, and a WiFi drop leaves it too far behind to catch up, so it logs
+`Sync error … ms too large; scheduling reanchor` and starts again. `sudo smartamp-doctor` counts both halves: the
+access point's drops under **Network**, and Sendspin's restarts under **Logs since boot**. To see them line up, put the
+two logs side by side:
+
+```sh
+sudo journalctl -b -u wpa_supplicant -u smartamp-sendspin | grep -E 'DISCONNECTED|ASSOC-REJECT|reanchor|Stream started'
+```
+
+A reanchor a few seconds after each `CTRL-EVENT-DISCONNECTED` is the link, not the amp. The reason code says whose
+doing it is: `reason=34` with no `locally_generated=1` is the access point dropping the Pi, and drops at an even
+interval (96 seconds on the office amp) are a router policy rather than chance. That amp had been joined to a network
+its router did not want it on; it hopped between the 2.4 and 5 GHz radios of one access point and was put off each
+in turn. Pinning the band stopped the hopping and not the drops; joining the network the router expected stopped both.
+
+The WiFi profile is Raspberry Pi Imager's, kept by NetworkManager through netplan, and nothing in this repository
+writes it. Change it on the Pi, where `band bg` holds a unit to 2.4 GHz:
+
+```sh
+nmcli -f NAME,DEVICE connection show --active
+sudo nmcli connection modify <profile> 802-11-wireless.band bg
+tail -1 /proc/net/wireless
+```
+
+A level near -80 dBm in that last line is a weak link whatever the network, and a Pi 4 has an Ethernet socket.
 
 ## Music crackles or pops every few seconds
 

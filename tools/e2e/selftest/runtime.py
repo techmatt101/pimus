@@ -143,13 +143,6 @@ class Runtime:
         )
         return result.stdout if result.returncode == 0 else ""
 
-    def unit_properties(self, unit: str, *names: str) -> dict[str, str]:
-        arguments = [argument for name in names for argument in ("-p", name)]
-        result = self.run("systemctl", "show", unit, *arguments)
-        if result.returncode != 0:
-            return {}
-        return _key_values(result.stdout, "=")
-
     def journal_since_start(self, unit: str) -> str | None:
         """The unit's log lines from its current start; None when it has none."""
         result = self.run("systemctl", "show", "-p", "InvocationID", "--value", unit)

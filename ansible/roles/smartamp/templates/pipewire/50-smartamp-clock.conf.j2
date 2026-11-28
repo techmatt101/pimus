@@ -1,5 +1,12 @@
 # Bound audio deadlines independently of each client's requested latency.
 # 512 frames at 48 kHz is 10.67 ms. Larger client requests remain possible.
+#
+# The rate is fixed, with no allowed-rates beside it, on purpose: music, the
+# assistant's voice, the USB sound card and the echo reference share this one
+# graph, a rate switch re-opens the HiFiBerry (a click on the speakers), and
+# the echo canceller's measured buffers are counted in 48 kHz frames. A 44.1 kHz
+# stream is resampled here instead, which is why Music Assistant is told to
+# send 48 kHz (docs/configuration.md, Audio).
 context.properties = {
     default.clock.rate = 48000
     default.clock.quantum = {{ smartamp_audio_quantum }}

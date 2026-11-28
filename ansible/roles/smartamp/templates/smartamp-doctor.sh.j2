@@ -39,6 +39,11 @@ swapon --show=NAME --noheadings 2>/dev/null | grep -q . \
     || pass 'No swap configured and none active'
 {% endif %}
 
+{# What the amp is connected through, how strongly, and whether the access
+   point keeps dropping it. A plain script beside this one, so it is linted. #}
+heading 'Network'
+{{ (smartamp_app_dir ~ '/doctor-network.sh') | quote }}
+
 heading 'ALSA hardware'
 printf 'HiFiBerry board: %s\n' '{{ smartamp_hifiberry_caps.label }}'
 aplay -l || true
@@ -248,13 +253,12 @@ systemctl is-active --quiet {{ service }}.service && pass '{{ service }} is acti
 systemctl is-active --quiet smartamp-controller.service && pass 'smartamp-controller is active' || fail 'smartamp-controller is not active'
 {% endif %}
 
-heading 'Recent errors'
-journalctl -p warning -b --no-pager -n 30 \
-    -u smartamp-hifiberry \
-    -u smartamp-audio-manager \
-    -u smartamp-audio-inputs \
-    -u smartamp-sendspin \
-    -u smartamp-voice-assistant \
-    -u smartamp-controller || true
+{# What went wrong since boot and has since recovered, which the checks above
+   cannot see. The script is told which units this amp runs, and whether its
+   sleep cuts USB power, so devices leaving the bus are not read as a fault. #}
+heading 'Logs since boot'
+SMARTAMP_UNITS={{ (doctor_services + (['smartamp-controller'] if smartamp_controller_enabled | bool else [])) | join(' ') | quote }} \
+SMARTAMP_USB_SLEEP={{ '1' if (streamdeck_enabled and smartamp_sleep_usb_power_off) else '0' }} \
+    {{ (smartamp_app_dir ~ '/doctor-logs.sh') | quote }}
 
 exit "$FAILED"
