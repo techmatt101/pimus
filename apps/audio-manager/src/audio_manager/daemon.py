@@ -33,6 +33,15 @@ from .state import SavedState
 
 LOG = logging.getLogger(__name__)
 
+# How long a rebuilt output stays shut for the inputs app before it is opened
+# regardless. On a HiFiBerry with an ADC, opening the capture side makes the
+# kernel reconfigure the DAC's clocks while it plays (hifiberry_dacplusadcpro
+# runs the DAC's hw_params for a capture stream too), which is silent into a
+# muted output and a pop into music. So the aux capture is started behind the
+# guard, and the guard waits for it; but never for long, because an inputs
+# app that has died must not be able to keep the amp silent.
+INPUT_HOLD_SECONDS = 3.0
+
 # Failures that mean the graph moved under us or a helper is missing: log them
 # and try again on the next pass rather than terminating the daemon.
 GRAPH_ERRORS = (subprocess.SubprocessError, json.JSONDecodeError, RuntimeError, OSError)
@@ -72,6 +81,11 @@ class AudioManager:
         self.idle = IdleTracker(config.idle_teardown_seconds)
 
         self.leases = Leases()
+        # Whether the inputs app has spoken since this daemon started. Until
+        # it has, a unit that runs one cannot tell "no input is starting"
+        # from "the inputs app has not connected yet".
+        self.inputs_checked_in = False
+        self._input_hold_began: float | None = None
         self.commands = CommandHandler(self, self.leases)
         self.control = ControlServer(
             socket_path, self.selector, self.commands, self._reconcile_and_broadcast
@@ -264,7 +278,14 @@ class AudioManager:
         self.modules.drop_released()
         sink = self.output.prepare()
         self.ceiling.read()
+        was_idle = self.idle.idle
         idle = self.idle.update(self._audio_active())
+        if was_idle and not idle:
+            # Said before the rebuild rather than after it: the inputs app
+            # starts its capture on this word, and what it starts now is up
+            # by the time the bridges are, instead of that much later.
+            self._publish()
+            self.broadcast_state()
         self._book_idle_teardown()
         self._reconcile_graph(sink, idle)
         settled = self.music_bus.settled and self.voice_bus.settled
@@ -272,13 +293,42 @@ class AudioManager:
             self.schedule.retry(time.monotonic())
             for bus in (self.music_bus, self.voice_bus):
                 bus.hold_until_settled(self.output.guarded)
-        self.output.settle(settled)
+        opening = settled and not self._waiting_for_inputs()
+        self.output.settle(opening)
         # Only once the guard has lifted: a fresh bridge is silent while the
         # output unmutes, and the fade is what brings the music in.
-        if settled:
+        if opening:
             self.music_bus.fade_in()
             self.voice_bus.fade_in()
         self._publish()
+
+    def _waiting_for_inputs(self) -> bool:
+        """Whether a guarded output stays shut a little longer for the inputs
+        app: while it holds the output, or, on a unit that runs one, until it
+        has first been heard from. The hold only ever delays lifting a guard
+        that is already up; it never takes one, so nothing playing is cut."""
+        wanted = self.leases.output_held or (
+            self.config.await_inputs and not self.inputs_checked_in
+        )
+        # An idle graph has no input coming: the app holds the output through
+        # the whole of a quiet spell so that the hold is there before a wake.
+        if not (self.output.guarded and wanted) or self.idle.idle:
+            self._input_hold_began = None
+            return False
+        now = time.monotonic()
+        if self._input_hold_began is None:
+            self._input_hold_began = now
+            LOG.info("Holding the output shut for the inputs")
+        remaining = self._input_hold_began + INPUT_HOLD_SECONDS - now
+        if remaining <= 0:
+            LOG.warning(
+                "Opening the output without the inputs: no release in %.0fs",
+                INPUT_HOLD_SECONDS,
+            )
+            self._input_hold_began = None
+            return False
+        self.schedule.book(now, remaining)
+        return True
 
     def _book_idle_teardown(self) -> None:
         # Booked by the pass that measured it, not tested by the loop: a pass

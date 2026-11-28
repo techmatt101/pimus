@@ -105,7 +105,9 @@ pass runs: an event's debounced booking, the retry after a failed pass, and
 the safety resync behind both. `modules.py` tracks the
 PipeWire modules the manager creates. `fades.py` advances gain ramps on selector
 deadlines so controls can interrupt them and removed streams cannot receive stale
-writes. `state.py` stores requested levels, music
+writes. `glide.py` is the other kind of move: a bridge's level taken to a new
+value by PipeWire's own sample-level ramp, written through `system/pw_cli.py`,
+which is what a turn of the volume dial uses. `state.py` stores requested levels, music
 mute, and source settings on clean exit and restores them before playback starts.
 The service keeps this file under `/run`, so a reboot uses inventory defaults.
 
@@ -118,6 +120,9 @@ and tagged `smartamp.source=<name>`. The USB input gates its loopback on the
 computer actually streaming and keeps the gadget mixer agreed with the bus's
 public volume register; the aux input runs while the manager reports the graph
 awake. It holds no trim and no toggle — those are the manager's — and serves
-no socket; it publishes a status file the doctor reads. It is deployed only on
+no socket; it publishes a status file the doctor reads. `manager_link.py` is
+its connection to the manager's socket: the hold that keeps a rebuilt output
+shut until the aux capture is running, and the manager's broadcasts as its
+cue to look. It is deployed only on
 a unit with an input. The separate root gadget setup service still creates the
 UAC2 peripheral at boot. See [audio inputs](../docs/audio-inputs.md).

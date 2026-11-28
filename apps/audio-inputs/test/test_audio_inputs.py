@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 from contextlib import ExitStack
+import selectors
+import socket
 import sys
 import tempfile
 import unittest
@@ -21,6 +23,7 @@ from audio_inputs.inputs.capture import CaptureInput
 from audio_inputs.inputs.usb_gadget import UsbGadgetInput
 from audio_inputs.inputs.usb_volume import UsbVolumeSync
 from audio_inputs.loopback import Loopback
+from audio_inputs.manager_link import ManagerLink
 
 
 def node(name: str, index: int, percent: int = 40, muted: bool = False) -> graph.Node:
@@ -329,6 +332,30 @@ class CaptureInputTests(InputTestCase):
         self.play.assert_not_called()
         self.halt.assert_called()
 
+    def test_the_output_is_held_until_the_device_is_running_not_just_listed(self) -> None:
+        # Opening this card's capture side disturbs what its DAC is playing,
+        # so the hold is there through an idle spell, before any wake...
+        self.source["state"] = "SUSPENDED"
+        self.entry.reconcile(self.sink, awake=False)
+        self.assertTrue(self.entry.holds_output)
+        # ...and stays while the loopback is on its way up: its stream is in
+        # the graph before PipeWire has opened the device beneath it.
+        self.entry.reconcile(self.sink, awake=True)
+        self.assertTrue(self.entry.holds_output)
+        self.entry._loopback.ready = True
+        self.entry.reconcile(self.sink, awake=True)
+        self.assertTrue(self.entry.holds_output)
+        self.assertIsNotNone(self.entry.retry_seconds)
+        self.source["state"] = "RUNNING"
+        self.entry.reconcile(self.sink, awake=True)
+        self.assertFalse(self.entry.holds_output)
+        self.assertIsNone(self.entry.retry_seconds)
+        # A card that is not there is nothing to wait for.
+        self.listings["sources"] = []
+        self.view.invalidate()
+        self.entry.reconcile(self.sink, awake=True)
+        self.assertFalse(self.entry.holds_output)
+
     def test_a_parked_card_is_only_activated_while_awake(self) -> None:
         self.listings["sources"] = []
         self.listings["cards"] = [{"name": "adc_card", "description": "HiFiBerry", "active_profile": "off", "profiles": {"off": {}, "pro-audio": {}}}]
@@ -338,6 +365,64 @@ class CaptureInputTests(InputTestCase):
             self.entry.reconcile(self.sink, awake=True)
         activate.assert_called_once_with("adc_card", "pro-audio")
         self.play.assert_not_called()
+
+
+class ManagerLinkTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "manager.sock"
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(self.server.close)
+        self.server.bind(str(self.path))
+        self.server.listen()
+        self.selector = selectors.DefaultSelector()
+        self.addCleanup(self.selector.close)
+        self.events = mock.Mock()
+        self.link = ManagerLink(self.path, self.selector, self.events)
+        self.addCleanup(self.link.close)
+
+    def accept(self) -> socket.socket:
+        connection, _ = self.server.accept()
+        connection.settimeout(1)
+        self.addCleanup(connection.close)
+        return connection
+
+    def pump(self) -> None:
+        for key, _ in self.selector.select(1):
+            key.data()
+
+    def test_the_hold_is_said_once_per_change_and_again_to_every_new_manager(self) -> None:
+        held = b'{"command": "set-output-hold", "active": true}\n'
+        released = b'{"command": "set-output-hold", "active": false}\n'
+        # Decided before there is anyone to tell: said on connecting.
+        self.link.hold(True)
+        self.link.tick()
+        manager = self.accept()
+        self.assertEqual(manager.recv(4096), held)
+        self.events.assert_called_once_with()
+        self.link.hold(True)
+        self.link.hold(False)
+        self.assertEqual(manager.recv(4096), released)
+        # Anything the manager says is a reason to look at its status now.
+        self.events.reset_mock()
+        manager.sendall(b'{"event": "state"}\n')
+        self.pump()
+        self.events.assert_called_once_with()
+        # The lease died with the connection, so a new one states it again.
+        manager.close()
+        self.pump()
+        with mock.patch("audio_inputs.manager_link.time.monotonic", return_value=1e9):
+            self.link.tick()
+        self.assertEqual(self.accept().recv(4096), released)
+
+    def test_a_manager_that_is_not_there_is_tried_again_later(self) -> None:
+        self.server.close()
+        self.path.unlink()
+        with mock.patch("audio_inputs.manager_link.time.monotonic", return_value=50.0):
+            self.link.tick()
+            self.link.hold(True)
+        self.events.assert_not_called()
 
 
 class DaemonTests(unittest.TestCase):
@@ -386,6 +471,15 @@ class DaemonTests(unittest.TestCase):
         self.daemon.reconcile()
         for reconcile in self.reconciles.values():
             self.assertEqual(reconcile.call_args, mock.call(self.sink, False))
+
+    def test_the_output_is_held_while_any_input_asks_for_it(self) -> None:
+        aux = type(self.daemon.inputs["aux"])
+        with mock.patch.object(self.daemon.manager, "hold") as hold:
+            with mock.patch.object(aux, "holds_output", new_callable=mock.PropertyMock, return_value=True):
+                self.daemon.reconcile()
+            hold.assert_called_once_with(True)
+            self.daemon.reconcile()
+            self.assertEqual(hold.call_args, mock.call(False))
 
     def test_an_unpublished_or_missing_bus_gives_the_inputs_nothing_to_play_into(self) -> None:
         # Until a fresh manager has seeded the bus nothing may play into it,

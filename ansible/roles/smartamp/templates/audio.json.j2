@@ -42,6 +42,10 @@
   },
   "resync_seconds": 900,
   "idle_teardown_seconds": {{ smartamp_idle_teardown_seconds | int }},
+{# A unit with a local input runs the inputs app, which holds a rebuilt output
+     shut until its capture has started. The first unmute after the manager
+     starts waits to hear from it, since it may not have connected yet. #}
+  "await_inputs": {{ smartamp_audio_inputs_enabled | bool | to_json }},
 {# The mixer's channels. The manager is a mixer and nothing more: it knows
      these names, holds each one's trim (and, for a source with an enabled
      key, its on/off) on whatever streams play into the music bus under that

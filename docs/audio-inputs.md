@@ -43,6 +43,7 @@ listed, so an Amp100 with no gadget gets no inputs unit at all.
 {
   "sink_name": "smartamp_music",
   "audio_status": "/run/user/999/smartamp-audio-status.json",
+  "audio_socket": "/run/user/999/smartamp-audio.sock",
   "latency_ms": 20,
   "inputs": {
     "usb": {"kind": "usb_gadget", "match": "UAC2Gadget"},
@@ -53,7 +54,17 @@ listed, so an Amp100 with no gadget gets no inputs unit at all.
 
 The app waits for the manager to publish the music bus in a fresh status file
 before it plays anything, and reads that same file to learn when the graph is
-idle. It publishes its own status to `smartamp-audio-inputs-status.json`:
+idle. It also keeps a connection to the manager's control socket
+(`manager_link.py`), for two things. Whatever the manager broadcasts arrives
+there, which is the app's cue to read the status file now rather than at its
+next look, so a wake reaches it as the manager begins to rebuild. And the aux
+input holds the output shut on it: on the DAC2 ADC Pro, opening the capture
+side makes the kernel reconfigure the DAC's clocks, a pop if music is already
+playing, so the app holds `set-output-hold` from the moment the graph goes
+idle until PipeWire reports the capture node running, and the manager keeps
+its rebuild mute on until then ([architecture](architecture.md)). An input
+says whether it needs that through `holds_output`; the USB gadget is another
+card and does not. It publishes its own status to `smartamp-audio-inputs-status.json`:
 
 ```json
 {

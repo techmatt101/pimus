@@ -5,7 +5,9 @@ from __future__ import annotations
 # pyright: reportPrivateUsage=false
 
 import json
+import re
 import socket
+import subprocess
 from typing import Any
 from unittest import mock
 
@@ -16,8 +18,10 @@ from test_audio_manager import (
     fake_run,
     volume_writes,
 )
-from smartamp_audio import graph
+from smartamp_audio import graph, process, volume
 from smartamp_audio.status import write as write_status
+from audio_manager import glide
+from audio_manager.system import pw_cli
 
 
 def stereo(left: int, right: int) -> graph.Node:
@@ -173,6 +177,9 @@ class RebuildSafetyTests(ManagerTestCase):
         self.publish_stream = True
         self.fail_gain = False
         self.fail_unmute = False
+        self.fail_ramp = False
+        # The half of the bridge's level pactl cannot see.
+        self.master = 1.0
         patches = [
             self._patched_graph(self.listings, self.run_command),
             mock.patch("smartamp_audio.status.write"),
@@ -192,6 +199,16 @@ class RebuildSafetyTests(ManagerTestCase):
     def run_command(self, *args: str, check: bool = True) -> Any:
         self.calls.append(args)
         command = args[1]
+        if args[0] == "pw-cli":
+            props = args[4]
+            if self.fail_ramp and "volumeRampSamples" in props:
+                raise RuntimeError("ramp write failed")
+            if levels := re.search(r"channelVolumes: \[([\d.]+)", props):
+                percent = round(float(levels[1]) ** (1 / 3) * 100)
+                self.stream.update(stereo(percent, percent))
+            if master := re.search(r"(?<![A-Za-z])volume: ([\d.]+)", props):
+                self.master = float(master[1])
+            return completed(*args)
         if command == "load-module":
             if args[2] == "module-null-sink":
                 self.listings["modules"].append(
@@ -363,6 +380,302 @@ class RebuildSafetyTests(ManagerTestCase):
             self.assertEqual(
                 json.loads(self.manager.status_path.read_text())["sink"], "hifiberry"
             )
+
+    def _name_the_bridge(self) -> None:
+        """Give the bridge the PipeWire id a ramped move is written to, and
+        bring it up to the startup level."""
+        self.stream["properties"]["object.id"] = "77"
+        self.manager.reconcile()
+        self.finish_fades(self.manager)
+        self.assertTrue(graph.volume_is(self.stream, 10))
+        self.calls.clear()
+
+    def _bridge_writes(self) -> list[str]:
+        """What was written to the bridge, in order: the Props objects sent
+        to PipeWire, or a pactl percent."""
+        return [
+            call[4] if call[0] == "pw-cli" else call[3]
+            for call in self.calls
+            if call[:3] == ("pw-cli", "set-param", "77")
+            or call[:3] == ("pactl", "set-sink-input-volume", "51")
+        ]
+
+    @staticmethod
+    def _pair(percent: int, master: float) -> str:
+        level = f"{volume.gain(percent):.9f}"
+        return f"{{ channelVolumes: [{level}, {level}], volume: {master:.9f} }}"
+
+    @staticmethod
+    def _ramp(master: float) -> str:
+        return (
+            f"{{ volume: {master:.9f}, volumeRampSamples: {glide.RAMP_SAMPLES},"
+            f" volumeRampStepSamples: {glide.STEP_SAMPLES} }}"
+        )
+
+    def test_a_level_move_on_a_playing_bridge_is_ramped_and_leaves_the_master_at_rest(
+        self,
+    ) -> None:
+        self._name_the_bridge()
+        # Each move here stands on its own, a second after the last.
+        clock = iter(range(1000, 2000))
+        self.manager.music_bus._clock = lambda: float(next(clock))
+        with mock.patch("audio_manager.glide.time.sleep") as sleep:
+            # Up a detent: the pair is swapped so the sound has not moved,
+            # then the master ramps the sound to its new level.
+            self.manager.set_music_volume(15)
+            self.assertEqual(
+                self._bridge_writes(),
+                [self._pair(15, volume.gain(10) / volume.gain(15)), self._ramp(1.0)],
+            )
+            self.assertTrue(graph.volume_is(self.stream, 15))
+            self.assertEqual(self.master, 1.0)
+
+            # Down a detent is the same two writes, the master above 1 for
+            # as long as the ramp lasts.
+            self.calls.clear()
+            self.manager.set_music_volume(10)
+            self.assertEqual(
+                self._bridge_writes(),
+                [self._pair(10, volume.gain(15) / volume.gain(10)), self._ramp(1.0)],
+            )
+
+            # To nothing there is no ratio to start from: the master ramps
+            # down, the ramp is waited out, and only then is the pair swapped.
+            self.calls.clear()
+            sleep.reset_mock()
+            self.manager.set_music_mute(True)
+            self.assertEqual(self._bridge_writes(), [self._ramp(0.0), self._pair(0, 1.0)])
+            self.assertIn(mock.call(glide.SETTLE_SECONDS), sleep.call_args_list)
+            self.assertTrue(graph.volume_is(self.stream, 0))
+
+            self.calls.clear()
+            self.manager.set_music_mute(False)
+            self.assertEqual(self._bridge_writes(), [self._pair(10, 0.0), self._ramp(1.0)])
+
+            # A long way down would need more master than PipeWire allows,
+            # so it goes the way a mute does.
+            self.manager.set_music_volume(60)
+            self.calls.clear()
+            self.manager.set_music_volume(20)
+            self.assertEqual(
+                self._bridge_writes(),
+                [self._ramp(volume.gain(20) / volume.gain(60)), self._pair(20, 1.0)],
+            )
+        self.assertTrue(graph.volume_is(self.stream, 20))
+        self.assertEqual(self.master, 1.0)
+        self.assertEqual(self.manager.music_bus.gain_applied, 20)
+        # The level pactl shows is the level held, so a pass finds nothing to do.
+        self.calls.clear()
+        self.manager.reconcile()
+        self.assertEqual(self._bridge_writes(), [])
+
+    def test_a_dial_being_spun_is_written_whole_and_only_a_move_on_its_own_is_ramped(
+        self,
+    ) -> None:
+        self._name_the_bridge()
+        now = {"at": 100.0}
+        self.manager.music_bus._clock = lambda: now["at"]
+        self.manager.set_music_volume(15)
+        self.assertEqual(len(self._bridge_writes()), 2)
+        # The next detents arrive as fast as the amp can take them: one
+        # process each, the way the dial was before there was a ramp.
+        for percent in (20, 25, 20, 0, 30):
+            now["at"] += 0.1
+            self.calls.clear()
+            self.manager.set_music_volume(percent)
+            self.assertEqual(self._bridge_writes(), [f"{percent}%"])
+            self.assertTrue(graph.volume_is(self.stream, percent))
+        # The dial rests, and the next detent is on its own again.
+        now["at"] += 0.4
+        self.calls.clear()
+        self.manager.set_music_volume(35)
+        self.assertEqual(
+            self._bridge_writes(),
+            [self._pair(35, volume.gain(30) / volume.gain(35)), self._ramp(1.0)],
+        )
+        self.assertEqual(self.master, 1.0)
+
+    def test_a_ramped_move_that_fails_part_way_is_put_right_by_the_next_pass(self) -> None:
+        self._name_the_bridge()
+        self.fail_ramp = True
+        with self.assertLogs("audio_manager.daemon", level="WARNING"):
+            self.manager.set_music_volume(15)
+        # The pair was swapped and the ramp never ran: pactl shows the new
+        # level while the room still hears the old one.
+        self.assertTrue(graph.volume_is(self.stream, 15))
+        self.assertNotEqual(self.master, 1.0)
+        self.fail_ramp = False
+        self.calls.clear()
+        with self.assertLogs("audio_manager.buses.bus", level="WARNING"):
+            self.manager.reconcile()
+        self.assertEqual(self._bridge_writes(), ["{ volume: 1.000000000 }"])
+        self.assertEqual(self.master, 1.0)
+        self.assertEqual(self.manager.music_bus.gain_applied, 15)
+
+    def test_an_idle_bridge_is_parked_at_nothing_and_the_next_one_wakes_without_a_write(
+        self,
+    ) -> None:
+        self.manager = self.make_manager(
+            {
+                "startup_volume_percent": 10,
+                "idle_teardown_seconds": 60,
+                "music_bus": {"enabled": True, "sink_name": "background"},
+            }
+        )
+        self._name_the_bridge()
+        self.manager.idle.expire()
+        self.manager.reconcile()
+        # Parked before the unload, so what WirePlumber remembers of this
+        # bridge, and gives the next one, is silence.
+        self.assertEqual(self._bridge_writes(), [self._pair(0, 1.0)])
+        parked = self.calls.index(("pw-cli", "set-param", "77", "Props", self._pair(0, 1.0)))
+        self.assertLess(parked, self.calls.index(("pactl", "unload-module", "50")))
+
+        self.listings["modules"] = [
+            module for module in self.listings["modules"] if module["index"] != 50
+        ]
+        self.listings["sink-inputs"].clear()
+        self.calls.clear()
+        self.manager.notice_voice_activity()
+        self.manager.reconcile()
+        loaded = next(
+            index for index, call in enumerate(self.calls)
+            if call[1:3] == ("load-module", "module-loopback")
+        )
+        unmuted = self.calls.index(("pactl", "set-sink-mute", "hifiberry", "0"))
+        # Born at nothing: nothing is written to it until the fade that
+        # follows the unmute.
+        self.assertFalse(
+            any(
+                call[0] == "pw-cli" or call[1] == "set-sink-input-volume"
+                for call in self.calls[loaded:unmuted]
+            )
+        )
+        self.finish_fades(self.manager)
+        self.assertTrue(graph.volume_is(self.stream, 10))
+
+    def test_a_held_output_stays_shut_until_the_inputs_app_lets_go(self) -> None:
+        inputs = mock.Mock()
+        self.manager.commands.apply(inputs, {"command": "set-output-hold", "active": True})
+        with mock.patch("audio_manager.daemon.time.monotonic", return_value=100.0):
+            self.manager.reconcile()
+        # Everything is ready but the input: the mute stays, the bridge
+        # stays silent with no fade begun, and a pass is booked for the
+        # moment the hold lapses.
+        self.assertTrue(self.sink["mute"])
+        self.assertTrue(graph.volume_is(self.stream, 0))
+        self.assertIsNone(self.manager.fades.deadline())
+        self.assertEqual(self.manager.schedule.booked, 103.0)
+        # Letting go runs the pass that opens it, there and then.
+        _, reconcile_now = self.manager.commands.apply(
+            inputs, {"command": "set-output-hold", "active": False}
+        )
+        self.assertTrue(reconcile_now)
+        self.manager.reconcile()
+        self.assertFalse(self.sink["mute"])
+        self.finish_fades(self.manager)
+        self.assertTrue(graph.volume_is(self.stream, 10))
+
+    def test_a_hold_never_lasts_past_its_limit_or_its_connection(self) -> None:
+        inputs = mock.Mock()
+        self.manager.commands.apply(inputs, {"command": "set-output-hold", "active": True})
+        with mock.patch("audio_manager.daemon.time.monotonic", return_value=100.0):
+            self.manager.reconcile()
+        self.assertTrue(self.sink["mute"])
+        with mock.patch("audio_manager.daemon.time.monotonic", return_value=103.1):
+            with self.assertLogs("audio_manager.daemon", level="WARNING"):
+                self.manager.reconcile()
+        self.assertFalse(self.sink["mute"])
+
+        # A client that dies holding it lets go like any other lease.
+        self._restart_manager_holding(inputs)
+        self.assertTrue(self.sink["mute"])
+        with mock.patch("audio_manager.daemon.time.monotonic", return_value=200.5):
+            self.manager.commands.client_gone(inputs)
+        self.assertEqual(self.manager.schedule.booked, 200.5)
+        self.manager.reconcile()
+        self.assertFalse(self.sink["mute"])
+
+    def test_the_first_unmute_waits_to_hear_from_an_inputs_app_the_unit_runs(self) -> None:
+        self.manager = self.make_manager(
+            {
+                "startup_volume_percent": 10,
+                "await_inputs": True,
+                "music_bus": {"enabled": True, "sink_name": "background"},
+            }
+        )
+        self.manager.reconcile()
+        self.assertTrue(self.sink["mute"])
+        # Saying it holds nothing is still being heard from.
+        _, reconcile_now = self.manager.commands.apply(
+            mock.Mock(), {"command": "set-output-hold", "active": False}
+        )
+        self.assertTrue(reconcile_now)
+        self.manager.reconcile()
+        self.assertFalse(self.sink["mute"])
+
+    def test_a_wake_is_published_before_the_rebuild_so_the_inputs_start_alongside_it(
+        self,
+    ) -> None:
+        self.manager = self.make_manager(
+            {
+                "startup_volume_percent": 10,
+                "idle_teardown_seconds": 60,
+                "music_bus": {"enabled": True, "sink_name": "background"},
+            }
+        )
+        self.manager.reconcile()
+        self.finish_fades(self.manager)
+        self.manager.idle.expire()
+        self.manager.reconcile()
+        self.listings["modules"] = [
+            module for module in self.listings["modules"] if module["index"] != 50
+        ]
+        self.listings["sink-inputs"].clear()
+        self.calls.clear()
+        published: list[tuple[bool, bool]] = []
+
+        def write(_: Any, document: dict[str, Any]) -> None:
+            loaded = any(call[1:3] == ("load-module", "module-loopback") for call in self.calls)
+            published.append((document["idle"], loaded))
+
+        self.manager.notice_voice_activity()
+        with mock.patch("smartamp_audio.status.write", side_effect=write), mock.patch.object(
+            self.manager.control, "broadcast"
+        ) as broadcast:
+            self.manager.reconcile()
+            # Awake is said, to the file and to every client, while the
+            # bridges are still down; the pass then publishes what it built.
+            self.assertEqual(published, [(False, False), (False, True)])
+            self.assertFalse(broadcast.call_args.args[0]["idle"])
+
+    def test_a_hold_does_not_cut_an_open_output_or_keep_the_graph_awake(self) -> None:
+        self.manager.reconcile()
+        self.finish_fades(self.manager)
+        self.manager.commands.apply(mock.Mock(), {"command": "set-output-hold", "active": True})
+        self.manager.reconcile()
+        self.assertFalse(self.sink["mute"])
+        self.assertTrue(graph.volume_is(self.stream, 10))
+        self.assertFalse(self.manager._audio_active())
+
+    def _restart_manager_holding(self, inputs: Any) -> None:
+        self.listings["modules"].clear()
+        self.listings["sink-inputs"].clear()
+        self.listings["sinks"][:] = [self.sink]
+        self.listings["sources"].clear()
+        self.stream.update(stereo(100, 100))
+        self.manager = self._make_manager()
+        self.manager.commands.apply(inputs, {"command": "set-output-hold", "active": True})
+        with mock.patch("audio_manager.daemon.time.monotonic", return_value=200.0):
+            self.manager.reconcile()
+
+    def test_pw_cli_saying_it_failed_is_a_failure_whatever_it_exits_with(self) -> None:
+        refused = subprocess.CompletedProcess(
+            (), 0, stdout="", stderr="Error: \"set-param: unknown global '77'\"\n"
+        )
+        with mock.patch.object(process, "run", return_value=refused):
+            with self.assertRaisesRegex(RuntimeError, "unknown global"):
+                pw_cli.set_master(77, 1.0)
 
     def _restart_manager(self) -> None:
         self.manager = self._make_manager()

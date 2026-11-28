@@ -14,6 +14,7 @@ from smartamp_audio import monitors, status
 from smartamp_audio.graph import Graph
 from .config import InputsConfig
 from .inputs import create
+from .manager_link import ManagerLink
 
 
 LOG = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ class AudioInputs:
             for entry in self.inputs.values()
             for monitor in entry.watch(self.selector, self.schedule)
         ]
+        self.manager = ManagerLink(config.audio_socket, self.selector, self.schedule)
         self._next_reconcile = 0.0
         # Whether the listings held from the last pass can still be trusted.
         self._graph_moved = True
@@ -83,6 +85,7 @@ class AudioInputs:
                 if time.monotonic() >= self._next_reconcile:
                     self.safe_reconcile()
                 self.graph_events.tick()
+                self.manager.tick()
                 for monitor in self.monitors:
                     monitor.tick()
                 timeout = max(0.0, min(1.0, self._next_reconcile - time.monotonic()))
@@ -118,6 +121,7 @@ class AudioInputs:
             retry = entry.retry_seconds
             if retry is not None:
                 delay = min(delay, retry)
+        self.manager.hold(any(entry.holds_output for entry in self.inputs.values()))
         self._next_reconcile = time.monotonic() + delay
 
     def _refresh_graph(self) -> None:
@@ -157,6 +161,7 @@ class AudioInputs:
     def _close(self) -> None:
         for description, close in (
             *((f"Stopping {name} input", entry.stop) for name, entry in self.inputs.items()),
+            ("Leaving the manager", self.manager.close),
             ("Stopping graph events", self.graph_events.stop),
             *(("Stopping monitor", monitor.stop) for monitor in self.monitors),
             ("Closing selector", self.selector.close),

@@ -24,7 +24,9 @@ def stream_media_name(role: str) -> str:
 
 
 # A loopback's playback stream is created at whatever volume WirePlumber
-# restores for its media.name, full volume the first time. It cannot be asked
+# restores for its media.name: the last level the stream before it held (which
+# is why a bus parks its bridge at nothing before an idle unload), and full
+# volume the first time. It cannot be asked
 # to start silent: a `node.param.Props` entry in sink_input_properties makes
 # pipewire-pulse 1.4 refuse the stream's node outright ("can't set node param:
 # Operation not permitted"), so the module loads with no stream behind it and

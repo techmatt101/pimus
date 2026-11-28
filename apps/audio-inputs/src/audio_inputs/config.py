@@ -31,6 +31,9 @@ class InputsConfig:
     # which says when that bus is published and when the graph is idle.
     sink_name: str
     audio_status: Path
+    # The manager's control socket, where an input that is still starting
+    # holds the output shut (see manager_link.py).
+    audio_socket: Path
     inputs: dict[str, InputConfig]
 
     @classmethod
@@ -44,9 +47,13 @@ class InputsConfig:
         entries: Mapping[str, Any] = (
             cast(Mapping[str, Any], inputs) if isinstance(inputs, Mapping) else {}
         )
+        audio_status = Path(raw["audio_status"])
         return cls(
             sink_name=str(raw.get("sink_name", "smartamp_music")),
-            audio_status=Path(raw["audio_status"]),
+            audio_status=audio_status,
+            audio_socket=Path(
+                raw.get("audio_socket", audio_status.with_name("smartamp-audio.sock"))
+            ),
             inputs={
                 str(name): _input(entry, latency_ms) for name, entry in entries.items()
             },

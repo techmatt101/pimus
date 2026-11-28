@@ -18,6 +18,12 @@ def scale(level: int, percent: int) -> int:
     return round(level * percent / 100)
 
 
+def gain(percent: int) -> float:
+    """The amplitude a percent multiplies a signal by. The percent scale is
+    PulseAudio's, which is cubic: 50% is an eighth of the amplitude, not half."""
+    return (percent / 100) ** 3
+
+
 def is_percent(value: Any) -> TypeGuard[float]:
     return (
         not isinstance(value, bool)

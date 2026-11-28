@@ -123,7 +123,10 @@ pipewire-pulse 1.4 refuse the stream's node ("can't set node param: Operation no
 loads with no stream behind it, so the bus never becomes available and the output stays muted. Instead the manager
 mutes a newly discovered output before adjusting gains and guards every new bridge it loads into the output; the
 bridge comes up behind that mute at whatever level WirePlumber restores for its name, and the manager holds it at
-nothing the moment it sees it. A fresh bridge is held at nothing while the guard lifts, and only then faded up to
+nothing the moment it sees it. WirePlumber restores the last level the previous bridge held, so the manager parks a
+bridge at nothing before the idle teardown unloads it: the next one is then born silent, with nothing to write
+before the fade, and only a bridge that died some other way comes up at the music's level behind the mute. A fresh
+bridge is held at nothing while the guard lifts, and only then faded up to
 its level over a quarter of a second, so the first moment of music after an idle spell, a manager restart, or a
 bridge PipeWire recreated arrives as a ramp rather than a step. The inputs app's streams need no guard: each is
 created at volume zero inside its own PipeWire client, and the manager's first sight of it fades it up to its
@@ -142,14 +145,30 @@ next pass. Sound always comes back. The guard is a mute switch, not a sample ram
 recreated streams can still play before the manager sees them; driver and amplifier transients still need hardware
 validation.
 
-The guard covers levels, not clocks. PipeWire paces a graph by whichever linked ALSA device has the highest
-`priority.driver` and re-syncs the others to it, dropping or inserting samples in their buffers, and WirePlumber ranks
-every capture device above the output. So a WirePlumber rule (`53-smartamp-output-clock.conf`) ranks the HiFiBerry
-output above them all: it is the driver for as long as it runs, and a device that joins later — the aux capture the
-inputs app starts once the manager reports the graph awake, the USB gadget when its host starts streaming, the
-array's playback endpoint when the echo reference loads or the array re-enumerates — is the one re-synced, silently.
-Without it each of those took the clock from under music that was already audible, and nothing in either daemon's
-ordering could prevent that. `smartamp-doctor` checks that no device outranks the output.
+The guard also covers the aux capture starting, which is the inputs app's doing and not the manager's. On the DAC2
+ADC Pro the capture and playback sides share one I2S link, and the kernel's driver for the board runs the DAC's own
+set-up whenever the capture side is opened: the DAC's clock dividers are rewritten and its clock synchronisation is
+halted and resumed, while it plays. Fed silence that is inaudible; fed music it is a pop, which is what a wake
+sounded like while the inputs app started its capture after the unmute (traced on office-amp, November 2026: the
+pop landed on `pcm512x_hw_params`, 0.7 s after the unmute, every time). So the inputs app holds the output shut. It
+keeps a connection to the manager's control socket and holds `set-output-hold` on it for as long as the aux device
+is present and not running, which includes the whole of an idle spell, so the hold is in place before a wake
+begins. The manager says it is awake, to the status file and to its clients, before it rebuilds rather than after;
+the inputs app starts its loopback on that word, alongside the bridges, and lets go once PipeWire reports the
+capture node running (the loopback's stream is listed before the device under it is opened, so the stream is not the
+signal). Letting go runs the pass that unmutes. The hold only delays lifting a guard that is already up: it never
+mutes an open output, it is dropped with the connection that held it, and the manager opens the output regardless
+after three seconds, with a warning, so an inputs app that has died delays a wake and nothing more. On a unit that
+runs the inputs app the first unmute after the manager starts waits the same three seconds at most to hear from it
+(`await_inputs` in `audio.json`), because its first pass finishes before any client can speak. A wake costs about
+0.4 s more than it did with nothing to wait for. The USB gadget's capture is another card and holds nothing.
+
+PipeWire paces a graph by whichever linked ALSA device has the highest `priority.driver`, and WirePlumber ranks
+every capture device above the output. A WirePlumber rule (`53-smartamp-output-clock.conf`) ranks the HiFiBerry
+output above them all, so it is the driver for as long as it runs and a device that joins later follows it. The rule
+was written on the theory that the wake pop was the output being re-clocked; it was not, and the rule did not cure
+it. It stays because the echo reference's timing was since measured with the array's playback endpoint following
+this clock. `smartamp-doctor` checks that no device outranks the output.
 
 It also mirrors the HiFiBerry output monitor into the XVF3800 USB playback endpoint. Nothing is connected to the
 ReSpeaker speaker jack; the stream exists to give the XMOS DSP the far-end reference required for acoustic echo
@@ -233,13 +252,38 @@ safety-net resync in case an event is missed. The controller sends one
 level command per kind at a time and only the newest asked for meanwhile, so
 a fast turn never queues a detent behind the last; how many detents fold into
 one step is therefore how long the manager takes over a command, and every
-`pactl` it spawns is part of that. A music level command writes the bridge's
+`pactl` it spawns is part of that. A music level command moves the bridge's
 gain first, with nothing listed ahead of it, then the half of the bus register
 that moved (the volume on a detent, the mute on a press, never both), reads
 the register back, and lists the streams once for any client playing straight
 at the output. The level it wrote comes back as a `change` event like any
 other and books the ordinary coalesced pass, because the same event can be
-another client's doing. On the way out the manager takes any bridge still
+another client's doing.
+
+A level move on a bridge is ramped by PipeWire rather than written whole. A
+volume set with `pactl` lands on a quantum boundary as a step in the waveform,
+4 to 6 dB for one detent, which on loud music is a tick from the speakers.
+PipeWire can ramp a volume sample by sample, but only a stream's master
+volume, which `pactl` neither writes nor shows; the level the manager holds
+and reads back is the per-channel volume beside it, and the stream plays the
+product of the two. So a move is two `pw-cli` writes (`glide.py`): the
+per-channel volume goes to the new level and the master to old/new in one
+object, which changes nothing audible, and then the master ramps back to 1
+over 30 ms. The master rests at 1, so every other reader and writer of the
+bridge's level is still right. Only a move that stands on its own is ramped:
+one that follows the last within a quarter of a second is a dial being spun,
+and is written whole with `pactl`, because the ramp's second process halved
+how many detents a second the amp could follow and the level trailed the
+knob. A spin has no single step to hear; the lone detent into steady music is
+the one that ticks. A move to nothing, or down by more than the
+master may be raised (PipeWire clamps it at 10), ramps the master down first,
+waits 100 ms for the ramp to finish, and swaps the pair afterwards; a write
+to the master while a ramp is running is lost, which is also why no ramp but
+one ending at 1 is ever left running. A move that fails between its two
+writes is reset to the level `pactl` shows by the next pass. The wake fade,
+duck fades and source trims are still runs of `pactl` writes on selector
+deadlines (`fades.py`), and a bridge PipeWire's listing gives no id for is
+written whole as before. On the way out the manager takes any bridge still
 carrying sound down over 150 ms before unloading it; the players are ordered
 to stop first, so that is for an exit they did not see coming. On clean exit
 it atomically saves music volume and mute, voice volume, and source trims and

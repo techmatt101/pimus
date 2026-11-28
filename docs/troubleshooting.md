@@ -372,25 +372,59 @@ journalctl -u smartamp-audio-manager --since "10 min ago" -o short-precise
 A pop that lines up with `releasing the idle bridges` or `Rebuilding the idle bridges` is the idle teardown
 (`smartamp_idle_teardown_seconds`, default 180) — set it to `0` for a day to confirm, at the cost of about a watt of
 standing draw. A rebuild is meant to be silent: the journal should show `Output sink muted`, each bridge `Found … at`
-whatever level WirePlumber restored for it, `Output sink unmuted`, and only then `Fading the music bridge in`. A pop
+whatever level WirePlumber restored for it (`0%` after an idle teardown, which parks the bridge at nothing before
+unloading it; the music's level means the last bridge went some other way), `Output sink unmuted`, and only then
+`Fading the music bridge in`. A pop
 before the unmute line is the DAC itself waking. A pop that lines up with `Holding client stream` is a client that
 connected loud before the manager caught it; the ceiling is the intended protection for that race.
 
-A pop in the first second or two *after* the fade, with the journal showing nothing wrong, is a device taking the
-graph's clock from under the output. Seen on office-amp in November 2026: the inputs app starts the aux capture once
-the manager reports the graph awake, the capture outranked the output as clock driver, and PipeWire re-synced the
-output to it 0.7 s after the unmute. The output is now ranked above every other device
-(`53-smartamp-output-clock.conf`), so check that it still is:
+A pop a split second *after* the music starts, with the journal showing nothing wrong, is the aux capture being
+opened while the DAC plays. On the DAC2 ADC Pro the kernel reconfigures the DAC's clocks whenever the capture side
+of the card is opened ([architecture](architecture.md)), so the inputs app holds the output shut until its capture is
+running. A wake should read, across the two journals:
 
-```sh
-sudo -u smartamp XDG_RUNTIME_DIR=/run/user/$(id -u smartamp) pw-top -b -n 2 | tail -30   # the unindented row drives the rows under it
-grep trigger_time /proc/asound/sndrpihifiberry/pcm0?/sub0/status                         # when playback (p) and capture (c) last started
+```text
+smartamp-audio-manager  Rebuilding the idle bridges
+smartamp-audio-manager  Output sink muted
+smartamp-audio-inputs   Releasing the output
+smartamp-audio-manager  Holding the output shut for the inputs
+smartamp-audio-manager  Output sink unmuted
 ```
 
-The output (`alsa_output.platform-soc_sound…`) should head the tree that holds `smartamp_music`; any other device
-there means the rule did not apply, which `smartamp-doctor` also reports. `trigger_time` is seconds since boot, so
-the two lines place each device's start against the journal's unmute. To reproduce on demand, play music quietly and
-run `sudo systemctl restart smartamp-audio-inputs`, which makes the aux capture leave and rejoin; it should be silent.
+`Opening the output without the inputs` means the manager gave up waiting after three seconds: the inputs app is
+not running, could not connect to the socket, or its capture never reached `RUNNING` in `pactl list sources`. No
+`Holding the output` line from the inputs app as the graph goes idle means the hold was never taken. To see where
+the capture start falls against the unmute:
+
+```sh
+grep trigger_time /proc/asound/sndrpihifiberry/pcm0?/sub0/status   # seconds since boot; playback (p) and capture (c)
+sudo journalctl -u smartamp-audio-manager -o short-monotonic | grep "unmuted" | tail -1
+```
+
+The capture's time should be the earlier of the two. To prove the kernel's part, trace it: `echo
+'pcm512x_hw_params snd_rpi_hifiberry_dacplusadcpro_hw_params' > /sys/kernel/tracing/set_ftrace_filter`, `echo
+function > /sys/kernel/tracing/current_tracer`, wake the amp, and read `/sys/kernel/tracing/trace`; each capture
+open shows the DAC's `hw_params` called from the board driver's. Restarting `smartamp-audio-inputs` while music
+plays does *not* reproduce it if the app is back within five seconds, because PipeWire keeps the device open that
+long; leave it stopped for ten and the start pops, since nothing holds an output that is already open. (The first
+theory, that the output was being re-clocked by a higher-priority capture device, produced
+`53-smartamp-output-clock.conf`; the rule holds, `pw-top` shows the output heading the tree, and the pop was
+unaffected by it.)
+
+A tick on a single detent of the volume dial, on loud music, is a level written whole instead of ramped. With
+`smartamp_debug_logging` on, a detent on its own shows in the manager's journal as two `pw-cli set-param <id> Props`
+lines, the second carrying `volumeRampSamples`. A `pactl set-sink-input-volume` on the bridge is expected while the
+dial is being spun (every move within a quarter of a second of the last is written whole, to keep up with the
+knob); on a lone detent it means the stream's `object.id` was missing from the listing. A level that trails the
+knob is counted the same way: the gap between one `set-music-volume` and the next in that journal is how long the
+amp took over a detent, about a tenth of a second when it is keeping up. PipeWire's own journal saying
+`volume ramp sequence is being applied try again` means a write reached the master volume while a ramp was running
+and was lost: nothing the manager does should cause that, so look for another writer.
+
+Music quieter than the dial says, with `pactl` showing the right level on the bridge, is the bridge's master volume
+left away from 1 by a move that did not finish; the manager logs `Reset the music bridge after an unfinished volume
+move` when it catches one, and the next turn of the dial or the next idle wake puts it back in any case. Do not
+judge it from `pw-cli enum-params <id> Props`: after a lost write PipeWire 1.4 reports the value it dropped.
 
 ## USB audio device does not appear on the computer
 

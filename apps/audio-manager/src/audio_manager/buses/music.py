@@ -45,14 +45,14 @@ class MusicBus(PlaybackBus):
             return
         if self.ducked == ducked and self._at_or_fading_to(target):
             return
-        # A duck transition fades; the music level moving just snaps the gain,
-        # tracking the detent that moved it.
+        # A duck transition fades over its own time; the music level moving
+        # tracks the detent that moved it, ramped only as long as it takes
+        # not to be a step.
         changed_duck = self.ducked != ducked
-        fade_ms = (
-            self.config.fade_ms
-            if changed_duck and self.ducked is not None and target != 0 else 0
-        )
-        self._write_gain(target, fade_ms)
+        if changed_duck and self.ducked is not None and target != 0:
+            self._write_gain(target, self.config.fade_ms)
+        else:
+            self._move_gain(target)
         self.ducked = ducked
         if changed_duck:
             LOG.info("%s music", "Ducked" if ducked else "Restored")

@@ -66,9 +66,20 @@ class Input:
     @property
     def retry_seconds(self) -> float | None:
         """How soon to look again, while a wanted loopback is still starting."""
-        if not self._wanted or self._loopback.ready:
+        if not self._wanted or self.started:
             return None
         return self._loopback.retry_seconds
+
+    @property
+    def started(self) -> bool:
+        """Whether the loopback is all the way up."""
+        return self._loopback.ready
+
+    @property
+    def holds_output(self) -> bool:
+        """Whether the output should stay shut for this input: true for one
+        whose device disturbs the output as it opens, while it has yet to."""
+        return False
 
     def status(self) -> dict[str, Any]:
         return {"node": self._node, "playing": self._loopback.ready}

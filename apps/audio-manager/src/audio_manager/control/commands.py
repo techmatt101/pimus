@@ -43,6 +43,7 @@ class CommandHandler:
         self._handlers: dict[str, Callable[[socket.socket, dict[str, Any]], Reply]] = {
             "set-duck": self._set_duck,
             "set-voice-meter": self._set_voice_meter,
+            "set-output-hold": self._set_output_hold,
             "set-voice-volume": self._set_voice_volume,
             "set-music-volume": self._set_music_volume,
             "set-music-mute": self._set_music_mute,
@@ -74,6 +75,8 @@ class CommandHandler:
             self._manager.apply_voice_meter()
         if released.duck:
             self._manager.safe_apply_ducking()
+        if released.output_hold:
+            self._manager.schedule_reconcile(0.0)
 
     def _set_duck(self, connection: socket.socket, message: dict[str, Any]) -> Reply:
         active = message.get("active")
@@ -89,6 +92,20 @@ class CommandHandler:
         # directly instead of asking for a full graph reconcile.
         self._manager.safe_apply_ducking()
         return self._state()
+
+    def _set_output_hold(
+        self, connection: socket.socket, message: dict[str, Any]
+    ) -> Reply:
+        active = message.get("active")
+        if not isinstance(active, bool):
+            return _error("set-output-hold needs a boolean active")
+        self._leases.request_output_hold(connection, active)
+        # Either answer is the inputs app saying it is there, which is what
+        # the first unmute after a start waits to hear.
+        self._manager.inputs_checked_in = True
+        # A hold let go is what a shut output was waiting for: run the pass
+        # that opens it now rather than at the next event.
+        return self._state(changed=not active and self._manager.output.guarded)
 
     def _force_idle(self, connection: socket.socket, message: dict[str, Any]) -> Reply:
         # A one-shot, not a lease: nothing to release when the socket closes.

@@ -35,6 +35,15 @@ An Amp100 has no analogue input, so `smartamp_aux_enabled` is refused there, the
 generated audio configuration carries no aux route, and the deck's AUX key draws
 itself greyed out — the compiled layout needs no per-unit edit.
 
+On the DAC2 ADC Pro the DAC and the ADC share one I2S link with the DAC as its clock, and the kernel driver for
+the board (`hifiberry_dacplusadcpro`) runs the DAC's set-up whenever *either* direction is opened. Opening the
+line-in while the DAC plays therefore rewrites the DAC's clock dividers and halts and resumes its clock
+synchronisation under the music, which is a pop from the speakers; into a muted output it is silent. Traced on
+office-amp (kernel 6.18, November 2026) and recorded by the microphone array: a click several hundred times the
+room's background on every capture open under a playing tone, none when the device was still open from the last
+five seconds, none once the capture was opened behind the output's mute. This is why the inputs app holds the
+output shut while it starts the aux capture ([architecture](architecture.md)); nothing else on the board needs it.
+
 The DAC2 ADC Pro has **no headphone output**: its only 3.5 mm jack is the aux
 *input* (the headphone amplifier of the DAC2 Pro is what this board trades for
 its ADC). Its RCA jacks and the header feeding the AAmp60 are the same 2.1 Vrms

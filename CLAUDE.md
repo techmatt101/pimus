@@ -134,7 +134,7 @@ apps/
                          playback sink; the daemon's one microphone-side job
       sources.py         The mixer's channels: the configured source names,
                          and the trim and toggle held on each one's streams
-      system/            The command-line boundary: amixer and parec
+      system/            The command-line boundary: amixer, parec, pw-cli
     test/                Python unit tests
   audio-inputs/
     src/audio_inputs/    The local inputs' daemon: one Input class per kind
@@ -521,7 +521,7 @@ runtime validation, and relevant documentation together.
   the source mixer, the AEC reference, the control socket) lives in its own
   module and holds its own state. Reach the outside world through the shared
   `process.run`, `pactl`, and `monitors` line readers and the manager's own
-  `system/` subpackage (`amixer`, `parec`), and read the graph through the
+  `system/` subpackage (`amixer`, `parec`, `pw_cli`), and read the graph through the
   cached `Graph`, so tests patch one seam. Every external binary the
   daemon runs is spawned from there and nothing in it imports the package above
   it; a module that decides policy does not belong in it. A caller passes what
@@ -553,6 +553,18 @@ runtime validation, and relevant documentation together.
   `aec_reference` key is read by the doctor and keeps its name; the capture
   side is read from PipeWire's source list by `wait-audio-ready.sh` and the
   doctor, never from the status file.
+- A bus bridge's level is two PipeWire properties multiplied together: the
+  per-channel volume `pactl` reads and writes, which is the level the manager
+  holds, and a master volume only `pw-cli` can reach, which rests at 1. A
+  level move while the bridge may be playing goes through `glide.py`, which
+  swaps the pair and ramps the master back to 1 so the move is not a step.
+  Its docstring is the measured behaviour of PipeWire 1.4.2 and each rule in
+  it is a failure that was recorded: a write to the master during a ramp is
+  lost and misreported, a ramp given as a time does nothing, the master is
+  clamped at 10. Do not leave a ramp running that ends anywhere but 1, do not
+  write the master from anywhere else, and re-measure before changing the
+  ramp on another PipeWire version (a tone through two null sinks, recorded
+  from the second's monitor, never reaches the speakers).
 
 ### Ansible
 
@@ -740,14 +752,27 @@ echo canceller's measurement, and louder.
   is skipped whole, and preflight names any power flag left on.
 - Device discovery must use stable properties or USB IDs, not ALSA card numbers
   that change with enumeration order.
+- On the DAC2 ADC Pro, opening the capture side makes the kernel reconfigure
+  the DAC's clocks while it plays: `hifiberry_dacplusadcpro` runs the DAC's
+  `hw_params` for a capture stream too, which rewrites its clock dividers and
+  halts and resumes its synchronisation. Into a muted output that is silent;
+  into music it is a pop (traced and recorded on office-amp, November 2026).
+  So that card's capture is only ever opened behind the output's guard. The
+  inputs app holds the output shut over the manager's socket
+  (`set-output-hold`) from the moment the graph goes idle until its capture
+  node is running, and the manager publishes a wake before it rebuilds so the
+  two come up side by side. Do not start a capture on that card from anywhere
+  the guard cannot see, do not let the hold take a guard (that would cut
+  music that is playing) or outlast its limit (a dead inputs app must not
+  silence the amp), and do not release it on the loopback's stream appearing:
+  the stream is listed before the device is opened.
 - The HiFiBerry output is the clock driver of every graph it plays in: a
   WirePlumber rule (`files/wireplumber/53-smartamp-output-clock.conf`) ranks
-  its `priority.driver` above every default, because PipeWire re-syncs a
-  follower's buffer when a higher-ranked device joins, and on the speakers
-  that is a pop. Do not add a node that outranks it, and do not try to solve a
-  join-time pop by ordering the daemons or widening the output's guard: the
-  guard covers levels, not clocks. The echo reference's measured set assumes
-  the array's playback endpoint follows this clock.
+  its `priority.driver` above every default, so a device that joins later
+  follows the output instead of re-clocking it. It was written for the pop
+  above and did not cure it; it stays because the echo reference's measured
+  set was taken with the array's playback endpoint following this clock. Do
+  not add a node that outranks it.
 
 ### ReSpeaker arrays
 

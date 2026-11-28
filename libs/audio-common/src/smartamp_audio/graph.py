@@ -24,6 +24,13 @@ def media_name(stream: Node) -> str:
     return str(properties_of(stream).get("media.name", ""))
 
 
+def object_id(node: Node) -> int | None:
+    """The id PipeWire's own tools know a node by, which is not the index
+    pactl gives it."""
+    value = str(properties_of(node).get("object.id", ""))
+    return int(value) if value.isdigit() else None
+
+
 def profiles_of(card: Node) -> dict[str, Properties]:
     profiles = card.get("profiles")
     if not isinstance(profiles, dict):

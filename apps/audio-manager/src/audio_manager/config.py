@@ -106,6 +106,9 @@ class AudioConfig:
     # Seconds of silence before the persistent bridges are released so the
     # audio devices can suspend; 0 keeps every bridge loaded permanently.
     idle_teardown_seconds: float
+    # Whether this unit runs the inputs app, whose word the first unmute
+    # after a start waits for (see AudioManager._waiting_for_inputs).
+    await_inputs: bool
     music_bus: MusicBusConfig
     voice_bus: VoiceBusConfig
     output_ceiling: OutputCeilingConfig
@@ -132,6 +135,7 @@ class AudioConfig:
             idle_teardown_seconds=max(
                 0.0, float(raw.get("idle_teardown_seconds", 0))
             ),
+            await_inputs=bool(raw.get("await_inputs", False)),
             music_bus=MusicBusConfig(
                 enabled=bool(music_bus.get("enabled", False)),
                 sink_name=str(music_bus.get("sink_name", "smartamp_music")),

@@ -104,13 +104,12 @@
     - { dir: main.lua.d, file: 51-smartamp-soft-mixer.lua }
   notify: Restart service-account session
 
-# PipeWire paces a graph by its highest-priority ALSA device and re-syncs the
-# others to it, and WirePlumber ranks every capture device above the output.
-# Left alone, the aux capture, a USB host, or the microphone array starting
-# while music plays takes the clock from under the speakers, which is a pop.
-# This rule ranks the HiFiBerry output above them all, so a device joining
-# later is the one re-synced. A node property WirePlumber applies when the
-# node is created, hence the session restart.
+# PipeWire paces a graph by its highest-priority ALSA device, and WirePlumber
+# ranks every capture device above the output. This rule ranks the HiFiBerry
+# output above them all, so the amplifier's DAC is the clock and whatever
+# joins later follows it; the echo reference's timing was measured that way.
+# A node property WirePlumber applies when the node is created, hence the
+# session restart.
 - name: Make the HiFiBerry output the graph's clock driver
   ansible.builtin.copy:
     src: wireplumber/53-smartamp-output-clock.conf

@@ -6,6 +6,7 @@
 {
   "sink_name": {{ smartamp_music_sink_name | to_json }},
   "audio_status": "/run/user/{{ smartamp_uid }}/smartamp-audio-status.json",
+  "audio_socket": "/run/user/{{ smartamp_uid }}/smartamp-audio.sock",
   "latency_ms": {{ smartamp_loopback_latency_ms | int }},
   "inputs": {
 {% if usb_audio_gadget_enabled | bool %}
