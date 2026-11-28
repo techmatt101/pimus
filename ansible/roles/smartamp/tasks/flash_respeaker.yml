@@ -163,31 +163,46 @@
 
     # Seeed's documented command (xmos_firmwares/dfu_guide.md): alternate
     # setting 1 is the upgrade slot, and -R resets the array into the new
-    # image when the download is done.
+    # image when the download is done. That reset is the last thing dfu-util
+    # does, and the array answers it by re-enumerating as a new device, so
+    # dfu-util 0.11 loses the handle it was resetting and exits 251 after a
+    # flash that worked (seen on office-amp). The download finishing is what
+    # this task judges; the version read back below is the proof.
     - name: Flash the firmware image
       ansible.builtin.command: "dfu-util -R -e -a 1 -D {{ smartamp_flash_scratch.path }}/firmware.bin"
       register: smartamp_flash_result
       changed_when: true
+      failed_when: "'Download done.' not in smartamp_flash_result.stdout"
 
-    - name: Wait for the array to come back
+    # dfu-util returns as it asks for the reset, so the array can still answer
+    # from the old image for a moment. Waiting for any answer would read that;
+    # wait for the pinned version itself, and let the check below say what the
+    # array settled on if it never arrives.
+    - name: Wait for the array to come back on the pinned firmware
       ansible.builtin.command: /usr/local/bin/xvf_host VERSION
       register: smartamp_flash_after
-      until: (smartamp_flash_after.stdout | default('')) is search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
-      retries: 30
+      until: >-
+        (smartamp_flash_after.stdout | default('')
+         | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+') | default('', true)
+         | regex_findall('[0-9]+') | join('.')) == smartamp_flash_to
+      retries: 45
       delay: 2
       changed_when: false
+      failed_when: false
 
     - name: Check the array runs the pinned firmware
       ansible.builtin.assert:
         that: smartamp_flash_now == smartamp_flash_to
         fail_msg: >-
-          The array reports {{ smartamp_flash_now }} after the flash, not
-          {{ smartamp_flash_to }}. It answered, so it is running something:
-          most likely its factory image, after rejecting the upgrade. The
-          dfu-util output above says what happened.
+          The array reports "{{ smartamp_flash_now }}" after the flash, not
+          {{ smartamp_flash_to }}. If that is a version it is running
+          something, most likely its factory image after rejecting the
+          upgrade; if it is empty the array has not come back. The dfu-util
+          output above says what happened.
       vars:
         smartamp_flash_now: >-
-          {{ smartamp_flash_after.stdout | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+')
+          {{ smartamp_flash_after.stdout | default('')
+             | regex_search('VERSION +[0-9]+ +[0-9]+ +[0-9]+') | default('', true)
              | regex_findall('[0-9]+') | join('.') }}
 
   always:

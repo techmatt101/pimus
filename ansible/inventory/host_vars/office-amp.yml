@@ -18,6 +18,11 @@ hifiberry_board: dac2adcpro
 #   respeaker_board: lite
 #   respeaker_led_enabled: false
 
+# First unit onto the firmware whose Mute button a USB host can read and take
+# over (docs/xvf3800.md). The others follow the default in all.yml once this
+# one has been flashed, re-tuned, and lived with.
+respeaker_firmware_version: "2.1.1"
+
 # The Stream Deck+ and the names the house knows this amp by.
 streamdeck_enabled: true
 
