@@ -110,7 +110,7 @@ only when nothing is, so the knob can still start playback:
 
 | Folder | Dial 1: turn / press | Dial 2: turn / press | Dial 3: turn / press |
 |---|---|---|---|
-| `TIMER` | the length of a new timer / start it | — | — |
+| `TIMER` | the length of a new timer / start it | the running timer's time remaining, its bar draining (blank with no timer) / — | — |
 | `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | — |
 | `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | fan speed in its 20% steps / fan on and off | blinds position / open or close |
 | `MUSIC` | media: skip / play or pause (on the now-playing face while a track shows) | — | — |
@@ -339,8 +339,10 @@ one, and `RESUME` restarts one a voice command paused.
 
 The reading comes from the voice socket, which reports a timer when it starts,
 changes, or rings rather than ticking — so the key derives the rest against the
-clock and repaints itself twice a second, and the strip's panel shows the same
-countdown in place of the date on every page. A ringing timer also takes the
+clock and repaints itself twice a second, and inside the `TIMER` folder the
+stage reads the same countdown over the second dial. That key and that folder
+are the whole of a running timer's display: it does not light the ReSpeaker
+ring and does not take the panel's date line. A ringing timer also takes the
 stage (see [the stage](#the-stage)), where a tap anywhere silences it. Starting, cancelling, and resuming go
 the other way, through Home Assistant's timer intents, because Home Assistant
 owns the timer and the satellite only mirrors it. Silencing a ring is the
@@ -546,6 +548,7 @@ command takes the `run` of its binding, as `MediaDial` does with
 | `BrightnessDial` | The panel's own level: the reading and the bar are the panel's current brightness either way, and the label carries the mode — `SCREEN · AUTO 500 LX` while auto brightness follows the room, where a turn steps `brightLux` and the brightness visibly follows, and plain `SCREEN` once auto is off, where a turn steps the brightness itself. Pressing switches between the two. |
 | `LevelDial`      | A 0–100 level in 5% notches, clamped at its ends: the voice level, the amp ceiling, the trims. |
 | `DurationDial`   | A timer length, its detent growing with the length. |
+| `TimerDial`      | The assistant timer's time remaining, read against the clock twice a second while it runs; labelled `PAUSED` while held and `DONE` while ringing, its bar draining from the timer's full length. It does nothing when turned or pressed, and leaves its zone blank with no timer. |
 | `entityDial`     | A Home Assistant entity's level, chosen by the entity's domain (below). |
 
 All media transport goes through the Music Assistant player rather than LVA:
@@ -590,12 +593,8 @@ shows whatever matters now.
 
 The panel always shows the time and date, a column of status icons, and a
 volume bar down its right edge, filled from the bottom to the music level.
-While a timer exists its countdown takes the date's line, beside a small timer
-icon: amber and ticking each second while it runs, a dimmer held value while
-paused, red at `0:00` while it rings. So a running timer is visible from every
-page, not only from `HOME`, and the panel still ticks the minute and flashes
-faults as before; a dimmed panel keeps the countdown honest too, since that is
-what it says rather than an animation. It
+A running timer is not shown here; it is the `TIMER` key's (see
+[Timers](#timers)). It
 belongs to the volume knob, the fourth dial, which sits beneath it: turning
 that knob swaps the time for `VOLUME 45%` (or `VOICE 60%` while Assist is
 live, `MUTED`, or `WAITING FOR AUDIO`), lights the bar cyan, and puts the time

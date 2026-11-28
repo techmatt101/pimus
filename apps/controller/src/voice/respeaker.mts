@@ -171,8 +171,6 @@ export class ReSpeakerController {
             this.#assistState = String(event)
         } else if (event === 'tts_finished' || event === 'idle') {
             this.#assistState = 'idle'
-        } else if (event === 'timer_updated') {
-            this.#assistState = 'timer_ticking'
         }
         // LVA follows a reply it will continue with listening, not idle, so idle
         // after a reply ends the conversation; a cancelled pipeline ends from any phase.

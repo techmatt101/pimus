@@ -58,6 +58,12 @@ test('ReSpeaker LEDs follow voice and mute state and ignore media playback', asy
     await controller.handleEvent({event: 'idle'})
     assert.deepEqual(rendered.at(-1), {effect: LedEffect.Off, brightness: 64})
 
+    // A timer lives on the deck's TIMER key, never the ring.
+    for (const event of ['timer_ticking', 'timer_updated', 'timer_ringing']) {
+        await controller.handleEvent({event, data: {id: 't', total_seconds: 60, seconds_left: 30, is_active: true}})
+        assert.deepEqual(rendered.at(-1), {effect: LedEffect.Off, brightness: 64})
+    }
+
     // Mute overrides whatever voice state is active until it is lifted.
     await controller.handleEvent({event: 'muted', data: {muted: true}})
     assert.deepEqual(rendered.at(-1)?.ring, Array(LED_COUNT).fill(0xd50000))
@@ -79,13 +85,13 @@ test('un-muting returns the ring to the state beneath the mute rather than to id
     const muted = Array(LED_COUNT).fill(0xd50000)
 
     await controller.handleEvent({event: 'snapshot', data: {ha_connected: true, muted: false}})
-    await controller.handleEvent({event: 'timer_ticking'})
-    const ticking = rendered.at(-1)
-    assert.equal(ticking?.effect, LedEffect.Ring)
+    await controller.handleEvent({event: 'thinking'})
+    const thinking = rendered.at(-1)
+    assert.equal(thinking?.effect, LedEffect.Ring)
     await controller.handleEvent({event: 'muted', data: {muted: true}})
     assert.deepEqual(rendered.at(-1)?.ring, muted)
     await controller.handleEvent({event: 'muted', data: {muted: false}})
-    assert.deepEqual(rendered.at(-1), ticking)
+    assert.deepEqual(rendered.at(-1), thinking)
 
     await controller.handleEvent({event: 'snapshot', data: {ha_connected: false, muted: false}})
     const disconnected = rendered.at(-1)

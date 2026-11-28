@@ -1,5 +1,6 @@
 import {runHaCommand, timerLength} from '../../actions/catalog.mjs'
 import {DurationDial} from '../dials/duration-dial.mjs'
+import {TimerDial} from '../dials/timer-dial.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ControllerServices} from '../layout.mjs'
 import type {Tile} from '../tile.mjs'
@@ -30,7 +31,7 @@ export function timer({ha, model, lva, clock, room}: Pick<ControllerServices, 'h
                 ),
                 row(),
             ],
-            controls: [length],
+            controls: [length, new TimerDial(model, clock)],
         }],
     }
 }

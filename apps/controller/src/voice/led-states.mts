@@ -19,8 +19,6 @@ export const VOICE_LED_STATES: ReadonlyMap<string, LedAnimation> = new Map(Objec
     transcribing: new Spin(['#9df6ff', '#0066ff']),
     thinking: new Spin(['#aa00ff', '#0066ff'], { direction: "counter-clockwise" }),
     tts_speaking: new SpeechPulse('#ffffff'),
-    timer_ticking: new Solid('#ffab00'),
-    timer_ringing: new Blink('#ff6d00'),
     muted: new Solid('#d50000'),
     disconnected: new Pulse('#d50000'),
     pipeline_error: new Blink('#ff1744'),
