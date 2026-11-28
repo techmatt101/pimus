@@ -148,10 +148,11 @@ export function isShuffled(ha: HomeAssistantService, entityId: string): boolean 
 // HassStartTimer wants at least one of hours, minutes, and seconds, and reads
 // them as a sum; the timer dial's ceiling is under an hour.
 export function timerLength(seconds: number): Record<string, number> {
-    const minutes = Math.floor(seconds / 60)
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
     const remainder = seconds % 60
-    if (!minutes) return {seconds: remainder}
-    return remainder ? {minutes, seconds: remainder} : {minutes}
+    const length = {...(hours ? {hours} : {}), ...(minutes ? {minutes} : {}), ...(remainder ? {seconds: remainder} : {})}
+    return Object.keys(length).length ? length : {seconds: 0}
 }
 
 function predict(ha: HomeAssistantService, entityId: string, change: PredictedState | undefined): void {

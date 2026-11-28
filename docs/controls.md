@@ -55,6 +55,7 @@ HOME     [ VOICE   ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
          [ TIMER ▸ ][ MUSIC ▸  ][ DESK ▸    ][ SYSTEM ▸ ]
 
 TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
+         [ 10 ][ 15 ][ 30 ][ 1 HOUR ]
 LIGHTS   [ ← ][ DAY ][ TRON ][ ]
          [ ][ ][ BLINDS ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
@@ -336,8 +337,9 @@ to you, where it would take "stop the music" for a cancel rather than a request.
 There is one kind of timer here. "Set a timer for five minutes" and the TIMER key
 produce the same assistant timer on the same device: say it and the key picks the
 countdown up mid-air, or set one from the `TIMER` folder — turn the first dial to
-the length and press it (or `START`) — and it announces and rings on the amp
-exactly as a spoken one does. `CANCEL` ends a running timer or silences a ringing
+the length and press it (or `START`), or press one of the presets on the
+folder's bottom row, which start 10, 15, or 30 minutes or an hour at once — and
+it announces and rings on the amp exactly as a spoken one does. `CANCEL` ends a running timer or silences a ringing
 one, and `RESUME` restarts one a voice command paused.
 
 The reading comes from the voice socket, which reports a timer when it starts,

@@ -4,10 +4,13 @@ import {TimerDial} from '../dials/timer-dial.mjs'
 import type {IconName} from '../icon-set.mjs'
 import type {ControllerServices} from '../layout.mjs'
 import type {Tile} from '../tile.mjs'
+import {TimerPresetTile} from '../tiles/timer-preset-tile.mjs'
 import {TimerTile} from '../tiles/timer-tile.mjs'
 import {back, type Feature, key, row} from './feature.mjs'
 
 const TIMER_SECONDS = 5 * 60
+
+const PRESET_SECONDS = [10 * 60, 15 * 60, 30 * 60, 60 * 60]
 
 export function timer({ha, model, lva, clock, room}: Pick<ControllerServices, 'ha' | 'model' | 'lva' | 'clock' | 'room'>): Feature | null {
     const {satellite} = room
@@ -29,7 +32,7 @@ export function timer({ha, model, lva, clock, room}: Pick<ControllerServices, 'h
                         : runHaCommand('timer_cancel', {ha, entity: satellite}))),
                     timerKey('RESUME', '#2a2410', 'play', () => runHaCommand('timer_resume', {ha, entity: satellite})),
                 ),
-                row(),
+                row(...PRESET_SECONDS.map((seconds) => new TimerPresetTile({seconds, start}))),
             ],
             controls: [length, new TimerDial(model, clock)],
         }],
