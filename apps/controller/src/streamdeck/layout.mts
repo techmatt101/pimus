@@ -4,7 +4,7 @@ import {MediaDial} from './dials/media-dial.mjs'
 import {StageDial} from './dials/stage-dial.mjs'
 import {VolumeDial} from './dials/volume-dial.mjs'
 import {climate} from './features/climate.mjs'
-import {desk} from './features/desk.mjs'
+import {houseFolder} from './features/house.mjs'
 import {type Feature, type Page, row} from './features/feature.mjs'
 import {lights} from './features/lights.mjs'
 import {music} from './features/music.mjs'
@@ -67,7 +67,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
 
     const home: Array<Feature | null> = [
         null, lights(services), climate(services), remoteTiles(services),
-        timer(services), player && media ? music(services, player, tracks, media) : null, desk(services), system(services),
+        timer(services), player && media ? music(services, player, tracks, media) : null, houseFolder(services), system(services),
     ]
     const homeKeys = home.map((feature) => feature?.key ?? null)
     const pages: Page[] = [

@@ -66,6 +66,7 @@ export interface HouseConfig {
     speakers?: string
     weather?: string
     playlists?: PlaylistConfig[]
+    door_camera?: string
 }
 
 export interface PlaylistConfig {
@@ -143,12 +144,16 @@ export interface HomeAssistantService {
     watch(entityIds: readonly string[], listener: () => void): () => void
 
     listen(eventType: string, listener: (data: Record<string, unknown>) => void): () => void
+
+    /** One JPEG still from a camera entity; undefined when Home Assistant could not supply one. */
+    snapshot(cameraEntity: string): Promise<Uint8Array | undefined>
 }
 
 export interface Notification {
     title: string
     message: string
     color: string
+    image?: Promise<Uint8Array | undefined>
     shownAt: number
     expiresAt: number
 }
@@ -169,6 +174,9 @@ export interface NotificationFeed {
     current(now: number): Notification | undefined
 
     dismiss(): void
+
+    /** Queues a banner; answers what it says, or undefined when it was refused. */
+    post(data: Record<string, unknown>): string | undefined
 }
 
 export interface ControllerConfig {

@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import {runHaCommand} from '../../src/actions/catalog.mjs'
 import {HomeAssistantClient} from '../../src/home-assistant/client.mjs'
+import {NotificationCenter} from '../../src/home-assistant/notifications.mjs'
 import {entityDial} from '../../src/streamdeck/dials/entity-dial.mjs'
 import type {Logger} from '../../src/log.mjs'
 import type WebSocket from 'ws'
@@ -151,6 +152,48 @@ test('an intent is posted for the device behind the entity, looked up once', asy
         data: {},
         device_id: 'dev-1',
     })
+})
+
+test('a doorbell banner carries the camera still taken when it rang, and only its text when there is none', async () => {
+    const requested: {url: string; authorization: string | null}[] = []
+    const still = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+    const client = new HomeAssistantClient({
+        url: 'http://homeassistant.local:8123',
+        token: 'token',
+        WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+        fetchImpl: async (url, init) => {
+            requested.push({url: String(url), authorization: new Headers(init?.headers).get('authorization')})
+            return String(url).includes('camera.front_door')
+                ? new Response(still, {status: 200})
+                : new Response('', {status: 404})
+        },
+        logger: quiet,
+    })
+    const notifications = new NotificationCenter({ha: client, logger: quiet})
+    notifications.start()
+    client.connect()
+    const socket = FakeWebSocket.instances.at(-1)
+    assert.ok(socket)
+    socket.deliver({type: 'auth_ok'})
+
+    const ring = (camera: string): void => socket.deliver({
+        type: 'event',
+        event: {event_type: 'smartamp_notify', data: {title: 'FRONT DOOR', message: 'SOMEONE IS AT THE DOOR', camera}},
+    })
+    ring('camera.front_door')
+    ring('camera.back_door')
+
+    assert.equal(requested[0]?.url, 'http://homeassistant.local:8123/api/camera_proxy/camera.front_door?width=360')
+    assert.equal(requested[0]?.authorization, 'Bearer token')
+    assert.equal(requested.length, 2, 'both stills are taken as the bell rings, not when the banner shows')
+
+    const first = notifications.current(0)
+    assert.equal(first?.message, 'SOMEONE IS AT THE DOOR')
+    assert.deepEqual(await first?.image, still)
+    notifications.dismiss()
+    const second = notifications.current(0)
+    assert.equal(second?.message, 'SOMEONE IS AT THE DOOR')
+    assert.equal(await second?.image, undefined)
 })
 
 test('a toggle shows at once, waits for Home Assistant, and rolls back if it never answers', async () => {

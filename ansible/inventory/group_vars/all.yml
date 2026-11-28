@@ -481,6 +481,9 @@ home_assistant_url: "https://home.techmatt101.xyz"
 #   weather    the weather the HOME strip shows when nothing is playing
 #   playlists  the MUSIC folder's keys; each plays media_content_id on the
 #              chosen player
+#   door_camera  the front door's camera: the HOME folder's DOOR key puts a
+#                still of it on the strip. The doorbell automation names
+#                the same camera in its smartamp_notify event (docs/controls.md)
 #
 # A unit that wants a different answer replaces the whole block in its
 # host_vars, since Ansible does not merge a dictionary across levels.
@@ -491,6 +494,7 @@ house:
     - {label: MELLOW, media_content_id: "library://playlist/1", media_content_type: playlist}
     - {label: ROCK, media_content_id: "library://playlist/2", media_content_type: playlist}
     - {label: FOCUS, media_content_id: "library://playlist/3", media_content_type: playlist}
+  door_camera: camera.doorbell_high_resolution_channel
 
 # The Home Assistant entities in this unit's room, which is what its deck
 # controls. Empty here, because the room is the unit's own: each unit lists
@@ -503,9 +507,9 @@ house:
 #   fan          a fan: CLIMATE's FAN key and dial
 #   blinds       a cover: LIGHTS' BLINDS key and dial
 #   desk         a standing desk: {height, status, stop, presets}, each preset
-#                {label, button, height}: DESK's preset keys
+#                {label, button, height}: the HOME folder's preset keys
 #   pc           a computer: {tracker, wake}, the device tracker it reads and
-#                the wake-on-LAN button it presses: DESK's PC key
+#                the wake-on-LAN button it presses: the HOME folder's PC key
 #   satellite    the voice satellite's assist_satellite entity: the TIMER key
 #   player       this amp's own Music Assistant player: PLAY ON's THIS AMP.
 #                Music Assistant chooses its name (since Sendspin 9.1 it is

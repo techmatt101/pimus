@@ -47,6 +47,9 @@ export function websocketUrl(url: string): string {
     return `${baseUrl(url).replace(/^http/i, 'ws')}/api/websocket`
 }
 
+const SNAPSHOT_WIDTH = 360
+const SNAPSHOT_TIMEOUT_MILLISECONDS = 5000
+
 interface EntityRegistryEntry {
     device_id?: string | null
 }
@@ -171,6 +174,21 @@ export class HomeAssistantClient implements HomeAssistantService {
         // A refused intent still answers 200; the refusal is in the body.
         const answer = await response.json().catch(() => null) as IntentResponse | null
         if (answer?.response_type === 'error') throw new Error(answer.speech?.plain?.speech ?? answer.data?.code ?? 'error')
+    }
+
+    // Home Assistant scales a still to the width asked for when the camera allows it.
+    async snapshot(cameraEntity: string): Promise<Uint8Array | undefined> {
+        try {
+            const response = await this.#fetch(`${this.#restUrl}/api/camera_proxy/${cameraEntity}?width=${SNAPSHOT_WIDTH}`, {
+                headers: {authorization: `Bearer ${this.#token}`},
+                signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MILLISECONDS),
+            })
+            if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+            return new Uint8Array(await response.arrayBuffer())
+        } catch (error) {
+            this.#logger.error(`no still from ${cameraEntity}`, error)
+            return undefined
+        }
     }
 
     // Only the entity registry joins an entity to its device. A failed lookup is
@@ -406,5 +424,6 @@ export function createOfflineHomeAssistant(
         },
         listen: () => () => {
         },
+        snapshot: () => Promise.resolve(undefined),
     }
 }

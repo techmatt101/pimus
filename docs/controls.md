@@ -52,7 +52,7 @@ of that feature's keys, whose top-left key goes back:
 
 ```text
 HOME     [ VOICE   ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
-         [ TIMER ▸ ][ MUSIC ▸  ][ DESK ▸    ][ SYSTEM ▸ ]
+         [ TIMER ▸ ][ MUSIC ▸  ][ HOME ▸    ][ SYSTEM ▸ ]
 
 TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
          [ 10 ][ 15 ][ 30 ][ 1 HOUR ]
@@ -62,7 +62,8 @@ CLIMATE  [ ← ][ ROOM ][ ][ ]
          [ MODE ][ FAN ][ ][ ]
 MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
          [ PLAY ON ][ CLEAR ][ ][ ]
-DESK     [ ← ][ SIT ][ STAND ][ PC ]
+HOUSE    [ ← ][ SIT ][ STAND ][ PC ]
+         [ DOOR ][ ][ ][ ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
 SYSTEM   [ ← ][ MIC ][ AUX ][ USB ]
@@ -74,7 +75,8 @@ TRIM     [ ← ][ ][ ][ ]
 That is the office, whose room lists everything. A room that lacks a feature
 gets a blank key in that position, so a key never moves between units: no
 `lights`, `scenes`, or `blinds` blanks LIGHTS, no `radiator` or `fan` blanks
-CLIMATE, no `satellite` blanks TIMER, and no `desk` or `pc` blanks DESK. Inside
+CLIMATE, no `satellite` blanks TIMER, and no `desk`, `pc`, or `house.door_camera`
+blanks the HOME folder key. Inside
 a folder the same holds per key and per dial: a room with lights and no blinds
 has a blank where BLINDS would be and no BLINDS dial. CLIMATE's on/off keys
 sit directly above the dials that turn the same devices: `MODE` steps the
@@ -88,7 +90,10 @@ blank when only one of `house.speakers` and the room's `player` is listed,
 since that one is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
-blank otherwise. `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
+blank otherwise. The `HOME ▸` key opens a folder for the desk and the house
+around it — the desk presets, the PC, the front door — and is where more of the
+same belong; in code its page is `HOUSE`, since `HOME` is the top page. `DOOR` puts a still of the front door on the strip (see
+[Notifications](#notifications-from-home-assistant)). `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
 returns to the folder it was opened from.
 `TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
 press silences it. `PLAY ON` in `MUSIC` chooses which Music Assistant player
@@ -109,7 +114,7 @@ pause), and with the weather it does nothing; the second and third do nothing
 on `HOME`. Inside a folder the stage shows the folder's controls, one zone per
 dial, each with its name, its value and a bar, and the dials beneath turn them —
 unless the resting face already puts every one of those controls over its dial,
-in which case it stays. So a folder with no controls of its own (`DESK`,
+in which case it stays. So a folder with no controls of its own (`HOUSE`,
 `POWER`, `REMOTE`) keeps the track or the weather, with that face's taps and
 dial, and `MUSIC`, whose only control is the media dial, keeps the full
 now-playing face while a track is showing and falls back to its `MEDIA` zone
@@ -123,7 +128,7 @@ only when nothing is, so the knob can still start playback:
 | `MUSIC` | media: skip / play or pause (on the now-playing face while a track shows) | — | — |
 | `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | the voice level | the amp ceiling, 70–100% |
 | `TRIM` | the first source's trim | the second's | the third's |
-| `DESK`, `POWER`, `REMOTE` | the resting face's: the media dial while a track shows | — | — |
+| `HOUSE`, `POWER`, `REMOTE` | the resting face's: the media dial while a track shows | — | — |
 
 `TRIM`'s dials follow the sources the audio manager lists, in order
 (`SENDSPIN`, `AUX`, `USB` on the office amp), so a unit offers exactly the
@@ -150,7 +155,7 @@ there is a level, and takes the colour of the thing itself where it has one.
 | `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
 | `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
 | `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped |
-| `DESK` | the preset the desk is at (`SIT`, `STAND`), or its height between presets and while it travels | `PC on` / `PC off`; `Moving` while the desk travels | none; solid amber while it travels, as the preset keys turn |
+| `HOUSE` (the `HOME ▸` key) | — (the deck sits on the desk, so its height is not repeated) | `PC on` / `PC off`; `Moving` while the desk travels | none; solid amber while it travels, as the preset keys turn |
 | `REMOTE` | — | — | just its icon, for now |
 | `SYSTEM` | — | — | just its icon: the brightness is the folder's first dial, and a muted microphone is on `VOICE` beside it |
 
@@ -481,6 +486,26 @@ it cannot escalate through sudo. A polkit rule installed alongside the controlle
 those two actions and nothing else. Sleep and shutdown are not the same state:
 sleep keeps the Pi running and wakes on presence, shutdown does not.
 
+## The strip — `stripBinding`
+
+Puts something on the touch strip for a moment, through the same banner queue
+Home Assistant's [notifications](#notifications-from-home-assistant) use.
+
+| Command       | Effect |
+|---------------|--------|
+| `show_camera` | A 20-second `FRONT DOOR` banner with a still from the camera, taken as the key is pressed. A tap on the strip clears it. |
+
+The `DOOR` key in the `HOME ▸` folder is the only one, bound to
+`house.door_camera`; it is a function of the notification queue in the
+catalog's `STRIP_ACTIONS`:
+
+```ts
+key(model, 'DOOR', '#3e2723', stripBinding(notifications, 'show_camera', camera), 'cctv')
+```
+
+Pressed while another banner is up, the still waits its turn behind it, like
+any notification.
+
 ## Home Assistant — `haBinding` and `playerBinding`
 
 Calls a Home Assistant service over the WebSocket API and reads entity state
@@ -791,11 +816,12 @@ actions:
     event_data:
       title: FRONT DOOR
       message: SOMEONE IS AT THE DOOR
+      camera: camera.doorbell_high_resolution_channel  # optional, a still beside the text
       color: '#b71c1c'   # optional, the banner colour
-      seconds: 10        # optional, how long it stays up (default 8, max 120)
+      seconds: 20        # optional, how long it stays up (default 8, max 120)
 ```
 
-Only text is required, and either field will do: with just a `message` the banner
+Text or a `camera` is required, and either text field will do: with just a `message` the banner
 has no heading, and with just a `title` that line *is* the message. The heading
 is drawn upper-case, like everything else on the deck, whatever case it is sent
 in; the message is drawn as sent. Messages
@@ -804,6 +830,15 @@ its own time on the strip, and a message's clock starts when it reaches the stri
 rather than when it arrived. Tapping the strip acknowledges the one showing and
 lets the next through; anything fired while the controller is disconnected is
 missed rather than delivered late, which is the right behaviour for a doorbell.
+
+A `camera` names a Home Assistant camera entity. The controller fetches one
+still from it (`/api/camera_proxy`, on the same token, asking for a 360-pixel
+width) the moment the event arrives, not when the banner reaches the strip, so a
+doorbell queued behind another banner still shows who rang. The still fills the
+left of the stage, cropped to 16:9, with a spinner until it arrives and the text
+beside it; a camera that does not answer within five seconds leaves the banner
+as text alone. The `DOOR` key in the `HOME ▸` folder raises the same banner on
+demand from `house.door_camera`.
 
 Nothing needs configuring on the Pi: the event name is compiled in
 (`apps/controller/src/home-assistant/notifications.mts`) and the existing
@@ -998,7 +1033,8 @@ be the token, or the controller closes it:
 { "type": "clear", "slot": 0 }
 { "type": "notify", "title": "SLACK", "message": "DM FROM SAM",
   "color": "#4a154b", "seconds": 8 }           // a touch-strip banner, exactly
-                                               // as smartamp_notify above
+                                               // as smartamp_notify above,
+                                               // "camera" included
 // controller -> client
 { "type": "welcome", "slots": 6 }
 { "type": "press", "slot": 0 }
@@ -1029,7 +1065,7 @@ keys are, edit the feature's module in `apps/controller/src/streamdeck/features/
 (or `layout.mts` for where `HOME` puts it), then `make deploy-controller`. The
 layout is built by `createLayout(services)` in `layout.mts`, and its `pages` and
 `dials` are ordinary TypeScript. Each `HOME` feature is a function in a module
-of its own (`lights()` in `features/lights.mts`, `climate()`, `desk()`, …)
+of its own (`lights()` in `features/lights.mts`, `climate()`, `houseFolder()`, …)
 that takes only the services it uses and returns its key and its folder pages,
 or `null` when the room does not list what it needs; `HOME` keeps every key's
 position, so a missing feature is a blank key. The helpers they share are in
@@ -1048,9 +1084,9 @@ four.
 ## Adding a new action
 
 1. Add an entry to the relevant table in `apps/controller/src/actions/catalog.mts`:
-   `VOICE_ACTIONS`, `HA_ACTIONS`, or `PANEL_ACTIONS`.
+   `VOICE_ACTIONS`, `HA_ACTIONS`, `PANEL_ACTIONS`, or `STRIP_ACTIONS`.
 2. Declare its behaviour in the entry itself — a voice action's `run` and, if
-   its key should light up, its `indicator`; a Home Assistant or panel action
+   its key should light up, its `indicator`; a Home Assistant, panel, or strip action
    is the function that runs it. The compiler requires this — a catalogued
    action with no behaviour fails the build.
 3. Document it in the table above.

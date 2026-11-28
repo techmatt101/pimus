@@ -361,13 +361,13 @@
 # controller restarting. Empty values are allowed: the template drops them.
 - name: Validate the house and room entity blocks
   vars:
-    smartamp_house_fields: [speakers, weather, playlists]
+    smartamp_house_fields: [speakers, weather, playlists, door_camera]
     smartamp_room_fields:
       [lights, scenes, radiator, fan, blinds, desk, pc, satellite, player, presence, illuminance]
     smartamp_room_desk: "{{ room.desk | default({}) }}"
     smartamp_room_pc: "{{ room.pc | default({}) }}"
     smartamp_room_entities: >-
-      {{ ((house | dict2items | selectattr('key', 'in', ['speakers', 'weather']) | map(attribute='value') | list)
+      {{ ((house | dict2items | selectattr('key', 'in', ['speakers', 'weather', 'door_camera']) | map(attribute='value') | list)
           + (room | dict2items | selectattr('key', 'in',
               ['lights', 'radiator', 'fan', 'blinds', 'satellite', 'player', 'presence', 'illuminance'])
               | map(attribute='value') | list))

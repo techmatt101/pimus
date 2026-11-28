@@ -62,6 +62,7 @@ const ICONS = {
     thermometer: 'TemperatureIcon',
     flame: 'FireIcon',
     desk: 'Desk01Icon',
+    cctv: 'CctvCameraIcon',
     // Weather conditions
     sun: 'Sun03Icon',
     moon: 'Moon02Icon',

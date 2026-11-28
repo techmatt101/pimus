@@ -89,6 +89,10 @@ export class GuardedHomeAssistant implements HomeAssistantService {
         return this.house.listen(eventType, listener)
     }
 
+    snapshot(cameraEntity: string): Promise<Uint8Array | undefined> {
+        return this.house.snapshot(cameraEntity)
+    }
+
     private report(what: string, data: Record<string, unknown> | undefined): void {
         const sent = this.dryRun ? `dry run, not sent: ${what}` : what
         this.bus.log('home-assistant', 'out', sent, data && Object.keys(data).length ? JSON.stringify(data) : undefined)

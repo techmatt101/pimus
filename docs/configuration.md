@@ -420,6 +420,19 @@ flag off and provision. Bluetooth is off by default — nothing in this stack us
 `bluetoothd` on the running system — and turning it back on (say, for Bluetooth audio streaming) restores the services
 and the radio at the next reboot.
 
+`smartamp_wifi_background_scan` is whether an amp on WiFi may leave its channel to look for a stronger access point.
+NetworkManager asks for that by default: while the signal is below -70 dBm, a scan of every channel every 30 seconds,
+about four seconds each, which is more than Sendspin has buffered and is heard as a stutter every half minute on an
+amp with a weak link. It is `false` in `all.yml`, which suits a house with one access point, where there is nothing to
+roam to; set it `true` where several share the network name. NetworkManager has no setting for the rule, so the flag
+is a dispatcher script (`ansible/roles/smartamp/files/scripts/wifi-background-scan.sh`, installed by `radios.yml` as
+`/etc/NetworkManager/dispatcher.d/60-smartamp-wifi-background-scan`) that clears it in wpa_supplicant each time a
+connection comes up, and once during provisioning for the connection already up, so turning the scan off needs no
+reconnect and no reboot. Turning it back on removes the script, and the scan returns with the next connection
+NetworkManager brings up. The WiFi profile itself is untouched either way. `smartamp-doctor` reads the running rule
+under **Network** and warns when it disagrees with the flag, or when the scan is on and the signal is low enough to
+set it off.
+
 HDMI is deliberately not a flag. On a modern headless Pi the HDMI PHY is already powered down when no display is
 attached, so forcing it off in boot configuration measures at roughly nothing and would only cost the option of
 plugging in a monitor to debug a dead board. (The old ~25mA `tvservice -o` saving belongs to earlier firmware.) For
@@ -692,8 +705,10 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
 
 - **`house`** in `group_vars/all.yml` — what every deck in the house shares:
   `speakers`, the dynamic speaker group MUSIC's PLAY ON key offers beside the
-  amp's own player; `weather`, the HOME strip's weather; and `playlists`, the
-  MUSIC folder's keys (`{label, media_content_id, media_content_type}`).
+  amp's own player; `weather`, the HOME strip's weather; `playlists`, the
+  MUSIC folder's keys (`{label, media_content_id, media_content_type}`); and
+  `door_camera`, the camera whose still the HOME folder's DOOR key puts on the
+  strip.
 - **`room`** in each unit's host_vars — what is in that unit's room. It is
   empty in `all.yml`, and the office's is the full example:
 
@@ -704,8 +719,8 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
   | `radiator` | CLIMATE's reading, MODE key, and HEAT dial |
   | `fan` | CLIMATE's FAN key and dial |
   | `blinds` | LIGHTS' BLINDS key and dial |
-  | `desk` | DESK's preset keys and height: `{height, status, stop, presets: [{label, button, height}]}` |
-  | `pc` | DESK's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
+  | `desk` | The HOME folder's SIT and STAND keys: `{height, status, stop, presets: [{label, button, height}]}` |
+  | `pc` | The HOME folder's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
   | `satellite` | The TIMER key, which starts timers on that `assist_satellite` |
   | `player` | This amp's own Music Assistant player: PLAY ON's `THIS AMP` |
   | `presence` | Sleep: without it the panel dims but never sleeps ([standby and sleep](controls.md#standby-and-sleep)) |

@@ -8,11 +8,13 @@ const MAX_SECONDS = 120
 const DEFAULT_COLOR = '#4527a0'
 const MAX_QUEUED = 8
 const MAX_MESSAGE = 120
+const CAMERA_ENTITY = /^camera\.[a-z0-9_]+$/
 
 interface PendingNotification {
     title: string
     message: string
     color: string
+    image: Promise<Uint8Array | undefined> | undefined
     milliseconds: number
 }
 
@@ -52,12 +54,13 @@ export class NotificationCenter implements NotificationFeed {
 
     post(data: Record<string, unknown>): string | undefined {
         const message = (text(data.message) || text(data.title)).slice(0, MAX_MESSAGE)
-        if (!message) {
+        const camera = this.#camera(data.camera)
+        if (!message && !camera) {
             this.#logger.info(`${NOTIFY_EVENT} carried no message; ignored`)
             return undefined
         }
         if (this.#pending.length >= MAX_QUEUED) {
-            this.#logger.info(`${NOTIFY_EVENT} queue is full; dropped "${message}"`)
+            this.#logger.info(`${NOTIFY_EVENT} queue is full; dropped "${message || camera}"`)
             return undefined
         }
         const seconds = Number(data.seconds)
@@ -66,10 +69,20 @@ export class NotificationCenter implements NotificationFeed {
             title: text(data.message) ? text(data.title) : '',
             message,
             color: text(data.color) || DEFAULT_COLOR,
+            // Taken now rather than when the banner reaches the strip, so a queued doorbell shows who rang.
+            image: camera ? this.#ha.snapshot(camera) : undefined,
             milliseconds: (Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_SECONDS) : DEFAULT_SECONDS) * 1000,
         })
         this.#onChange()
-        return message
+        return message || camera
+    }
+
+    #camera(value: unknown): string | undefined {
+        const camera = text(value)
+        if (!camera) return undefined
+        if (CAMERA_ENTITY.test(camera)) return camera
+        this.#logger.info(`${NOTIFY_EVENT} camera "${camera}" is not a camera entity; showing the text alone`)
+        return undefined
     }
 
     // A banner's clock starts when it is first drawn, so none shows for less than its time.
@@ -82,6 +95,7 @@ export class NotificationCenter implements NotificationFeed {
                     title: next.title,
                     message: next.message,
                     color: next.color,
+                    ...(next.image ? {image: next.image} : {}),
                     shownAt: now,
                     expiresAt: now + next.milliseconds,
                 }

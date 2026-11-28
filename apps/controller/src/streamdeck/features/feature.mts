@@ -7,7 +7,7 @@ import type {Tile} from '../tile.mjs'
 import type {ControlModel} from '../../state.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
-export type PageName = 'HOME' | 'TIMER' | 'LIGHTS' | 'CLIMATE' | 'MUSIC' | 'DESK' | 'SYSTEM' | 'POWER' | 'TRIM' | 'REMOTE'
+export type PageName = 'HOME' | 'TIMER' | 'LIGHTS' | 'CLIMATE' | 'MUSIC' | 'HOUSE' | 'SYSTEM' | 'POWER' | 'TRIM' | 'REMOTE'
 
 export type Page = StreamDeckPage & {name: PageName}
 
@@ -24,8 +24,11 @@ export function row(...tiles: Array<Tile | null>): PageRow {
 
 export const back = (page: PageName = 'HOME'): Tile => new BackTile(page)
 
-export const folder = (ha: HomeAssistantService, page: PageName, config: Omit<StatusTileConfig, 'label' | 'page'>): Tile =>
-    new StatusTile(ha, {label: page, page, ...config})
+export const folder = (
+    ha: HomeAssistantService,
+    page: PageName,
+    config: Omit<StatusTileConfig, 'label' | 'page'> & {label?: string},
+): Tile => new StatusTile(ha, {label: page, page, ...config})
 
 export const key = (model: ControlModel, label: string, color: string, binding: Binding, icon?: ActionTileConfig['icon']): Tile =>
     new ActionTile(model, {label, color, binding, icon})

@@ -28,7 +28,7 @@ interface Shape {
 const SCENE: Shape = {label: 'text', entity: 'entity', color: 'color'}
 const PLAYLIST: Shape = {label: 'text', media_content_id: 'text', media_content_type: 'text'}
 const DESK_PRESET: Shape = {label: 'text', button: 'entity', height: 'entity'}
-const HOUSE: Shape = {speakers: 'entity', weather: 'entity', playlists: {list: PLAYLIST}}
+const HOUSE: Shape = {speakers: 'entity', weather: 'entity', playlists: {list: PLAYLIST}, door_camera: 'entity'}
 const ROOM: Shape = {
     lights: 'entity',
     scenes: {list: SCENE},
