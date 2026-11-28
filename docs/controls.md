@@ -341,8 +341,8 @@ produce the same assistant timer on the same device: say it and the key picks th
 countdown up mid-air, or set one from the `TIMER` folder — turn the first dial to
 the length and press it (or `START`), or press one of the presets on the
 folder's bottom row, which start 10, 15, or 30 minutes or an hour at once — and
-it announces and rings on the amp exactly as a spoken one does. `CANCEL` ends a running timer or silences a ringing
-one, and `RESUME` restarts one a voice command paused.
+it announces and rings on the amp exactly as a spoken one does. `CANCEL` ends every timer running on the amp (Home Assistant refuses to
+cancel "the" timer once there are two) or silences a ringing one, and `RESUME` restarts one a voice command paused.
 
 The reading comes from the voice socket, which reports a timer when it starts,
 changes, or rings rather than ticking — so the key derives the rest against the
@@ -473,7 +473,7 @@ in the layout.
 | `media_clear`     | Empty a media player's queue (`clear_playlist`).                  |
 | `media_shuffle`   | Toggle shuffle, from the shuffle state the player reports.        |
 | `timer_start`     | Start an assistant timer on the satellite, as a spoken "set a timer" does. |
-| `timer_cancel`    | Cancel the assistant timer running on the satellite.              |
+| `timer_cancel`    | Cancel every assistant timer running on the satellite.            |
 | `timer_resume`    | Resume the assistant timer a voice command paused.                |
 
 Each command's behaviour, including the prediction it draws, is its function

@@ -135,7 +135,8 @@ export const HA_ACTIONS = {
         predict(ha, entity, {attributes: {shuffle}})
     },
     timer_start: ({ha, entity, data}) => ha.intent('HassStartTimer', data ?? {}, entity),
-    timer_cancel: ({ha, entity}) => ha.intent('HassCancelTimer', {}, entity),
+    // HassCancelTimer refuses "Multiple timers matched" once a second timer is running.
+    timer_cancel: ({ha, entity}) => ha.intent('HassCancelAllTimers', {}, entity),
     timer_resume: ({ha, entity}) => ha.intent('HassUnpauseTimer', {}, entity),
 } satisfies Record<string, (context: HaContext) => void>
 

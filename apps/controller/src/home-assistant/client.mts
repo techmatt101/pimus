@@ -50,6 +50,12 @@ interface EntityRegistryEntry {
     device_id?: string | null
 }
 
+interface IntentResponse {
+    response_type?: string
+    speech?: {plain?: {speech?: string}}
+    data?: {code?: string}
+}
+
 export class HomeAssistantClient implements HomeAssistantService {
     readonly url: string
     readonly #restUrl: string
@@ -160,6 +166,9 @@ export class HomeAssistantClient implements HomeAssistantService {
             body: JSON.stringify({name, data, device_id: deviceId}),
         })
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+        // A refused intent still answers 200; the refusal is in the body.
+        const answer = await response.json().catch(() => null) as IntentResponse | null
+        if (answer?.response_type === 'error') throw new Error(answer.speech?.plain?.speech ?? answer.data?.code ?? 'error')
     }
 
     // Only the entity registry joins an entity to its device. A failed lookup is
