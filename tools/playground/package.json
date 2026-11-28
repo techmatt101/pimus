@@ -7,6 +7,9 @@
     "engines": {
         "node": ">=26"
     },
+    "volta": {
+        "extends": "../../package.json"
+    },
     "scripts": {
         "build": "pnpm run clean && tsc",
         "typecheck": "tsc --noEmit",

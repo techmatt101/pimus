@@ -6,6 +6,9 @@
     "engines": {
         "node": ">=18.18"
     },
+    "volta": {
+        "extends": "../../package.json"
+    },
     "scripts": {
         "start": "node src/demo.mjs"
     },

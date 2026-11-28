@@ -14,8 +14,14 @@ the Pi — it never gets Ansible, pnpm, or a TypeScript toolchain.
 
 ## 2. Prepare the control computer
 
-This computer needs Python with Ansible, plus Node.js and
-[pnpm](https://pnpm.io/installation) to compile the controller.
+This computer needs Python with Ansible, plus Node.js 26 (the LTS the Pis
+run) and [pnpm](https://pnpm.io/installation) to compile the controller. The
+workspace pins that Node for [Volta](https://volta.sh), which switches to it
+inside the repository; with another version manager, select Node 26 yourself.
+A pnpm installed with `volta install pnpm` keeps running on the Node that was
+the default when it was installed, whatever the project pins, and then warns
+`Unsupported engine` on every command; reinstall it while Node 26 is the
+default (`volta install node@26 && volta install pnpm`).
 
 ```sh
 python3 -m pip install --user ansible

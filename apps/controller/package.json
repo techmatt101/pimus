@@ -6,6 +6,9 @@
     "engines": {
         "node": ">=26"
     },
+    "volta": {
+        "extends": "../../package.json"
+    },
     "scripts": {
         "build": "pnpm run clean && tsc && cp -R assets dist/assets",
         "typecheck": "tsc --noEmit",
