@@ -15,7 +15,7 @@ from unittest import mock
 from test_audio_manager import Listings, ManagerTestCase, fake_run, volume_writes
 from smartamp_audio import graph
 from audio_manager.daemon import AudioManager
-from smartamp_audio import pactl
+from smartamp_audio import pactl, process
 
 
 class SourceStateTests(ManagerTestCase):
@@ -269,6 +269,47 @@ class ManagerLifecycleTests(ManagerTestCase):
         unload.assert_called_once_with(60)
         self.assertIsNone(manager.selector.get_map())
 
+    def test_a_playing_bridge_is_faded_out_before_it_is_unloaded(self) -> None:
+        manager = self.make_manager({"music_bus": {"enabled": True}})
+        manager.modules.adopt("_music_bridge", 60)
+        manager.music_bus.stream_index = 42
+        manager.music_bus.gain_applied = 30
+        now = [100.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+
+        with mock.patch.object(
+            manager.fades, "_clock", side_effect=lambda: now[0]
+        ), mock.patch(
+            "audio_manager.daemon.time.monotonic", side_effect=lambda: now[0]
+        ), mock.patch(
+            "audio_manager.daemon.time.sleep", side_effect=sleep
+        ), self._patched_graph({}, fake_run) as run:
+            manager._close()
+        calls = [call.args for call in run.call_args_list]
+        levels = [int(level.rstrip("%")) for _, level in volume_writes(run)]
+        # Unloading a bridge that carries sound cuts it mid-cycle; it is taken
+        # down in steps first, and only then released.
+        self.assertGreater(len(levels), 1)
+        self.assertEqual(levels, sorted(levels, reverse=True))
+        self.assertEqual(levels[-1], 0)
+        self.assertEqual(calls[-1], ("pactl", "unload-module", "60"))
+
+    def test_a_failed_fade_out_still_releases_the_bridge(self) -> None:
+        manager = self.make_manager({"music_bus": {"enabled": True}})
+        manager.modules.adopt("_music_bridge", 60)
+        manager.music_bus.stream_index = 42
+        manager.music_bus.gain_applied = 30
+        with mock.patch("audio_manager.daemon.time.sleep"), mock.patch.object(
+            pactl, "set_sink_input_volume", side_effect=OSError("stream gone")
+        ), mock.patch.object(pactl, "unload_module") as unload, self.assertLogs(
+            "audio_manager.daemon", level="WARNING"
+        ):
+            manager._close()
+        unload.assert_called_once_with(60)
+        self.assertIsNone(manager.fades.deadline())
+
     def test_loop_failure_closes_resources_and_withdraws_readiness(self) -> None:
         manager = self.make_manager({})
         manager.status_path.write_text('{"sink": "hifi"}')
@@ -346,6 +387,70 @@ class ExternalClientTests(ManagerTestCase):
             manager.set_music_volume(60)
             self.assertIn(("pactl", "set-sink-volume", "smartamp_music", "60%"),
                           [call.args for call in commands.call_args_list])
+
+    def test_a_dial_detent_writes_the_gain_first_and_only_what_moved(self) -> None:
+        manager = self.make_manager({"music_bus": {"enabled": True}})
+        manager.music.volume = 40
+        manager.music_bus.stream_index = 42
+        manager.music_bus.ducked = False
+        manager.music_bus.gain_applied = 40
+        sink: graph.Node = {"name": "smartamp_music", "index": 2,
+                            "volume": {"mono": {"value_percent": "40%"}}, "mute": False}
+
+        def run(*args: str, check: bool = True) -> Any:
+            if "set-sink-volume" in args:
+                sink["volume"] = {"mono": {"value_percent": args[3]}}
+            if "set-sink-mute" in args:
+                sink["mute"] = args[3] == "1"
+            return fake_run(*args, check=check)
+
+        listed: list[str] = []
+
+        def listing(kind: str) -> list[graph.Node]:
+            listed.append(kind)
+            output: graph.Node = {"name": "hifi", "index": 1, "description": "HiFiBerry"}
+            return [dict(sink), output] if kind == "sinks" else []
+
+        with mock.patch.object(pactl, "list_json", side_effect=listing), mock.patch.object(
+            process, "run", side_effect=run
+        ) as commands:
+            # The bus as the last pass left it, which is what a command finds.
+            manager.music.sync_register(manager.graph.sink_named("smartamp_music"), manager.graph)
+            listed.clear()
+            commands.reset_mock()
+            manager.commands.apply(mock.Mock(), {"command": "set-music-volume", "percent": 45})
+            # Every process here is one the dial waits for: the audible gain
+            # goes first, the mute that did not move is not rewritten, and
+            # nothing is listed before the gain is written.
+            self.assertEqual(
+                [call.args for call in commands.call_args_list],
+                [
+                    ("pactl", "set-sink-input-volume", "42", "45%"),
+                    ("pactl", "set-sink-volume", "smartamp_music", "45%"),
+                ],
+            )
+            self.assertEqual(listed, ["sinks", "sink-inputs"])
+
+            listed.clear()
+            commands.reset_mock()
+            manager.commands.apply(mock.Mock(), {"command": "set-music-mute", "muted": True})
+            self.assertEqual(
+                [call.args for call in commands.call_args_list],
+                [
+                    ("pactl", "set-sink-input-volume", "42", "0%"),
+                    ("pactl", "set-sink-mute", "smartamp_music", "1"),
+                ],
+            )
+            self.assertEqual(listed, ["sinks", "sink-inputs"])
+
+            # The bus is read again after a mute, so the press that undoes it
+            # is not judged against the listing from before it.
+            commands.reset_mock()
+            manager.commands.apply(mock.Mock(), {"command": "set-music-mute", "muted": False})
+            self.assertIn(
+                ("pactl", "set-sink-mute", "smartamp_music", "0"),
+                [call.args for call in commands.call_args_list],
+            )
 
     def test_monitor_restart_deadline_wakes_an_otherwise_idle_selector(self) -> None:
         manager = self.make_manager({})

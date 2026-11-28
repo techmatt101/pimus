@@ -86,7 +86,11 @@ recommended VBUS-blocking adapter the port never reports a disconnect, so the
 file stays `configured` after an unplug. It is reported in the status file
 for what it is worth and gates nothing. The app listens to `alsactl monitor`
 for the rate control, subscribes to PipeWire graph changes, and reconciles at
-least every two seconds as a fallback. It holds no stream level, so a stream's
+least every two seconds as a fallback. That fallback asks PipeWire nothing: it
+reads the manager's status file, the gadget's host, and whether a loopback
+died, against the graph as last listed, which is listed again only when a
+graph event says it moved, while a loopback it started is still arriving, or
+once a minute regardless. It holds no stream level, so a stream's
 volume moving — every detent of the volume or trim dial — is not an event it
 reconciles on; and a write of its own, to the gadget mixer or the bus
 register, comes back through those feeds as an echo it recognises for a

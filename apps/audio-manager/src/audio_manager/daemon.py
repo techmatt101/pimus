@@ -132,6 +132,7 @@ class AudioManager:
     def _close(self) -> None:
         self.running = False
         self.fades.clear()
+        self._guard("Fading the bridges out", self._fade_bridges_out)
         self._guard(
             "Withdrawing audio status", lambda: self.status_path.unlink(missing_ok=True)
         )
@@ -147,6 +148,20 @@ class AudioManager:
                 f"Releasing {role}",
                 lambda role=role: self.modules.unload(role),
             )
+
+    def _fade_bridges_out(self) -> None:
+        """Take whatever is still playing down before the bridges go. The
+        loop has stopped, so the fades are stepped here rather than by its
+        deadlines; a write that fails drops its fade, and the unload that
+        follows is then no worse than it always was."""
+        for bus in (self.music_bus, self.voice_bus):
+            bus.fade_out()
+        try:
+            while (due := self.fades.deadline()) is not None:
+                time.sleep(max(0.0, due - time.monotonic()))
+                self.fades.tick()
+        finally:
+            self.fades.clear()
 
     def wait_for_pulse(self) -> None:
         while self.running:
@@ -341,12 +356,22 @@ class AudioManager:
             self.control.send(connection, event)
 
     def _apply_music_volume(self) -> None:
-        self.graph.invalidate()
+        # The gain the room hears is written first and needs no listing: the
+        # dial waits on every process spawned here, so anything ahead of this
+        # write is lag on the knob, and the longer one command takes the more
+        # detents the controller folds into the next one.
+        self.apply_ducking()
         if self.config.music_bus.enabled:
+            # The register is the level's public face, not the gain. The bus
+            # as the last pass saw it says where to write and which half
+            # differs; a command outranks whatever a player did to it since.
             self.music.sync_register(
                 self.graph.sink_named(self.config.music_bus.sink_name), self.graph
             )
-        self.apply_ducking()
+        # A client playing straight at the output may have arrived since the
+        # last pass, so the streams are listed afresh; the sinks are not, the
+        # register having just read them back if it wrote anything.
+        self.graph.invalidate("sink-inputs")
         output.hold_client_streams(self.graph, self.output.find(), self.music.level)
 
     def _apply_source(self, name: str) -> None:

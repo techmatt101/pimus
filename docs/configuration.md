@@ -133,7 +133,11 @@ postpone that deadline. Volume-write echoes participate in that check because
 the same event can report another client's volume, mute or playback change.
 Settled graph reconciliation writes only values that differ, so the follow-up
 check becomes quiet. The inputs app also coalesces graph events, while ALSA
-USB capture-rate notifications still schedule immediate work.
+USB capture-rate notifications still schedule immediate work. Its two-second
+fallback look reads only what needs no PipeWire query — the manager's status
+file, the gadget's host, a loopback that died — and lists the graph again only
+when an event says it moved, while a loopback it started is still arriving, or
+once a minute regardless, so an amp at rest is not spawning `pactl` every second.
 
 Gain fades advance on 50 ms selector deadlines, using elapsed monotonic time.
 The music and voice bridges fade concurrently after the output guard releases;

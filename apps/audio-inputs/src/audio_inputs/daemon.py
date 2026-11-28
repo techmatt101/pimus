@@ -25,6 +25,11 @@ IO_ERRORS = (OSError, subprocess.SubprocessError, RuntimeError, ValueError)
 FALLBACK_SECONDS = 2.0
 RETRY_SECONDS = 1.0
 GRAPH_DEBOUNCE_SECONDS = 0.3
+# The fallback look reads what it can without asking PipeWire - the manager's
+# status file, the gadget's host, a loopback that died - and lists the graph
+# only when the subscribe feed says it moved. This is how often it is listed
+# anyway, in case that feed ever dropped a line.
+RELIST_SECONDS = 60.0
 
 
 class AudioInputs:
@@ -40,7 +45,8 @@ class AudioInputs:
         # The manager holds every stream's level; this daemon only needs to
         # see streams and devices come and go, and the bus register move.
         self.graph_events = monitors.graph_events(
-            self.selector, self._schedule_graph, self.schedule, stream_changes=False
+            self.selector, self._schedule_graph, self._graph_events_restarted,
+            stream_changes=False,
         )
         self.monitors = [
             monitor
@@ -48,6 +54,9 @@ class AudioInputs:
             for monitor in entry.watch(self.selector, self.schedule)
         ]
         self._next_reconcile = 0.0
+        # Whether the listings held from the last pass can still be trusted.
+        self._graph_moved = True
+        self._relist_at = 0.0
 
     def stop(self, *_: object) -> None:
         self.running = False
@@ -56,9 +65,15 @@ class AudioInputs:
         self._next_reconcile = 0.0
 
     def _schedule_graph(self) -> None:
+        self._graph_moved = True
         self._next_reconcile = min(
             self._next_reconcile, time.monotonic() + GRAPH_DEBOUNCE_SECONDS
         )
+
+    def _graph_events_restarted(self) -> None:
+        # Events may have been missed while the feed was down.
+        self._graph_moved = True
+        self.schedule()
 
     def execute(self) -> int:
         try:
@@ -90,10 +105,11 @@ class AudioInputs:
             for entry in self.inputs.values():
                 entry.stop()
             self.status_path.unlink(missing_ok=True)
+            self._graph_moved = True
             self._next_reconcile = time.monotonic() + RETRY_SECONDS
 
     def reconcile(self) -> None:
-        self.graph.invalidate()
+        self._refresh_graph()
         published, awake = self._manager_state()
         bus = self.graph.sink_named(self.config.sink_name) if published else None
         delay = FALLBACK_SECONDS
@@ -103,6 +119,21 @@ class AudioInputs:
             if retry is not None:
                 delay = min(delay, retry)
         self._next_reconcile = time.monotonic() + delay
+
+    def _refresh_graph(self) -> None:
+        """Drop the listings only when they may be wrong. Most passes are the
+        fallback look, and listing the graph for each one spawned a pactl a
+        second on a machine whose audio threads those processes preempt. The
+        graph is listed again when an event says it moved, while a loopback
+        this daemon started is still on its way into it, and now and then
+        regardless; whatever an input changes itself it invalidates itself."""
+        now = time.monotonic()
+        arriving = any(entry.retry_seconds is not None for entry in self.inputs.values())
+        if not (self._graph_moved or arriving or now >= self._relist_at):
+            return
+        self._graph_moved = False
+        self._relist_at = now + RELIST_SECONDS
+        self.graph.invalidate()
 
     def _manager_state(self) -> tuple[bool, bool]:
         """Whether the manager has published the bus, and whether it is

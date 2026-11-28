@@ -27,6 +27,13 @@ LOG = logging.getLogger(__name__)
 # per wake, after the output's guard has lifted, so the lift itself is silent.
 WAKE_FADE_MS = 250
 
+# How long a bridge takes to go quiet before the daemon unloads it on the way
+# out. Unloading a bridge that is carrying sound cuts the waveform mid-cycle,
+# which is the same step in the other direction; a few volume writes on the
+# way down are not. Short, because the daemon is stopping and systemd is
+# waiting on it.
+STOP_FADE_MS = 150
+
 
 class PlaybackBus:
     def __init__(
@@ -170,6 +177,14 @@ class PlaybackBus:
         self._write_gain(self.gain_wanted, WAKE_FADE_MS)
         self.fresh = False
         LOG.info("Fading the %s bridge in to %s%%", self.prefix, self.gain_wanted)
+
+    def fade_out(self) -> None:
+        """Start taking a bridge down to nothing, ahead of its unload. One
+        already silent, or whose level was never read, has nothing to ramp
+        from and is left as it is."""
+        if self.stream_index is None or not self.gain_applied:
+            return
+        self._write_gain(0, STOP_FADE_MS)
 
     def _at_or_fading_to(self, target: int) -> bool:
         """Whether the bridge already holds the target, or a fade already in

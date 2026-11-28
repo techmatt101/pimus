@@ -152,9 +152,15 @@ class Graph:
         self._listings: dict[str, list[Node]] = {}
         self._modules: list[Node] | None = None
 
-    def invalidate(self) -> None:
-        self._listings.clear()
-        self._modules = None
+    def invalidate(self, *kinds: str) -> None:
+        """Drop every listing, or only the kinds named when the caller knows
+        the rest still stand: each one fetched again is a process spawned."""
+        if not kinds:
+            self._listings.clear()
+            self._modules = None
+            return
+        for kind in kinds:
+            self._listings.pop(kind, None)
 
     @property
     def sinks(self) -> list[Node]:

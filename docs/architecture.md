@@ -227,13 +227,20 @@ The controller switches routes and requests ducking by sending commands over
 the audio manager's Unix control socket in the runtime directory, and mirrors
 the state events it receives back onto the Stream Deck. The manager reconciles
 immediately on `pactl subscribe` events and on route commands, with a 15-minute
-safety-net resync in case an event is missed. A level it wrote itself comes
-straight back as a `change` event, which it treats as an echo for a quarter of
-a second rather than a reason to reconcile, so a volume detent costs the run
-of `pactl` calls that applies it and nothing more; the controller sends one
+safety-net resync in case an event is missed. The controller sends one
 level command per kind at a time and only the newest asked for meanwhile, so
-a fast turn never queues a detent behind the last. On clean exit the manager
-atomically saves music volume and mute, voice volume, and source trims and
+a fast turn never queues a detent behind the last; how many detents fold into
+one step is therefore how long the manager takes over a command, and every
+`pactl` it spawns is part of that. A music level command writes the bridge's
+gain first, with nothing listed ahead of it, then the half of the bus register
+that moved (the volume on a detent, the mute on a press, never both), reads
+the register back, and lists the streams once for any client playing straight
+at the output. The level it wrote comes back as a `change` event like any
+other and books the ordinary coalesced pass, because the same event can be
+another client's doing. On the way out the manager takes any bridge still
+carrying sound down over 150 ms before unloading it; the players are ordered
+to stop first, so that is for an exit they did not see coming. On clean exit
+it atomically saves music volume and mute, voice volume, and source trims and
 toggles to `/run/user/<uid>/smartamp-audio-state.json`. It restores those settings
 before its first graph reconciliation, so playback never waits for the controller
 to restore a mute after a clean restart. While the socket is down the

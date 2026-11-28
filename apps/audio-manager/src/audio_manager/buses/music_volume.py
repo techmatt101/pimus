@@ -62,7 +62,7 @@ class MusicVolumeSync:
         if self._agreed is not None and register != self._agreed[0]:
             return self._follow_register(register)
         if self._agreed is None or amp != self._agreed[1]:
-            self._write(sink, amp, view)
+            self._write(sink, register, amp, view)
         return amp
 
     def _follow_register(self, register: VolumeState) -> VolumeState:
@@ -75,16 +75,33 @@ class MusicVolumeSync:
         )
         return amp
 
-    def _write(self, sink: Node | None, amp: VolumeState, view: Graph) -> None:
-        if sink is None:
-            return
+    def _write(
+        self, sink: Node, register: VolumeState, amp: VolumeState, view: Graph
+    ) -> None:
+        """Bring the register to the amp's level, writing only the half that
+        differs. A dial detent moves the volume and never the mute, and each
+        write is a process spawned on the path the dial waits for."""
         name = str(sink["name"])
-        pactl.set_sink_volume(name, amp[0])
-        pactl.set_sink_mute(name, amp[1])
+        moved = not graph.volume_is(sink, amp[0])
+        muted = register[1] != amp[1]
+        if not (moved or muted):
+            self._agreed = (register, amp)
+            return
+        if moved:
+            pactl.set_sink_volume(name, amp[0])
+        if muted:
+            pactl.set_sink_mute(name, amp[1])
+        # Whoever reads the bus next must see what was just written: a command
+        # is handed the listing the last pass left, and one that read the old
+        # mute there would skip the write that undoes it.
+        view.invalidate("sinks")
+        if not moved:
+            # A mute lands as asked, so there is nothing to read back.
+            self._agreed = ((register[0], amp[1]), amp)
+            return
         # Read the register back rather than assuming the write landed exactly:
         # a sink can quantise, and an agreement remembered as what was asked for
         # would then read as a fresh change on the very next pass.
-        view.invalidate()
         written = view.sink_named(name)
         self._agreed = (
             (graph.volume_state(written) if written is not None else None) or amp,

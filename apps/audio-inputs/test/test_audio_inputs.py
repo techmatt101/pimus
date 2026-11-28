@@ -358,7 +358,7 @@ class DaemonTests(unittest.TestCase):
             "sources": [node("gadget", 1), node("adc", 3)], "sinks": [self.sink], "cards": [],
         }
         listing: Callable[[str], list[graph.Node]] = lambda kind: self.listings.get(kind, [])
-        self.contexts.enter_context(mock.patch.object(pactl, "list_json", side_effect=listing))
+        self.lists = self.contexts.enter_context(mock.patch.object(pactl, "list_json", side_effect=listing))
         self.contexts.enter_context(mock.patch.object(gadget, "host_attached", return_value=True))
         self.contexts.enter_context(mock.patch.object(gadget, "streaming", return_value=True))
         self.contexts.enter_context(mock.patch.object(gadget, "card_present", return_value=False))
@@ -397,6 +397,51 @@ class DaemonTests(unittest.TestCase):
             self.daemon.reconcile()
             for reconcile in self.reconciles.values():
                 self.assertIsNone(reconcile.call_args.args[0])
+
+    def test_the_graph_is_listed_only_when_something_says_it_moved(self) -> None:
+        self.daemon.reconcile()
+        self.lists.reset_mock()
+        # The fallback look, with no event behind it: the manager's status is
+        # read from its file and the inputs are asked again, but PipeWire is
+        # not, because listing it is a process spawned every couple of seconds.
+        self.manager_says({"music_bus": {"sink": "music"}, "idle": True})
+        self.daemon.reconcile()
+        self.lists.assert_not_called()
+        self.assertEqual(self.reconciles["aux"].call_args, mock.call(self.sink, False))
+
+        self.daemon.graph_events._on_line(b"Event 'new' on sink-input #9")
+        self.daemon.reconcile()
+        self.lists.assert_called()
+
+        # A loopback this daemon started is still arriving: keep looking.
+        self.lists.reset_mock()
+        self.daemon.inputs["aux"]._wanted = True
+        self.daemon.reconcile()
+        self.lists.assert_called()
+        self.daemon.inputs["aux"]._wanted = False
+
+        # And now and then regardless, in case an event was ever dropped.
+        self.daemon.reconcile()
+        self.lists.reset_mock()
+        with mock.patch("audio_inputs.daemon.time.monotonic", return_value=1e9):
+            self.daemon.reconcile()
+        self.lists.assert_called()
+
+    def test_a_failed_pass_or_a_restarted_event_feed_lists_the_graph_again(self) -> None:
+        self.daemon.reconcile()
+        self.reconciles["aux"].side_effect = OSError("gone")
+        with self.assertLogs("audio_inputs.daemon"):
+            self.daemon.safe_reconcile()
+        self.reconciles["aux"].side_effect = None
+        self.lists.reset_mock()
+        self.daemon.reconcile()
+        self.lists.assert_called()
+
+        self.lists.reset_mock()
+        self.daemon._graph_events_restarted()
+        self.assertEqual(self.daemon._next_reconcile, 0.0)
+        self.daemon.reconcile()
+        self.lists.assert_called()
 
     def test_status_lists_every_input_by_name(self) -> None:
         self.daemon.safe_reconcile()
