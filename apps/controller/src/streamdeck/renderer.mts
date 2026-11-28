@@ -12,6 +12,11 @@ const FORMAT = {format: 'rgba'} as const
 
 const REPAINT_THROTTLE_MILLISECONDS = 50
 
+// The deck can drop what it is sent in the seconds after it opens (seen at boot,
+// as the USB ports are powered), and only changed regions follow, so a face that
+// holds still, like the clock panel, would stay missing until it next changed.
+const SETTLE_REPAINT_MILLISECONDS = 5_000
+
 export interface DeckRendererOptions {
     layout: StreamDeckLayout
     model: ControlModel
@@ -43,6 +48,7 @@ export class DeckRenderer {
     #lastStripDrawAt = 0
     readonly #lastKeyFrame = new Map<number, Buffer>()
     #lastStripFrame: Buffer | null = null
+    #settleRepaint: NodeJS.Timeout | null = null
 
     constructor({layout, model, dimPercent = SLEEP.dimPercent, logger = console}: DeckRendererOptions) {
         this.layout = layout
@@ -66,6 +72,18 @@ export class DeckRenderer {
         if (!this.#asleep) this.#mountVisible()
         await this.render()
         await this.#applyBrightness()
+        this.#repaintOnceSettled(deck)
+    }
+
+    #repaintOnceSettled(deck: StreamDeck): void {
+        if (this.#settleRepaint) clearTimeout(this.#settleRepaint)
+        this.#settleRepaint = setTimeout(() => {
+            this.#settleRepaint = null
+            if (this.#deck !== deck) return
+            this.#forgetFrames()
+            void this.render()
+        }, SETTLE_REPAINT_MILLISECONDS)
+        this.#settleRepaint.unref()
     }
 
     clearDeck(deck: StreamDeck | null): void {

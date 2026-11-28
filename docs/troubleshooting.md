@@ -517,6 +517,12 @@ Unplug/replug it once after the initial udev rule installation, then check `lsus
 service log. The Node dependency may compile `node-hid` locally on Raspberry Pi; the playbook installs its compiler and
 `libudev` prerequisites.
 
+The renderer sends the deck only what changed since the last frame, trusting it to hold the rest. The deck can drop
+the frames it is sent in the first moments after it opens (seen at boot, as the USB ports are powered), so a still
+part — the clock panel — once stayed blank until the minute turned or the volume moved. The renderer now repaints
+everything in full five seconds after the deck opens (`SETTLE_REPAINT_MILLISECONDS` in `streamdeck/renderer.mts`); a
+part of the deck still blank after that is lost later, not at start.
+
 ## Home Assistant does not discover voice
 
 If `smartamp-voice-assistant` reports that audio routing did not become ready,
