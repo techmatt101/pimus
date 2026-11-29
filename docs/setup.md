@@ -12,6 +12,10 @@ Imager, and in its advanced
 options enable SSH and create your normal admin user. Nothing else is needed on
 the Pi — it never gets Ansible, pnpm, or a TypeScript toolchain.
 
+If a Pi Zero 2 W cannot join a mixed WPA2/WPA3 network, see
+[first-boot WiFi troubleshooting](troubleshooting.md#a-pi-zero-2-w-cannot-join-wifi-on-first-boot)
+before provisioning.
+
 ## 2. Prepare the control computer
 
 This computer needs Python with Ansible, plus Node.js 26 (the LTS the Pis

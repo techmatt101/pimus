@@ -149,6 +149,28 @@
 
     - *smartamp_provisioning_heartbeat
 
+    # Sendspin and the voice assistant both advertise the address they read as
+    # they start, so both units wait for one in ExecStartPre (the script says
+    # what goes wrong without it). Shared by the two, so it is installed here
+    # rather than in either's task file, and removed only when neither runs.
+    - name: Install the network address wait
+      ansible.builtin.copy:
+        src: scripts/wait-network-address.sh
+        dest: "{{ smartamp_app_dir }}/wait-network-address.sh"
+        owner: root
+        group: root
+        mode: "0755"
+      notify:
+        - Restart Sendspin
+        - Restart voice assistant
+      when: (sendspin_enabled | bool) or (voice_assistant_enabled | bool)
+
+    - name: Remove the network address wait when nothing uses it
+      ansible.builtin.file:
+        path: "{{ smartamp_app_dir }}/wait-network-address.sh"
+        state: absent
+      when: not ((sendspin_enabled | bool) or (voice_assistant_enabled | bool))
+
     - name: Configure Sendspin
       ansible.builtin.import_tasks: sendspin.yml
       when: sendspin_enabled | bool

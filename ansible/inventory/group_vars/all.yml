@@ -177,7 +177,7 @@ respeaker_board: xvf3800
 # two arrays share no versions, so a unit that sets respeaker_board to lite
 # sets this beside it (to "2.0.7" today) or preflight refuses it by name. See
 # docs/xvf3800.md and docs/respeaker-lite.md.
-respeaker_firmware_version: "2.0.10"
+respeaker_firmware_version: "2.1.1"
 # The three settings below default to the chosen array's own row in boards.yml
 # and rarely need touching; override them only if a firmware exposes different
 # names or a different channel layout. The input match is what WirePlumber
@@ -262,7 +262,10 @@ smartamp_aec_reference_period_frames: 64
 # 16 kHz samples; positive delays the reference, negative the microphones,
 # -64 to 256. With the two buffers above, 184 lands the reference 28 to 42
 # samples ahead of the echo, where XMOS wants it. The firmware's own default
-# is 12. XVF3800 only; the Lite has no control interface.
+# is 12. XVF3800 only; the Lite has no control interface. Measured on
+# firmware 2.0.10, before the pin above moved to 2.1.1: office-amp needed 11
+# once it was on 2.1.1 (its host_vars say why that is not yet the default
+# here), so a unit's own "make tune" is what makes this number its own.
 respeaker_sys_delay_samples: 184
 # The gains the canceller sees, following the XMOS tuning procedure: the
 # reference (AUDIO_MGR_REF_GAIN) set so it peaks just under full scale at the

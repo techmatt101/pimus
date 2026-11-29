@@ -849,7 +849,7 @@ controller opens whichever USB ids it is given.
   other's answer; repeat it.
 
 Reference documentation (XMOS firmware v3.2.1; the Seeed units are pinned to
-2.0.10 by `respeaker_firmware_version`, so read a default back before relying
+2.1.1 by `respeaker_firmware_version`, so read a default back before relying
 on it):
 
 - Datasheet overview: <https://www.xmos.com/documentation/XM-014888-PC/html/modules/fwk_xvf/doc/datasheet/02_overview.html>

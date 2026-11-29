@@ -65,6 +65,14 @@ if has_unit smartamp-sendspin; then
     [ "$COUNT" -gt 0 ] && flag "Sendspin fell out of step with Music Assistant $(often "$COUNT") since boot (last $LAST), each one a gap in the music: usually the network (docs/troubleshooting.md, \"Music stops and starts every minute or two\")"
 fi
 
+# Both units wait for an address before they start (wait-network-address.sh)
+# and fail the start without one, so this is a boot where DHCP was slow.
+for unit in smartamp-sendspin smartamp-voice-assistant; do
+    has_unit "$unit" || continue
+    seen 'No IPv4 address within' -u "$unit"
+    [ "$COUNT" -gt 0 ] && flag "$unit waited for a network address and gave up $(often "$COUNT") since boot (last $LAST), then tried again: docs/troubleshooting.md, \"An amp is missing from Music Assistant after a boot\""
+done
+
 if has_unit smartamp-controller; then
     seen '\[health\] (network|ha|audio) lost' -u smartamp-controller
     [ "$COUNT" -gt 0 ] && flag "The controller lost the network, Home Assistant or the audio manager $(often "$COUNT") since boot (last $LAST): journalctl -b -u smartamp-controller | grep health"
@@ -114,7 +122,7 @@ seen 'corrupted or uncleanly shut down' -t systemd-journald
 #   libcamera             WirePlumber looking for a camera stack that is not here
 #   No such device        an audio device leaving the bus, counted above as USB
 BENIGN='MPRIS not available|Lua configuration files are NOT supported|Old configuration file detected|libcamera|No such device'
-KNOWN='scheduling reanchor|\[health\] |resync'
+KNOWN='scheduling reanchor|\[health\] |resync|No IPv4 address within'
 # A sleeping amp's array is unpowered, and the ring says so on every frame.
 [ "$USB_SLEEP" = 1 ] && BENIGN="$BENIGN|ReSpeaker .* not found"
 

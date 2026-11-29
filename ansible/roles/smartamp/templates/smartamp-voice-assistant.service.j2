@@ -20,6 +20,12 @@ Environment=SMARTAMP_ENDPOINT_SILENCE_MS={{ voice_assistant_endpoint_silence_ms 
 Environment=SMARTAMP_ENDPOINT_PATIENT_SILENCE_MS={{ voice_assistant_endpoint_patient_silence_ms }}
 Environment=SMARTAMP_ENDPOINT_SHORT_PHRASE_MS={{ voice_assistant_endpoint_short_phrase_ms }}
 Environment=SMARTAMP_ENDPOINT_MIN_SPEECH_MS={{ voice_assistant_endpoint_min_speech_ms }}
+# The assistant derives its ESPHome device name and MAC from the network as it
+# starts. network-online.target gives up after a minute, so wait here for a
+# real address: without one it comes up as lva-000000000000, and Home
+# Assistant adopts a device that is gone after the next restart. A failed wait
+# fails the start, and the restart below waits again.
+ExecStartPre={{ smartamp_app_dir }}/wait-network-address.sh 120
 # The audio manager chooses the output defaults after discovering the
 # HiFiBerry, and PipeWire's own configuration publishes the capture sources
 # named here. Waiting for both avoids racing that first hardware scan.
@@ -58,7 +64,8 @@ ExecStart={{ smartamp_app_dir }}/linux-voice-assistant/.venv/bin/python {{ smart
   --peripheral-startup-wait 5
 Restart=always
 RestartSec=5
-TimeoutStartSec=75
+# Long enough for both waits above to run to their limits, 120s and 60s.
+TimeoutStartSec=195
 TimeoutStopSec=20
 # libmpv's native PipeWire output has its own realtime data thread. This
 # system service does not inherit the grants on the smartamp user session.

@@ -40,6 +40,46 @@ From the control computer, `make doctor` runs it on every amp at once, or
 `make doctor LIMIT=kitchen-amp` on one. The examples below use `office-amp`;
 substitute the unit you are chasing.
 
+## A Pi Zero 2 W cannot join WiFi on first boot
+
+On affected Raspberry Pi OS Trixie builds, the Pi can see a network that
+offers both WPA2 and WPA3 but times out trying to authenticate. This happened
+on `bedroom-amp` with kernel `6.18.50+rpt-rpi-v8`. With a local console or USB
+Ethernet, check for repeated `Authentication with … timed out` messages before
+the Pi gets a WiFi address. [Raspberry Pi issue #7634](https://github.com/raspberrypi/linux/issues/7634)
+
+```sh
+uname -r
+nmcli device wifi list ifname wlan0
+sudo journalctl -b -u NetworkManager -u wpa_supplicant --no-pager
+```
+
+For that affected 6.18 build, configure WiFi and SSH in Raspberry Pi Imager,
+then open `cmdline.txt` on the SD card's boot partition before booting. Append
+the following argument, separated by a space, and keep the file on a single
+line. The argument lets the Pi join the mixed network using WPA2. Driver
+feature bits vary across kernel releases. [Raspberry Pi workaround](https://github.com/raspberrypi/linux/issues/7634)
+
+```text
+brcmfmac.feature_disable=0x2282000
+```
+
+On a Pi already reachable over USB Ethernet, the same `cmdline.txt` is at
+`/boot/firmware/cmdline.txt`. Reboot after editing, then check the wireless
+link and address before running `make provision` from the control computer.
+
+```sh
+sudo iw dev wlan0 link
+ip -4 -brief address show dev wlan0
+```
+
+Once Raspberry Pi OS ships the updated kernel and WiFi firmware together,
+use the updated image for new installs. On an existing Pi, keep USB Ethernet
+connected while you upgrade and remove the temporary override. If the amp
+was repaired with `/etc/modprobe.d/rpi-brcmfmac.conf`, remove that local
+override instead. Reboot and verify WiFi before removing the cable.
+[Upstream kernel fix](https://github.com/raspberrypi/linux/pull/7762)
+
 ## Reading logs
 
 Everything logs to the systemd journal. There are no log files to `tail`.
@@ -669,6 +709,37 @@ the frames it is sent in the first moments after it opens (seen at boot, as the 
 part — the clock panel — once stayed blank until the minute turned or the volume moved. The renderer now repaints
 everything in full five seconds after the deck opens (`SETTLE_REPAINT_MILLISECONDS` in `streamdeck/renderer.mts`); a
 part of the deck still blank after that is lost later, not at start.
+
+## An amp is missing from Music Assistant after a boot
+
+Sendspin and the voice assistant each read the Pi's address once, as they
+start, and advertise what they found until they stop. On `bedroom-amp` in
+November 2026 the first boot after provisioning took two minutes to get a DHCP
+lease; `NetworkManager-wait-online` gave up after one, both services started
+with no address, and:
+
+- Sendspin logged `Could not determine local IP address` and advertised itself
+  at `127.0.0.1`, so Music Assistant never listed the player.
+- The voice assistant named itself `lva-000000000000` with a MAC of zeros.
+  Home Assistant will adopt that device, and lose it at the next restart, when
+  the assistant comes back under its real name.
+
+Both units now wait up to two minutes for an IPv4 address before they start
+(`wait-network-address.sh`, an `ExecStartPre`), and fail the start rather than
+run without one; systemd restarts them and they wait again, so a slow router
+delays the amp instead of hiding it. `smartamp-doctor` names a unit that gave
+up a wait. To see what an amp is advertising, and when its lease arrived:
+
+```sh
+avahi-browse -rtp _sendspin._tcp | grep '^='
+sudo journalctl -b -u smartamp-voice-assistant | grep 'Device name'
+sudo journalctl -b -u NetworkManager | grep dhcp4
+```
+
+An amp already in that state is put right by restarting the two once the
+network is up: `sudo systemctl restart smartamp-sendspin smartamp-voice-assistant`.
+If Home Assistant has adopted `lva-000000000000`, delete that ESPHome entry and
+add the amp again under its real name.
 
 ## Home Assistant does not discover voice
 

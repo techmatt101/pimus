@@ -15,6 +15,13 @@ Environment=XDG_CONFIG_HOME={{ smartamp_state_dir }}/sendspin
    music bus the audio manager maintains. That bus is also the default sink, so
    this only states what the client would resolve to anyway. #}
 Environment=PULSE_SINK={{ smartamp_music_sink_name }}
+# The client reads this machine's address once, as it starts, and advertises
+# that over mDNS until it stops. network-online.target gives up after a minute,
+# so wait here for a real address: without one the advert names 127.0.0.1 and
+# Music Assistant never lists the player. A failed wait fails the start, and
+# the restart below waits again. The start timeout has to outlast the wait.
+ExecStartPre={{ smartamp_app_dir }}/wait-network-address.sh 120
+TimeoutStartSec=135
 {# --hardware-volume puts the client on the PulseAudio volume backend, which
    sets, reads, and subscribes to its output sink's volume and mute. With the
    music bus as the default sink that sink is the amp's music level, so Music
