@@ -60,8 +60,8 @@ LIGHTS   [ ← ][ BLINDS ][ ][ ]
          [ DAY ][ TRON ][ ][ ]
 CLIMATE  [ ← ][ ROOM ][ ][ ]
          [ MODE ][ FAN ][ ][ ]
-MUSIC    [ ← ][ MELLOW ][ ROCK ][ FOCUS ]
-         [ PLAY ON ][ CLEAR ][ ][ ]
+MUSIC    [ ← ][ PLAY ON ][ CLEAR ][ ]
+         [ FAV 1 ][ FAV 2 ][ FAV 3 ][ FAV 4 ]
 HOUSE    [ ← ][ SIT ][ STAND ][ PC ]
          [ DOOR ][ ][ ][ ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
@@ -95,6 +95,12 @@ around it — the desk presets, the PC, the front door — and is where more of 
 same belong; in code its page is `HOUSE`, since `HOME` is the top page. `DOOR` puts a still of the front door on the strip (see
 [Notifications](#notifications-from-home-assistant)). `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
 returns to the folder it was opened from.
+MUSIC's bottom row is the first four of Music Assistant's favourite playlists,
+by name, each key captioned with its playlist's name; star a playlist in Music
+Assistant to put it there. They are read again each time the folder opens, a
+slot with no favourite to fill it is a blank key that does nothing, and while
+the favourites cannot be read (Home Assistant or Music Assistant unreachable)
+the four draw unknown, a grey `?`.
 `TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
 press silences it. `PLAY ON` in `MUSIC` chooses which Music Assistant player
 every music control acts on — the playlists, `CLEAR`, the media dial, and the
@@ -247,7 +253,7 @@ central dispatcher:
 | Tile               | What it is                                                                                                                                                                                                                                                                                                                                                     |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading HEARD YOU while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed OFFLINE face while LVA is unreachable. With the microphone muted and no pipeline running it turns the ring's muted red, with a struck-through microphone captioned MUTED; a press still starts Assist. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
-| `PlaylistTile`     | One playlist: a press plays it on the Music Assistant player, and the key is lit while the player reports that playlist back. The `MELLOW`, `ROCK` and `FOCUS` keys on MUSIC. |
+| `PlaylistTile`     | One slot of `FavouritePlaylists` (`streamdeck/favourite-playlists.mts`), which reads Music Assistant's favourite playlists through its `get_library` action (`home-assistant/music-library.mts`) whenever the folder opens: a press plays the slot's playlist on the Music Assistant player, and the key is lit while the player reports that playlist back. An empty slot is blank; an unread one draws unknown. MUSIC's bottom row. |
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
 | `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
@@ -564,7 +570,7 @@ check a new one against the instance.
 
 Entity ids are not in the layout. Each room lists its own in the `room` block
 of its host_vars, and the house-wide ones (the speaker group, the weather, the
-playlists) are `house` in `group_vars/all.yml`; the feature modules read them
+door camera) are `house` in `group_vars/all.yml`; the feature modules read them
 from `room.*` and `house.*`.
 
 ## Key and dial feedback
@@ -1081,7 +1087,7 @@ its name to `PageName` in `features/feature.mts`, a `{ name, grid }` entry to
 the feature's `pages`, and a `folder(ha, 'NAME', {…})` key with the `status` it
 should show; a mistyped page name does not compile. Each page's `grid` is two
 rows of four keys (`null` for a blank cell), and a folder's first key is
-`back()`. A list such as `room.scenes` or `house.playlists` becomes one key per
+`back()`. A list such as `room.scenes` becomes one key per
 entry with `row(back(), ...list.map(…))`, which refuses a row of more than
 four.
 

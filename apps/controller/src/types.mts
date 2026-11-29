@@ -65,14 +65,7 @@ export interface HomeAssistantConfig {
 export interface HouseConfig {
     speakers?: string
     weather?: string
-    playlists?: PlaylistConfig[]
     door_camera?: string
-}
-
-export interface PlaylistConfig {
-    label: string
-    media_content_id: string
-    media_content_type: string
 }
 
 export interface RoomConfig {
@@ -144,6 +137,12 @@ export interface HomeAssistantService {
     watch(entityIds: readonly string[], listener: () => void): () => void
 
     listen(eventType: string, listener: (data: Record<string, unknown>) => void): () => void
+
+    /** Runs a service that answers, and resolves with its answer; rejects when Home Assistant refuses it or is not connected. */
+    ask(domain: string, service: string, data: Record<string, unknown>): Promise<unknown>
+
+    /** The id of the first loaded config entry of an integration, such as the one an `ask` of Music Assistant names. */
+    configEntry(domain: string): Promise<string | undefined>
 
     /** One JPEG still from a camera entity; undefined when Home Assistant could not supply one. */
     snapshot(cameraEntity: string): Promise<Uint8Array | undefined>

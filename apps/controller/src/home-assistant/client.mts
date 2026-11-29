@@ -54,6 +54,15 @@ interface EntityRegistryEntry {
     device_id?: string | null
 }
 
+interface ConfigEntry {
+    entry_id?: unknown
+    state?: unknown
+}
+
+interface ServiceAnswer {
+    response?: unknown
+}
+
 interface IntentResponse {
     response_type?: string
     speech?: {plain?: {speech?: string}}
@@ -152,6 +161,19 @@ export class HomeAssistantClient implements HomeAssistantService {
             target: {entity_id: entityId},
             ...(data ? {service_data: data} : {}),
         })
+    }
+
+    async ask(domain: string, service: string, data: Record<string, unknown>): Promise<unknown> {
+        this.#logger.debug('ask', `${domain}.${service}`, JSON.stringify(data))
+        const result = await this.#request({type: 'call_service', domain, service, service_data: data, return_response: true})
+        return (result as ServiceAnswer | null)?.response
+    }
+
+    async configEntry(domain: string): Promise<string | undefined> {
+        const entries = await this.#request({type: 'config_entries/get', domain})
+        if (!Array.isArray(entries)) return undefined
+        const loaded = (entries as ConfigEntry[]).find((entry) => entry.state === 'loaded' && typeof entry.entry_id === 'string')
+        return loaded?.entry_id as string | undefined
     }
 
     // Intents have no WebSocket command; they go to the REST API on the same token.
@@ -424,6 +446,8 @@ export function createOfflineHomeAssistant(
         },
         listen: () => () => {
         },
+        ask: () => Promise.reject(new Error('no Home Assistant configured')),
+        configEntry: () => Promise.resolve(undefined),
         snapshot: () => Promise.resolve(undefined),
     }
 }

@@ -361,7 +361,7 @@
 # controller restarting. Empty values are allowed: the template drops them.
 - name: Validate the house and room entity blocks
   vars:
-    smartamp_house_fields: [speakers, weather, playlists, door_camera]
+    smartamp_house_fields: [speakers, weather, door_camera]
     smartamp_room_fields:
       [lights, scenes, radiator, fan, blinds, desk, pc, satellite, player, presence, illuminance]
     smartamp_room_desk: "{{ room.desk | default({}) }}"

@@ -1,66 +1,81 @@
-import {type Binding, trackBinding} from '../bindings.mjs'
+import {trackBinding} from '../bindings.mjs'
+import type {FavouritePlaylists} from '../favourite-playlists.mjs'
 import type {PlayerChoice} from '../player-choice.mjs'
 import type {TrackChange} from '../track-change.mjs'
 import {drawLabelFace, FACE_CENTER, type Tile, type TileHost} from '../tile.mjs'
 import {drawIcon, type Surface} from '../surface.mjs'
+import type {LibraryItem} from '../../home-assistant/music-library.mjs'
 import type {HomeAssistantService} from '../../types.mjs'
 
 export interface PlaylistTileConfig {
     player: PlayerChoice
     tracks: TrackChange
-    label: string
-    /** Service data for `media_player.play_media`. */
-    media: {
-        media_content_id: string
-        media_content_type: string
-        [option: string]: unknown
-    }
+    playlists: FavouritePlaylists
+    slot: number
 }
 
 const PLAYING_COLOR = '#00695c'
 const RESTING_COLOR = '#0d2622'
+const UNKNOWN_COLOR = '#1a1a1a'
+const UNKNOWN_ICON = '#424242'
 
 export class PlaylistTile implements Tile {
     readonly #ha: HomeAssistantService
-    readonly #player: PlayerChoice
     readonly #config: PlaylistTileConfig
-    readonly #play: Binding
-    #unwatch: (() => void) | null = null
+    #unwatch: Array<() => void> = []
 
     constructor(ha: HomeAssistantService, config: PlaylistTileConfig) {
         this.#ha = ha
         this.#config = config
-        this.#player = config.player
-        this.#play = trackBinding(ha, 'play_media', config.player, config.tracks, {...config.media})
     }
 
     press(): void {
-        this.#play.run()
+        const playlist = this.#playlist()
+        if (!playlist) return
+        const {player, tracks} = this.#config
+        void trackBinding(this.#ha, 'play_media', player, tracks, {
+            media_content_id: playlist.uri,
+            media_content_type: playlist.mediaType,
+        }).run()
     }
 
     mount(host: TileHost): void {
-        this.#unwatch = this.#ha.watch(this.#player.entities, () => host.invalidate())
+        const repaint = () => host.invalidate()
+        this.#unwatch = [
+            this.#ha.watch(this.#config.player.entities, repaint),
+            this.#config.playlists.watch(repaint),
+        ]
     }
 
     unmount(): void {
-        this.#unwatch?.()
-        this.#unwatch = null
+        for (const unwatch of this.#unwatch) unwatch()
+        this.#unwatch = []
     }
 
     draw(surface: Surface): void {
-        const playing = this.#playing()
-        drawLabelFace(surface, playing ? PLAYING_COLOR : RESTING_COLOR, this.#config.label)
-        drawIcon(surface, 'playlist', {
-            x: surface.width / 2,
-            y: FACE_CENTER,
-            size: 54,
-            color: playing ? '#ffffff' : '#4db6ac',
-        })
+        const playlist = this.#playlist()
+        if (playlist === null) return
+        if (playlist === undefined) {
+            drawLabelFace(surface, UNKNOWN_COLOR, '?')
+            this.#drawIcon(surface, UNKNOWN_ICON)
+            return
+        }
+        const playing = this.#playing(playlist)
+        drawLabelFace(surface, playing ? PLAYING_COLOR : RESTING_COLOR, playlist.name.toUpperCase())
+        this.#drawIcon(surface, playing ? '#ffffff' : '#4db6ac')
+    }
+
+    #playlist(): LibraryItem | null | undefined {
+        return this.#config.playlists.at(this.#config.slot)
+    }
+
+    #drawIcon(surface: Surface, color: string): void {
+        drawIcon(surface, 'playlist', {x: surface.width / 2, y: FACE_CENTER, size: 54, color})
     }
 
     // Lights only when the integration reports media_content_id back.
-    #playing(): boolean {
-        const player = this.#ha.entity(this.#player.entity)
-        return player?.state === 'playing' && player.attributes['media_content_id'] === this.#config.media.media_content_id
+    #playing(playlist: LibraryItem): boolean {
+        const player = this.#ha.entity(this.#config.player.entity)
+        return player?.state === 'playing' && player.attributes['media_content_id'] === playlist.uri
     }
 }

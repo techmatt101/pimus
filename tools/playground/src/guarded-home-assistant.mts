@@ -89,6 +89,14 @@ export class GuardedHomeAssistant implements HomeAssistantService {
         return this.house.listen(eventType, listener)
     }
 
+    ask(domain: string, service: string, data: Record<string, unknown>): Promise<unknown> {
+        return this.house.ask(domain, service, data)
+    }
+
+    configEntry(domain: string): Promise<string | undefined> {
+        return this.house.configEntry(domain)
+    }
+
     snapshot(cameraEntity: string): Promise<Uint8Array | undefined> {
         return this.house.snapshot(cameraEntity)
     }

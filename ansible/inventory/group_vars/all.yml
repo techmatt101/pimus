@@ -496,21 +496,19 @@ home_assistant_url: "https://home.techmatt101.xyz"
 #              room's `player`; without it PLAY ON is a blank key and the
 #              music controls drive the amp alone
 #   weather    the weather the HOME strip shows when nothing is playing
-#   playlists  the MUSIC folder's keys; each plays media_content_id on the
-#              chosen player
 #   door_camera  the front door's camera: the HOME folder's DOOR key puts a
 #                still of it on the strip. The doorbell automation names
 #                the same camera in its smartamp_notify event (docs/controls.md)
+#
+# MUSIC's playlist keys are not listed here: the controller reads the first
+# four favourite playlists from Music Assistant each time the folder opens, so
+# starring one in Music Assistant is what puts it on the deck.
 #
 # A unit that wants a different answer replaces the whole block in its
 # host_vars, since Ansible does not merge a dictionary across levels.
 house:
   speakers: media_player.house_speakers
   weather: weather.met_office_stafford
-  playlists:
-    - {label: MELLOW, media_content_id: "library://playlist/1", media_content_type: playlist}
-    - {label: ROCK, media_content_id: "library://playlist/2", media_content_type: playlist}
-    - {label: FOCUS, media_content_id: "library://playlist/3", media_content_type: playlist}
   door_camera: camera.doorbell_high_resolution_channel
 
 # The Home Assistant entities in this unit's room, which is what its deck

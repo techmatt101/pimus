@@ -1,5 +1,6 @@
 import {playerBinding} from '../bindings.mjs'
 import type {Dial} from '../dial.mjs'
+import {FavouritePlaylists} from '../favourite-playlists.mjs'
 import type {ControllerServices} from '../layout.mjs'
 import type {PlayerChoice} from '../player-choice.mjs'
 import type {TrackChange} from '../track-change.mjs'
@@ -7,12 +8,15 @@ import {PlayerTile} from '../tiles/player-tile.mjs'
 import {PlaylistTile} from '../tiles/playlist-tile.mjs'
 import {back, type Feature, folder, key, row} from './feature.mjs'
 
+const PLAYLIST_KEYS = 4
+
 export function music(
-    {ha, model, house}: Pick<ControllerServices, 'ha' | 'model' | 'house'>,
+    {ha, model}: Pick<ControllerServices, 'ha' | 'model'>,
     player: PlayerChoice,
     tracks: TrackChange,
     media: Dial,
 ): Feature {
+    const playlists = new FavouritePlaylists(ha, PLAYLIST_KEYS)
     return {
         key: folder(ha, 'MUSIC', {
             icon: 'note',
@@ -31,8 +35,8 @@ export function music(
         pages: [{
             name: 'MUSIC',
             grid: [
-                row(back(), ...(house.playlists ?? []).map(({label, ...media}) => new PlaylistTile(ha, {player, tracks, label, media}))),
-                row(player.options.length > 1 ? new PlayerTile(player) : null, key(model, 'CLEAR', '#4e342e', playerBinding(ha, 'media_clear', player), 'clearQueue')),
+                row(back(), player.options.length > 1 ? new PlayerTile(player) : null, key(model, 'CLEAR', '#4e342e', playerBinding(ha, 'media_clear', player), 'clearQueue')),
+                row(...Array.from({length: PLAYLIST_KEYS}, (_, slot) => new PlaylistTile(ha, {player, tracks, playlists, slot}))),
             ],
             controls: [media],
         }],

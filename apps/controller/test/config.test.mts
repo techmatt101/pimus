@@ -37,7 +37,7 @@ test('a room lists what it has, and the controller reads every field', () => {
         pc: {tracker: 'device_tracker.pc', wake: 'button.wake_pc'},
         presence: 'binary_sensor.office_presence',
     }
-    const house = {speakers: 'media_player.house_speakers', playlists: [{label: 'ROCK', media_content_id: 'library://playlist/2', media_content_type: 'playlist'}]}
+    const house = {speakers: 'media_player.house_speakers', door_camera: 'camera.doorbell'}
     const config = load({house, room})
     assert.deepEqual(config.home_assistant?.room, room)
     assert.deepEqual(config.home_assistant?.house, house)
@@ -53,5 +53,5 @@ test('a mistyped room is refused with the field named', () => {
     assert.throws(() => load({room: {sceens: []}}), /home_assistant\.room\.sceens is not something the controller knows/)
     assert.throws(() => load({room: {pc: {tracker: 'device_tracker.pc'}}}), /home_assistant\.room\.pc\.wake is required/)
     assert.throws(() => load({room: {scenes: [{label: 'DAY', entity: 'scene.day', color: 'yellow'}]}}), /home_assistant\.room\.scenes\[0\]\.color must be a colour/)
-    assert.throws(() => load({house: {playlists: [{label: 'ROCK'}]}}), /home_assistant\.house\.playlists\[0\]\.media_content_id is required/)
+    assert.throws(() => load({house: {playlists: []}}), /home_assistant\.house\.playlists is not something the controller knows/)
 })

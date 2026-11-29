@@ -5,11 +5,6 @@ import type {HouseConfig, RoomConfig} from '../../../apps/controller/src/types.m
 export const OFFICE_HOUSE: HouseConfig = {
     speakers: 'media_player.house_speakers',
     weather: 'weather.met_office_stafford',
-    playlists: [
-        {label: 'MELLOW', media_content_id: 'library://playlist/1', media_content_type: 'playlist'},
-        {label: 'ROCK', media_content_id: 'library://playlist/2', media_content_type: 'playlist'},
-        {label: 'FOCUS', media_content_id: 'library://playlist/3', media_content_type: 'playlist'},
-    ],
 }
 
 export const OFFICE_ROOM: RoomConfig = {

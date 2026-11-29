@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import {runHaCommand} from '../../src/actions/catalog.mjs'
 import {HomeAssistantClient} from '../../src/home-assistant/client.mjs'
+import {favouritePlaylists} from '../../src/home-assistant/music-library.mjs'
 import {NotificationCenter} from '../../src/home-assistant/notifications.mjs'
 import {entityDial} from '../../src/streamdeck/dials/entity-dial.mjs'
 import type {Logger} from '../../src/log.mjs'
@@ -152,6 +153,43 @@ test('an intent is posted for the device behind the entity, looked up once', asy
         data: {},
         device_id: 'dev-1',
     })
+})
+
+test('the favourite playlists are read from Music Assistant through its loaded config entry', async () => {
+    const client = new HomeAssistantClient({
+        url: 'http://homeassistant.local:8123',
+        token: 'token',
+        WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+        logger: quiet,
+    })
+    client.connect()
+    const socket = FakeWebSocket.instances.at(-1)
+    assert.ok(socket)
+    socket.deliver({type: 'auth_ok'})
+
+    const read = favouritePlaylists(client, 4)
+    const entries = socket.lastOf('config_entries/get')
+    assert.equal(entries?.domain, 'music_assistant')
+    socket.deliver({id: entries?.id, type: 'result', success: true, result: [
+        {entry_id: 'old', state: 'not_loaded'},
+        {entry_id: 'ma-1', state: 'loaded'},
+    ]})
+    await settle()
+
+    const library = socket.lastOf('call_service')
+    assert.equal(library?.return_response, true)
+    assert.equal(`${String(library?.domain)}.${String(library?.service)}`, 'music_assistant.get_library')
+    assert.deepEqual(library?.service_data, {
+        config_entry_id: 'ma-1', media_type: 'playlist', favorite: true, order_by: 'sort_name', limit: 4,
+    })
+    socket.deliver({id: library?.id, type: 'result', success: true, result: {context: {}, response: {items: [
+        {name: 'Mellow', uri: 'library://playlist/1', media_type: 'playlist'},
+        {name: 'Rock', uri: 'library://playlist/2', media_type: 'playlist'},
+    ]}}})
+    assert.deepEqual(await read, [
+        {name: 'Mellow', uri: 'library://playlist/1', mediaType: 'playlist'},
+        {name: 'Rock', uri: 'library://playlist/2', mediaType: 'playlist'},
+    ])
 })
 
 test('a doorbell banner carries the camera still taken when it rang, and only its text when there is none', async () => {
