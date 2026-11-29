@@ -12,19 +12,24 @@
 # upgrade fails its check; the version read back afterwards is what says
 # which of the two the array came up on.
 #
-# Proven on an XVF3800 (office-amp, 2.0.10 to 2.1.1). The Lite follows Seeed's
-# identical procedure but has not been flashed from here: no unit runs one.
+# Proven on both arrays, on office-amp: an XVF3800 from 2.0.10 to 2.1.1, and a
+# ReSpeaker Lite from 2.0.5 to 2.0.7, which restarted into the new image on
+# its own.
 
 - name: Load the supported board capabilities
   ansible.builtin.include_vars:
     file: boards.yml
 
+# This runs without preflight, so it makes preflight's check itself: every
+# unit names its array in its host_vars, and there is no default to fall to.
 - name: Check the ReSpeaker array is supported
   ansible.builtin.assert:
-    that: respeaker_board in smartamp_respeaker_boards
+    that: (respeaker_board | default('')) in smartamp_respeaker_boards
     fail_msg: >-
-      respeaker_board is "{{ respeaker_board }}", which is not one of
-      {{ smartamp_respeaker_boards.keys() | join(', ') }}.
+      respeaker_board is "{{ respeaker_board | default('') }}" for
+      {{ inventory_hostname }}, which is not one of
+      {{ smartamp_respeaker_boards.keys() | join(', ') }}. Set it in the unit's
+      host_vars.
 
 - name: Select the ReSpeaker array capabilities
   ansible.builtin.set_fact:
@@ -215,6 +220,15 @@
       ignore_errors: true
       when: smartamp_flash_tuned | bool
 
+    # Before the clients are started, because a failure there ends this
+    # section: a Lite flashed on a Pi still provisioned for an XVF3800 has no
+    # voice input for the assistant to wait for, and its start fails (seen on
+    # office-amp).
+    - name: Remove the scratch directory
+      ansible.builtin.file:
+        path: "{{ smartamp_flash_scratch.path }}"
+        state: absent
+
     # Controller first, as at boot; only what was running before is started,
     # so a service inventory has switched off stays off.
     - name: Start the array's clients again
@@ -225,11 +239,6 @@
         {{ smartamp_flash_client_states.results | default([])
            | selectattr('stdout', 'equalto', 'active')
            | map(attribute='item') | reverse | list }}
-
-    - name: Remove the scratch directory
-      ansible.builtin.file:
-        path: "{{ smartamp_flash_scratch.path }}"
-        state: absent
 
 - name: Check the tuning was written
   ansible.builtin.assert:

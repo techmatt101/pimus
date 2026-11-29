@@ -43,6 +43,26 @@
       {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
   when: voice_assistant_enabled | bool
 
+# No amp is the base build, so inventory/group_vars/all.yml gives none of these
+# a value and each unit's host_vars names its own. One left out would otherwise
+# surface as an undefined variable in whichever template read it first.
+- name: Check the unit names its amplifier board, microphone array, and deck
+  ansible.builtin.assert:
+    that: smartamp_unnamed_hardware | length == 0
+    fail_msg: >-
+      inventory/host_vars/{{ inventory_hostname }}.yml does not set
+      {{ smartamp_unnamed_hardware | join(' or ') }}. Every unit names its own:
+      hifiberry_board ({{ smartamp_hifiberry_boards.keys() | join(' or ') }}),
+      respeaker_board ({{ smartamp_respeaker_boards.keys() | join(' or ') }}),
+      and streamdeck_enabled (true or false).
+  vars:
+    smartamp_unnamed_hardware: >-
+      {{
+        ([] if hifiberry_board is defined else ['hifiberry_board'])
+        + ([] if respeaker_board is defined else ['respeaker_board'])
+        + ([] if streamdeck_enabled is defined else ['streamdeck_enabled'])
+      }}
+
 # The HiFiBerry board is named rather than detected, because the recipe tells
 # the firmware to ignore the HAT's own EEPROM. A typo here would otherwise
 # reach config.txt as an overlay the firmware silently skips, leaving a Pi with
@@ -76,7 +96,8 @@
 # The pin is only useful if "make firmware" can act on it: a version with no
 # checksummed image (vars/main.yml, written by make update-versions) could be
 # warned about for ever and never flashed. The two arrays do not share
-# versions, so a unit that names the other array has to name its firmware too.
+# versions, so the pin is the array's own entry in respeaker_firmware_versions
+# unless the unit has named another.
 - name: Check the pinned ReSpeaker firmware is one that can be flashed
   ansible.builtin.assert:
     that: (respeaker_firmware_version | string) in (respeaker_firmware_images[respeaker_board] | default({}))
@@ -85,7 +106,8 @@
       not one of the {{ smartamp_respeaker_caps.label }} images make
       update-versions checksummed:
       {{ (respeaker_firmware_images[respeaker_board] | default({})).keys() | join(', ') }}.
-      Set it in this unit's host_vars beside respeaker_board.
+      It comes from respeaker_firmware_versions.{{ respeaker_board }} in
+      group_vars/all.yml unless this unit's host_vars sets its own.
 
 # The ring is painted over USB vendor commands the XVF3800 firmware answers. An
 # array without that interface would leave the controller retrying a device it
@@ -95,8 +117,9 @@
     that: smartamp_respeaker_caps.led_ring | bool
     fail_msg: >-
       respeaker_led_enabled is on but the {{ smartamp_respeaker_caps.label }} has
-      no LED the Pi can drive over USB. Set respeaker_led_enabled: false for this
-      unit; voice-state feedback comes from the Stream Deck alone there.
+      no LED the Pi can drive over USB. Take respeaker_led_enabled out of this
+      unit's host_vars: it is off for this array unless a unit says otherwise,
+      and voice-state feedback comes from the Stream Deck alone there.
   when: respeaker_led_enabled | bool
 
 # The aux route is the board's ADC. A board without one has no capture device

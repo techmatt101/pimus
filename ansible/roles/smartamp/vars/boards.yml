@@ -208,8 +208,9 @@ smartamp_respeaker_boards:
     asr_channel: 0
     # One WS2812 LED that the USB firmware releases at boot (v2.0.6 and later)
     # and no vendor-control interface over USB, so nothing on the Pi can drive
-    # a light or read the DSP. Preflight refuses respeaker_led_enabled here,
-    # and voice-state feedback is the deck's alone.
+    # a light or read the DSP. respeaker_led_enabled follows this, so it is
+    # off here, preflight refuses a unit that turns it on, and voice-state
+    # feedback is the deck's alone.
     led_ring: false
     # Its command protocol exists only over I2C in the I2S firmware, so there is
     # no host tool to install.

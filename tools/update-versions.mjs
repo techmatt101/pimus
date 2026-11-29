@@ -13,9 +13,9 @@
 //
 // The microphone arrays' firmware images are checksummed into the same file,
 // by array: the XVF3800's from that same repository and commit, the ReSpeaker
-// Lite's from its own repository's latest master commit. Which one a unit
-// should run is respeaker_firmware_version in the inventory, and that is
-// deliberately not moved here: flashing an array (make firmware) means
+// Lite's from its own repository's latest master commit. Which one each array
+// should run is its entry in respeaker_firmware_versions in the inventory, and
+// that is deliberately not moved here: flashing an array (make firmware) means
 // measuring its echo canceller again (make tune), so the version changes by
 // hand. A newer image is reported, not adopted.
 //
@@ -168,25 +168,27 @@ async function pinRespeaker() {
     return firmware
 }
 
-/** Reports the array firmware pin without moving it: a flash is followed by a loud re-measurement. */
+/** Reports each array's firmware pin without moving it: a flash is followed by a loud re-measurement. */
 async function reportRespeakerFirmware(firmware) {
     const inventory = await readFile(INVENTORY, 'utf8')
-    const defaultBoard = inventory.match(/^respeaker_board: "?([a-z0-9]+)"?$/m)?.[1]
-    const pinned = inventory.match(/^respeaker_firmware_version: "([^"]*)"$/m)?.[1]
-    if (defaultBoard === undefined || pinned === undefined) {
-        throw new Error(`respeaker_board and respeaker_firmware_version not found in ${INVENTORY}`)
+    const block = inventory.match(/^respeaker_firmware_versions:\n((?: {2}[a-z0-9]+: "[^"]*"\n)+)/m)?.[1]
+    if (block === undefined) {
+        throw new Error(`respeaker_firmware_versions not found in ${INVENTORY}`)
     }
+    const pins = new Map([...block.matchAll(/^ {2}([a-z0-9]+): "([^"]*)"$/gm)].map(([, board, version]) => [board, version]))
     for (const {board, images} of firmware) {
         const latest = images.at(-1)?.version ?? 'nothing'
-        if (board !== defaultBoard) {
-            console.log(`respeaker_firmware_version (${board}): ${latest} is published; a ${board} unit pins it in its host_vars`)
+        const pinned = pins.get(board)
+        const name = `respeaker_firmware_versions.${board}`
+        if (pinned === undefined) {
+            console.log(`${name}: not pinned, and ${latest} is published; preflight will refuse a ${board} unit`)
         } else if (!images.some((image) => image.version === pinned)) {
-            console.log(`respeaker_firmware_version (${board}): ${pinned} is not published at the pinned commit; preflight will refuse it`)
+            console.log(`${name}: ${pinned} is not published at the pinned commit; preflight will refuse it`)
         } else if (latest === pinned) {
-            console.log(`respeaker_firmware_version (${board}): ${pinned} is already the latest`)
+            console.log(`${name}: ${pinned} is already the latest`)
         } else {
-            console.log(`respeaker_firmware_version (${board}): ${pinned} is pinned and ${latest} is published`)
-            console.log('  (not changed here: set it by hand, then make firmware and make tune on each unit)')
+            console.log(`${name}: ${pinned} is pinned and ${latest} is published`)
+            console.log('  (not changed here: set it by hand, then make firmware on each unit, and make tune on an XVF3800)')
         }
     }
 }

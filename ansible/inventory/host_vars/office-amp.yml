@@ -1,24 +1,21 @@
 ---
 # office-amp: Raspberry Pi 4 Model B, HiFiBerry DAC2 ADC Pro with the AAmp60
-# add-on amplifier, ReSpeaker XVF3800, and an Elgato Stream Deck+. The reference
+# add-on amplifier, ReSpeaker Lite, and an Elgato Stream Deck+. The reference
 # build and the only unit here with a deck, an analogue aux input, or a USB-C
 # port given over to being a sound card.
 #
-# Only what differs from inventory/group_vars/all.yml belongs in this file;
+# Its three pieces of hardware - amplifier board, microphone array, deck - and
+# whatever else differs from inventory/group_vars/all.yml belong in this file;
 # every setting is explained there.
 
 # The DAC the AAmp60 sits on. Its PCM1863 ADC is the analogue line-in, so this
 # is the one unit with an aux route at all.
 hifiberry_board: dac2adcpro
 
-# The microphone array is the shared default, the XVF3800. To move this unit to
-# a ReSpeaker Lite, name it, give up the ring - the Lite has no LED the Pi can
-# drive, so preflight refuses the flag - and pin a Lite firmware in place of
-# the XVF3800 default, all in the same change, then provision:
-#
-#   respeaker_board: lite
-#   respeaker_led_enabled: false
-#   respeaker_firmware_version: "2.0.7"
+# The two-microphone ReSpeaker Lite, fitted in November 2026 in place of the
+# XVF3800 this unit was built with. It has no LED the Pi can drive, so there is
+# no ring here and the deck alone shows the voice state (docs/respeaker-lite.md).
+respeaker_board: lite
 
 # The echo canceller's delay register, re-measured with `make tune` on
 # 2026-11-28, after this unit moved to firmware 2.1.1 and its output became
@@ -26,10 +23,11 @@ hifiberry_board: dac2adcpro
 # samples behind the echo, where the canceller cannot use it; 11 puts it 34
 # ahead (docs/xvf3800.md). Which of the two changes moved it is not known
 # until another unit has been tuned with only one of them, so this stays here
-# rather than in all.yml.
+# rather than in all.yml. An XVF3800 register: nothing reads it while the Lite
+# is fitted, and it is kept for the day that array comes back.
 respeaker_sys_delay_samples: 11
 
-# The Stream Deck+ and the names the house knows this amp by.
+# The one unit with a Stream Deck+.
 streamdeck_enabled: true
 
 # What the deck controls in the office; group_vars/all.yml explains each field.
@@ -55,6 +53,8 @@ room:
   player: media_player.office_amp_voice
   presence: binary_sensor.office_presence
   illuminance: sensor.office_sensor_illuminance
+
+# The names the house knows this amp by.
 sendspin_name: "Office Amp"
 voice_assistant_name: "Office Amp Voice"
 
@@ -80,11 +80,6 @@ smartamp_power_off_on_halt: true
 # 000137ad or newer (this board is on 138c0); with the deck dark and no power
 # button, presence returning is what wakes the amp.
 smartamp_sleep_usb_power_off: true
-
-# No monitor is ever plugged into this amp, so the display driver stays
-# unloaded. The Stream Deck is drawn on the CPU and sent over USB; it never
-# used it.
-smartamp_hdmi_enabled: false
 
 # Kept on, with the journal persisted, while the USB-gadget crash is being
 # investigated. Turn both back to the shared defaults once that is closed.

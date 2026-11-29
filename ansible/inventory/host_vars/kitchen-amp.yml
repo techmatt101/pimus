@@ -5,12 +5,21 @@
 # ReSpeaker and any Ethernet adapter arrive through a self-powered hub, and
 # 512MB of RAM.
 #
-# Only what differs from inventory/group_vars/all.yml belongs in this file;
+# Its three pieces of hardware - amplifier board, microphone array, deck - and
+# whatever else differs from inventory/group_vars/all.yml belong in this file;
 # every setting is explained there. The Zero's refusals - no USB sound card, no
 # switchable port power, no bootloader EEPROM - are already the shared defaults,
 # so nothing here has to turn them off.
 
+# An amplifier with its own DAC and no ADC at all, so this unit has no aux
+# route.
 hifiberry_board: amp100
+
+# The four-microphone array with the LED ring, which this unit lights.
+respeaker_board: xvf3800
+
+# No Stream Deck: the ring and Home Assistant are this amp's whole surface.
+streamdeck_enabled: false
 
 sendspin_name: "Kitchen Amp"
 voice_assistant_name: "Kitchen Amp Voice"

@@ -17,8 +17,8 @@ USB devices through a self-powered hub). Three units are configured today:
 - `bedroom-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub.
 - `kitchen-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub.
 
-Every unit has a ReSpeaker (all three carry the XVF3800 today; the Lite is
-supported for the office's planned switch) and runs the voice assistant. A
+Every unit has a ReSpeaker (the office carries the Lite, the other two the
+XVF3800) and runs the voice assistant. A
 unit's hardware is its `host_vars` file; nothing in the code branches on which
 room it is.
 
@@ -193,9 +193,15 @@ tests inside the app that owns them.
 
 - User configuration lives in `ansible/inventory/group_vars/all.yml`, which
   holds the conservative shared answer, and `ansible/inventory/host_vars/`,
-  where each unit declares only what differs — its HiFiBerry board, its
+  where each unit declares what makes it that unit — its HiFiBerry board, its
   microphone array, whether a deck is attached, its names, its power flags,
-  the Home Assistant entities in its room (`room`). Do
+  the Home Assistant entities in its room (`room`). No amp is the base build,
+  so `hifiberry_board`, `respeaker_board`, and `streamdeck_enabled` have no
+  value in `all.yml`: every unit names all three and preflight refuses one
+  that does not. Do not give any of them a default, and do not add a default
+  that assumes one board, array, or deck; a setting that follows from the
+  choice reads the unit's `boards.yml` row, as `respeaker_led_enabled` does,
+  or is keyed by it, as `respeaker_firmware_versions` is. Do
   not copy a whole settings
   file per unit, and do not push a room's specifics into `all.yml`. A setting
   every amp shares gets a default and a comment in `all.yml`; a unit that
@@ -214,9 +220,10 @@ tests inside the app that owns them.
   without ever moving the version: the echo canceller's measured set belongs
   to the firmware it was measured on, so the pin moves by hand, one unit's
   `host_vars` first, with `make firmware LIMIT=<unit>` and then, on an
-  XVF3800, `make tune LIMIT=<unit>`. The default is an XVF3800 version; a Lite
-  unit pins its own beside `respeaker_board`, and preflight refuses one that
-  does not. Both arrays' versions are read from the USB descriptor
+  XVF3800, `make tune LIMIT=<unit>`. The two arrays share no versions, so
+  `all.yml` pins one per array in `respeaker_firmware_versions` and a unit's
+  `respeaker_firmware_version` is its own array's entry unless its `host_vars`
+  goes first; preflight refuses a pin with no checksummed image. Both arrays' versions are read from the USB descriptor
   (`files/scripts/usb-firmware-version.sh`), never through `xvf_host`, so one
   reader serves both. The Stream Deck's is `streamdeck_firmware_version`,
   a record only, since nothing but Elgato's app can flash a deck. The end of a
@@ -823,12 +830,13 @@ controller opens whichever USB ids it is given.
 - **ReSpeaker Lite** (`respeaker_board: lite`, `docs/respeaker-lite.md`): two
   microphones, capture channel 0 processed and channel 1 raw, a stereo
   playback endpoint that is the echo reference, 16 kHz, no host control over
-  USB, and a WS2812 the USB firmware releases at boot. A Lite unit keeps
-  `respeaker_led_enabled` off — preflight refuses it on — and gets no
+  USB, and a WS2812 the USB firmware releases at boot. A Lite unit's
+  `respeaker_led_enabled` is off, following its row — preflight refuses it
+  on — and it gets no
   `xvf_host`, no ring, and no listening ripples. Do not add a Lite LED driver
   or DSP reader; there is no interface to build one on. Its firmware is
   pinned, checked, and flashed like the XVF3800's, with no tuning to follow.
-- **ReSpeaker XVF3800** (`respeaker_board: xvf3800`, the default):
+- **ReSpeaker XVF3800** (`respeaker_board: xvf3800`):
   `docs/xvf3800.md` is the guide — the pipeline, what the Pi sees, which module
   owns each part, the AEC health check, the measurement traps, the wake-word
   findings, and the `xvf_host` commands that matter. The rules that follow

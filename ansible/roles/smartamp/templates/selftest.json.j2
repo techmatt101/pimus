@@ -42,7 +42,7 @@
   "aec_reference": {{ smartamp_aec_reference_enabled | bool | to_json }},
 {# The array is looked for whenever something on this unit uses it. Its
      row's match finds both its ALSA card and its PipeWire playback sink. #}
-{% if voice_assistant_enabled or respeaker_led_enabled or smartamp_aec_reference_enabled %}
+{% if (voice_assistant_enabled | bool) or (respeaker_led_enabled | bool) or (smartamp_aec_reference_enabled | bool) %}
   "respeaker": {
     "label": {{ smartamp_respeaker_caps.label | to_json }},
     "usb_id": {{ (smartamp_respeaker_caps.usb_vendor_id ~ ':' ~ smartamp_respeaker_caps.usb_product_id) | to_json }},

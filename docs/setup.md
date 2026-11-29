@@ -43,8 +43,11 @@ make install
   its microphone array, whether a deck is attached, the names it advertises,
   its power flags.
 - [`ansible/inventory/group_vars/all.yml`](../ansible/inventory/group_vars/all.yml)
-  — everything the units share, with every setting explained. The defaults are
-  deliberately conservative: no deck, no USB sound card, no bootloader flags.
+  — everything the units share, with every setting explained. It names no
+  board, array, or deck: each unit's file must set `hifiberry_board`,
+  `respeaker_board`, and `streamdeck_enabled`, and preflight refuses one that
+  does not. The defaults it does hold are deliberately conservative: no USB
+  sound card, no bootloader flags.
 
 Anything the hardware cannot honour fails preflight **by name**, before
 provisioning changes anything. See [hardware](hardware.md) and

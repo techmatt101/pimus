@@ -5,7 +5,8 @@
 # rather than by keys. The same build as kitchen-amp: one micro-USB data port,
 # so the ReSpeaker arrives through a self-powered hub, and 512MB of RAM.
 #
-# Only what differs from inventory/group_vars/all.yml belongs in this file;
+# Its three pieces of hardware - amplifier board, microphone array, deck - and
+# whatever else differs from inventory/group_vars/all.yml belong in this file;
 # every setting is explained there. The Zero's refusals - no USB sound card, no
 # switchable port power, no bootloader EEPROM - are already the shared defaults,
 # so nothing here has to turn them off.
@@ -14,6 +15,12 @@
 # route: smartamp_aux_enabled must stay off and the aux gain and input pins are
 # never written.
 hifiberry_board: amp100
+
+# The four-microphone array with the LED ring, which this unit lights.
+respeaker_board: xvf3800
+
+# No Stream Deck: the ring and Home Assistant are this amp's whole surface.
+streamdeck_enabled: false
 
 # Mute the amplifier while the playback device is closed, which the idle
 # teardown makes most of the day. Measured here on 2026-11-29 with the mute
@@ -28,10 +35,6 @@ voice_assistant_name: "Bedroom Amp Voice"
 # it rather than half, as kitchen-amp does. The pool costs RAM only as it
 # fills; smartamp-doctor reports what is left.
 smartamp_zram_percent: 100
-
-# No monitor is ever plugged into this amp, so the display driver and the
-# 256MB it reserves for contiguous buffers are left out of its 512MB.
-smartamp_hdmi_enabled: false
 
 # The Home Assistant WebSocket client exists for deck keys, and there are none
 # here, so this unit carries no HOME_ASSISTANT_TOKEN and needs no secrets file.

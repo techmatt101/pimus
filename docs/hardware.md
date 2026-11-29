@@ -22,7 +22,8 @@ for Sendspin and the voice assistant; Bookworm works with both switched off).
 
 ## Which HiFiBerry board
 
-`hifiberry_board` in inventory names the fitted board, because nothing can detect
+`hifiberry_board` in each unit's `host_vars` names the fitted board, with no
+shared default, because nothing can detect
 it: the recipe sets `force_eeprom_read=0` so the chosen overlay wins over
 whatever the HAT's EEPROM claims, and both boards enumerate as the same ALSA card.
 
@@ -62,11 +63,11 @@ detection, and only one unit in the fleet even has one.
 
 ## Which microphone array
 
-`respeaker_board` in inventory names the array, because the two need different
-capture channels and offer the Pi different things. The default is the XVF3800;
-a unit with a Lite says so and turns its ring off in the same change, since
-preflight refuses `respeaker_led_enabled` on an array with no LED the Pi can
-drive.
+`respeaker_board` in each unit's `host_vars` names the array, with no shared
+default, because the two need different capture channels and offer the Pi
+different things. The ring follows the choice: `respeaker_led_enabled` is on
+for an XVF3800 and off for a Lite, and preflight refuses it turned on for an
+array with no LED the Pi can drive.
 
 | `respeaker_board` | Array | Microphones | ASR channel | LED ring and listening ripples | `xvf_host` tuning | USB id |
 | --- | --- | --- | --- | --- | --- | --- |

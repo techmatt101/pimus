@@ -56,7 +56,8 @@ icons: ## Regenerate the Stream Deck icon set from Hugeicons
 # upstream publishes no releases. This refreshes them all to the latest;
 # review the diff, run `make test`, then provision to roll the Pi forward.
 # The microphone array's firmware is the exception: its images are checksummed
-# here, but respeaker_firmware_version only moves by hand (see "firmware").
+# here, but the pins in respeaker_firmware_versions only move by hand (see
+# "firmware").
 update-versions: ## Refresh every upstream version pin and checksum to the latest
 	node tools/update-versions.mjs
 

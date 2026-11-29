@@ -1,12 +1,17 @@
 # Configuration
 
 Every supported setting is listed and explained in `ansible/inventory/group_vars/all.yml`, which holds the answer all
-the amps share. A unit overrides only what makes it that unit — its HiFiBerry board, whether a Stream Deck is
-attached, its power flags, and the names it advertises — in `ansible/inventory/host_vars/<hostname>.yml`. Re-run
-`make provision` after changing either, or `make provision LIMIT=<hostname>` to reconfigure one amp.
+the amps share. A unit sets what makes it that unit — its hardware, its power flags, and the names it advertises — in
+`ansible/inventory/host_vars/<hostname>.yml`. Re-run `make provision` after changing either, or
+`make provision LIMIT=<hostname>` to reconfigure one amp.
 
-The defaults in `all.yml` are deliberately the conservative ones: no deck, no USB sound card, no bootloader power
-flags. A new unit works from them and turns on what it actually has.
+Three settings have no value in `all.yml` at all, because no amp is the base build: every unit names its own
+`hifiberry_board`, `respeaker_board`, and `streamdeck_enabled` in its `host_vars`, and preflight refuses a unit that
+leaves one out, by name. What follows from each choice — the overlay, the capture channel, the array's firmware pin,
+whether there is a ring to light — is derived, so naming the three is normally all a unit's hardware takes.
+
+The other defaults in `all.yml` are deliberately the conservative ones: no USB sound card, no bootloader power
+flags. A new unit names its three and turns on what else it actually has.
 
 The physical side — what to buy, what each board can do, power and wiring — is in [hardware](hardware.md), and the
 first-run walkthrough is in [setup](setup.md).
@@ -82,7 +87,8 @@ latency on everything the amp plays, and is installed only with voice. See
 [timing validation](troubleshooting.md#audio-timing-validation).
 
 `hifiberry_board` names the fitted board — `dac2adcpro` (DAC2 ADC Pro, the DAC the AAmp60 add-on amplifier sits on) or
-`amp100` (Amp100, an amplifier with its own DAC). It cannot be detected: the recipe sets `force_eeprom_read=0` so the
+`amp100` (Amp100, an amplifier with its own DAC) — and has no default: each unit sets it in its `host_vars`. It cannot
+be detected: the recipe sets `force_eeprom_read=0` so the
 chosen overlay configures the HAT rather than whatever its EEPROM claims. The overlay, whether the board has an ADC,
 and whether its amplifier can be muted all follow from `ansible/roles/smartamp/vars/boards.yml`, and a setting the
 board cannot honour fails preflight by name.
@@ -444,9 +450,10 @@ set it off.
 PipeWire lists beside the HiFiBerry, and a contiguous-memory reservation sized for a desktop: 256MB, measured on
 `bedroom-amp`, a Pi Zero 2 W with 512MB. `false` comments that line out behind a `# SMART AMP HDMI OFF` marker
 (`ansible/roles/smartamp/tasks/display.yml`) and `true` restores it, each at the reboot provisioning schedules. It is
-`true` in `all.yml` and `false` on `office-amp` and `bedroom-amp`. Nothing in this stack draws through it: the Stream
-Deck is painted on the CPU and sent over USB. A unit with the flag off has no display driver, so to debug a board
-with a monitor, turn the flag back on, or uncomment the line on the card from another computer.
+`false` in `all.yml`, so every amp runs without it unless its `host_vars` opts in. Nothing in this stack draws through
+it: the Stream Deck is painted on the CPU and sent over USB. A unit with the flag off has no display driver, so to
+debug a board with a monitor, turn the flag on in its `host_vars` and provision, or uncomment the line on the card from
+another computer.
 
 It is not a power setting. On a modern headless Pi the HDMI PHY is already powered down when no display is attached,
 so taking it out of the boot configuration measures at roughly nothing at the wall. (The old ~25mA `tvservice -o`
@@ -462,13 +469,15 @@ exactly as `sendspin_version` pins the Sendspin client. `make update-versions`
 refreshes both to the latest release, along with the pinned `xvf_host`
 commit and checksums generated into the role's `vars/main.yml` (that upstream
 publishes no releases); review the diff, run `make test`, then provision to
-roll the Pi forward. `respeaker_firmware_version` pins the microphone array's
-firmware the same way, with two differences: `make update-versions` checksums
-the published images but never moves it, and provisioning only reports an array
+roll the Pi forward. `respeaker_firmware_versions` pins the microphone arrays'
+firmware the same way, one entry per array since the two share no versions,
+with two differences: `make update-versions` checksums
+the published images but never moves a pin, and provisioning only reports an array
 running something else. `make firmware LIMIT=<unit>` flashes one unit, and on
-an XVF3800 `make tune` follows it — see [xvf3800](xvf3800.md#firmware). The
-default is an XVF3800 version; a unit with a ReSpeaker Lite pins its own beside
-`respeaker_board` ([respeaker-lite](respeaker-lite.md#firmware)). The upstream setup script installs its declared Python dependencies into
+an XVF3800 `make tune` follows it — see [xvf3800](xvf3800.md#firmware). A
+unit's own pin, `respeaker_firmware_version`, is its array's entry unless its
+`host_vars` names another, which is how one unit goes first
+([respeaker-lite](respeaker-lite.md#firmware)). The upstream setup script installs its declared Python dependencies into
 `/opt/smartamp/linux-voice-assistant/.venv`; no container runtime is used.
 `voice_assistant_wake_model` defaults to `okay_nabu`. Custom OpenWakeWord model
 files can be placed in `/var/lib/smartamp/lva/wakewords` and selected by name.
@@ -534,11 +543,12 @@ noise and can affect speech. Keep software gain unchanged until the hardware ref
 have been checked; then compare gain and sensitivity against repeatable wake and false-wake measurements. See
 [wake word over music](xvf3800.md#wake-word-over-music).
 
-`respeaker_board` names the microphone array — `xvf3800` (the default) or `lite` — and it is the one array setting a
+`respeaker_board` names the microphone array — `xvf3800` or `lite`, with no default, so each unit sets it in its
+`host_vars` — and it is the one array setting a
 unit normally touches: the device match expressions, the capture channel, the controller's USB ids, the doctor's bus
-check, and whether `xvf_host` is installed all follow from its row in `ansible/roles/smartamp/vars/boards.yml`. A
-Lite has no LED the Pi can drive, so a unit naming one must also set `respeaker_led_enabled: false` or preflight refuses
-the pair by name. See [hardware](hardware.md#which-microphone-array), [xvf3800](xvf3800.md), and
+check, the firmware pin, and whether `xvf_host` is installed all follow from its row in
+`ansible/roles/smartamp/vars/boards.yml`. So does `respeaker_led_enabled`: it is on where the array has a ring the Pi
+can drive and off on a Lite, which has none, and preflight refuses a unit that turns it on there. See [hardware](hardware.md#which-microphone-array), [xvf3800](xvf3800.md), and
 [respeaker-lite](respeaker-lite.md).
 
 Either array's USB capture channels are separate DSP outputs, not a stereo pair. On the XVF3800 channel 0 is the
@@ -696,8 +706,9 @@ models under `/var/lib/smartamp` are retained for a later re-enable.
 ## Stream Deck+
 
 `streamdeck_enabled` turns the control surface on or off for one unit, in its
-`host_vars` file. It is off by default — an LED-only amp with no deck attached
-is the plainer build — and `office-amp` is the one that turns it on.
+`host_vars` file. It has no default, so every unit says which it is: `office-amp`
+is the one with a deck, and the other two are LED-only amps that set it to
+`false`.
 
 `streamdeck_firmware_version` records the firmware the deck should be running,
 `2.0.3.4` today: the one the layout and the panel were last proven on. The end

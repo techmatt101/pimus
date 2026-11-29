@@ -1,10 +1,21 @@
 ---
 # Every setting on this page applies to every amp. What differs between them -
-# the Raspberry Pi, the HiFiBerry board, the Stream Deck, the names each
-# unit advertises - is set in inventory/host_vars/<hostname>.yml, which
-# overrides whatever is here. The values below are therefore the conservative
-# answer for a unit that has said nothing: no deck, no sound card, no bootloader
-# power flags. A new amp works from them and turns on what it actually has.
+# the names each unit advertises, its power flags, its room - is set in
+# inventory/host_vars/<hostname>.yml, which overrides whatever is here.
+#
+# Three settings have no value on this page at all, because there is no base
+# build to default to: every amp is its own combination of amplifier board,
+# microphone array, and deck. Each unit's host_vars names all three, and
+# preflight refuses a unit that leaves one out:
+#
+#   hifiberry_board      dac2adcpro or amp100
+#   respeaker_board      xvf3800 or lite
+#   streamdeck_enabled   true or false
+#
+# Each is explained below, where the settings that follow from it begin. The
+# rest of the page is the conservative answer for a unit that has said nothing
+# more: no USB sound card, no bootloader power flags. A new amp names its three
+# and turns on what else it actually has.
 
 # Identity. The hostname follows the inventory name, so adding an amp to
 # hosts.yml is what names it; nothing here has to be kept in step by hand.
@@ -66,12 +77,13 @@ smartamp_wifi_background_scan: false
 # The kernel's display stack, which the stock image loads on every boot
 # (dtoverlay=vc4-kms-v3d): the HDMI driver, an HDMI sound card nothing here
 # plays to, and a 256MB contiguous-memory reservation. False comments that
-# line out of config.txt at the next reboot, and true puts it back. Left on
-# here so a unit that has not said keeps a console to plug a monitor into; a
-# unit that is never debugged that way turns it off in its host_vars. Not a
-# power setting: HDMI with no display attached already draws nothing that
-# shows at the wall.
-smartamp_hdmi_enabled: true
+# line out of config.txt at the next reboot, and true puts it back. Off here,
+# because an amp is headless and nothing in this stack draws through it - the
+# Stream Deck is painted on the CPU and sent over USB - and the reservation is
+# half of a Pi Zero 2 W's memory. A unit being debugged with a monitor turns it
+# on in its host_vars for as long as that lasts. Not a power setting: HDMI
+# with no display attached already draws nothing that shows at the wall.
+smartamp_hdmi_enabled: false
 
 # SD-card endurance. True keeps systemd logs for the current boot in RAM only;
 # false persists them (capped at 64M) so crashes leave evidence. A unit being
@@ -104,12 +116,13 @@ smartamp_zram_enabled: true
 # memory faster than swapping relieves it.
 smartamp_zram_percent: 50
 
-# Which HiFiBerry board is fitted. A HAT cannot be detected here - the recipe
-# tells the firmware to ignore the board's own EEPROM so the chosen overlay
-# wins - so this names it, and the overlay and what the board can do follow from
-# ansible/roles/smartamp/vars/boards.yml. Every unit names its own in host_vars;
-# this is only what an amp that has not said inherits, and naming the wrong one
-# leaves a Pi with no sound card rather than an error.
+# Which HiFiBerry board is fitted: hifiberry_board, which every unit sets in
+# its host_vars and this page gives no value. A HAT cannot be detected - the
+# recipe tells the firmware to ignore the board's own EEPROM so the chosen
+# overlay wins - so the unit names it, and the overlay and what the board can do
+# follow from ansible/roles/smartamp/vars/boards.yml. Naming the wrong one
+# leaves a Pi with no sound card rather than an error, which is why there is no
+# default to inherit by accident.
 #
 #   dac2adcpro  DAC2 ADC Pro, the amplifier-less DAC the AAmp60 add-on sits on.
 #               Its ADC is the analogue aux line-in.
@@ -117,7 +130,7 @@ smartamp_zram_percent: 50
 #               has no aux input: provisioning refuses smartamp_aux_enabled,
 #               nothing carries an aux route, and the AUX key on the deck greys
 #               itself out - the compiled layout needs no per-unit edit.
-hifiberry_board: amp100
+#
 # Both boards enumerate under this ALSA card id; ALSA truncates either card
 # name to the same fifteen characters. Override only if a future board differs.
 hifiberry_card_name: sndrpihifiberry
@@ -166,30 +179,33 @@ smartamp_startup_volume_percent: 30
 # the Pulse/PipeWire node name, description and properties.
 smartamp_output_match: "HiFiBerry|snd_rpi_hifiberry|soc_sound"
 smartamp_aux_match: "HiFiBerry|snd_rpi_hifiberry|soc_sound"
-# Which ReSpeaker microphone array is plugged in: "xvf3800" (the USB 4-Mic
-# Array with the LED ring) or "lite" (the two-microphone ReSpeaker Lite). The
-# array cannot be told apart from its audio device alone, and the two differ in
-# which capture channel the assistant should hear and in what the Pi can drive:
-# only the XVF3800 has a ring and DSP readouts, so a Lite unit must also set
-# respeaker_led_enabled to false or preflight refuses it by name. Everything
-# else that follows from the choice - the device match, the ASR channel, the
-# USB ids, the doctor's check, whether xvf_host is installed - is read from
-# roles/smartamp/vars/boards.yml. See docs/xvf3800.md and docs/respeaker-lite.md.
-respeaker_board: xvf3800
-# The firmware the array should be running: an XVF3800's here, since that is
-# the default array. Provisioning and smartamp-doctor read the version the
-# array declares over USB and name a unit whose array differs, but neither
-# flashes it: "make firmware LIMIT=<unit>" does, one unit at a time, from the
-# image make update-versions checksummed for this version
-# (respeaker_firmware_images in roles/smartamp/vars/main.yml lists them by
-# array). The echo canceller's measured values below belong to the firmware
-# they were measured on, so flashing an XVF3800 is followed by "make tune" on
-# that unit - which is also why make update-versions reports a newer image and
-# leaves this alone. A unit goes first by overriding it in its host_vars. The
-# two arrays share no versions, so a unit that sets respeaker_board to lite
-# sets this beside it (to "2.0.7" today) or preflight refuses it by name. See
-# docs/xvf3800.md and docs/respeaker-lite.md.
-respeaker_firmware_version: "2.1.1"
+# Which ReSpeaker microphone array is plugged in: respeaker_board, which every
+# unit sets in its host_vars and this page gives no value - "xvf3800" (the USB
+# 4-Mic Array with the LED ring) or "lite" (the two-microphone ReSpeaker Lite).
+# The array cannot be told apart from its audio device alone, and the two
+# differ in which capture channel the assistant should hear and in what the Pi
+# can drive: only the XVF3800 has a ring and DSP readouts. Everything that
+# follows from the choice - the device match, the ASR channel, the USB ids,
+# the doctor's check, whether xvf_host is installed, whether there is a ring to
+# light - is read from roles/smartamp/vars/boards.yml. See docs/xvf3800.md and
+# docs/respeaker-lite.md.
+#
+# The firmware each array should be running, by array, since the two share no
+# versions. Provisioning and smartamp-doctor read the version the array
+# declares over USB and name a unit whose array differs, but neither flashes
+# it: "make firmware LIMIT=<unit>" does, one unit at a time, from the image
+# make update-versions checksummed for this version (respeaker_firmware_images
+# in roles/smartamp/vars/main.yml lists them by array). The echo canceller's
+# measured values below belong to the firmware they were measured on, so
+# flashing an XVF3800 is followed by "make tune" on that unit - which is also
+# why make update-versions reports a newer image and leaves these alone.
+respeaker_firmware_versions:
+  xvf3800: "2.1.1"
+  lite: "2.0.7"
+# The one this unit's array should run: its array's entry above. A unit goes
+# first on a newer firmware by setting this in its host_vars, and the entry
+# above follows once the rest have been flashed.
+respeaker_firmware_version: "{{ respeaker_firmware_versions[respeaker_board] }}"
 # The three settings below default to the chosen array's own row in boards.yml
 # and rarely need touching; override them only if a firmware exposes different
 # names or a different channel layout. The input match is what WirePlumber
@@ -442,25 +458,24 @@ voice_assistant_shutdown_button_enabled: true
 # Whether this unit drives the ReSpeaker LED ring, and how bright it runs in
 # this room. Which appearance each voice state shows is compiled into the
 # controller and edited in apps/controller/src/voice/led-states.mts, exactly
-# as the deck layout is; see docs/configuration.md. Only the XVF3800 has a
-# ring the Pi can drive: a unit with respeaker_board set to lite must turn this
-# off, and preflight refuses the pair by name.
-respeaker_led_enabled: true
+# as the deck layout is; see docs/configuration.md. On by default wherever the
+# array has a ring the Pi can drive, which only the XVF3800 does: a unit turns
+# it off in its host_vars to leave a ring dark, and preflight refuses one that
+# turns it on for an array with nothing to light.
+respeaker_led_enabled: "{{ smartamp_respeaker_caps.led_ring }}"
 respeaker_led_brightness: 128 # 0 - 255
 
-# Whether this unit drives a Stream Deck+. The key and dial layout itself is
-# compiled into the controller and edited in
-# apps/controller/src/streamdeck/layout.mts; see docs/controls.md. Set this to
-# false for an LED-only deployment with no deck attached: the deck is an addon
+# Whether this unit drives a Stream Deck+: streamdeck_enabled, which every unit
+# sets in its host_vars and this page gives no value. The key and dial layout
+# itself is compiled into the controller and edited in
+# apps/controller/src/streamdeck/layout.mts; see docs/controls.md. A unit sets
+# it to false for a deployment with no deck attached: the deck is an addon
 # the controller loads only when this is on, so turning it off also stops the
 # deck's modules being deployed and its native packages being installed - about
 # 46MB of canvas and JPEG encoder the Pi then never carries. Remote tiles are
 # keys on the deck, so provisioning refuses them without it, and panel sleep
-# below is part of the same addon.
-#
-# Off unless a unit says otherwise: an amp with no deck is the plainer build,
-# and the LEDs, ducking, routing, and voice all run without one.
-streamdeck_enabled: false
+# below is part of the same addon. The LEDs, ducking, routing, and voice all
+# run without one.
 
 # The firmware a Stream Deck+ should be running: the one the layout and the
 # panel were last proven on. Provisioning and smartamp-doctor read the deck's
