@@ -15,6 +15,27 @@
       - python3-packaging
     state: present
 
+# The pip module takes several seconds on a Pi Zero 2 W even when it has
+# nothing to do, so the installed version is read straight from the virtual
+# environment first, and the install below runs only when it differs - a
+# release bump, a first provision, or a venv too damaged to answer.
+- name: Read the installed Sendspin client version
+  ansible.builtin.command:
+    argv:
+      - "{{ smartamp_app_dir }}/sendspin/bin/python"
+      - -c
+      - import importlib.metadata; print(importlib.metadata.version("sendspin"))
+  register: sendspin_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Determine whether the Sendspin client needs installing
+  ansible.builtin.set_fact:
+    sendspin_needs_install: >-
+      {{ sendspin_installed.rc != 0
+         or sendspin_installed.stdout | trim != (sendspin_version | string) }}
+
 # The published sendspin wheels require Python >= 3.12. Fail with a direct
 # instruction instead of a confusing pip resolver error mid-provision.
 - name: Check the target Python version for Sendspin
@@ -26,6 +47,7 @@
   register: sendspin_python_check
   changed_when: false
   failed_when: false
+  when: sendspin_needs_install | bool
 
 - name: Require Python 3.12 or newer for Sendspin
   ansible.builtin.assert:
@@ -33,6 +55,7 @@
     fail_msg: >-
       The sendspin client requires Python >= 3.12. Update the Pi to a
       Raspberry Pi OS release that ships it, or set sendspin_enabled: false.
+  when: sendspin_needs_install | bool
 
 # Pinning the release keeps provisioning reproducible, mirroring the pinned
 # Linux Voice Assistant release. Bump sendspin_version deliberately.
@@ -42,6 +65,7 @@
     virtualenv: "{{ smartamp_app_dir }}/sendspin"
     virtualenv_command: python3 -m venv
   notify: Restart Sendspin
+  when: sendspin_needs_install | bool
 
 # The daemon persists runtime settings under XDG_CONFIG_HOME. Keep them with
 # the other service-account state so they survive reinstalls of the venv.

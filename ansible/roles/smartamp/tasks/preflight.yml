@@ -1,32 +1,6 @@
 ---
-# /proc/device-tree/model is authoritative even when the OS image has been
-# renamed. Reading it before editing boot files prevents applying board-specific
-# overlays and USB-controller settings to unrelated hardware.
-- name: Read Raspberry Pi model
-  ansible.builtin.slurp:
-    src: /proc/device-tree/model
-  register: raspberry_pi_model_raw
-
-# Device-tree strings are NUL-terminated, so normalise the value before testing
-# and before displaying it in a useful failure message.
-- name: Set Raspberry Pi model
-  ansible.builtin.set_fact:
-    raspberry_pi_model: "{{ raspberry_pi_model_raw.content | b64decode | replace('\u0000', '') }}"
-
-# The supported boards differ in ways that change behaviour rather than naming:
-# a power button, switchable USB port power, a spare port to be a USB sound card
-# on, and which bootloader keys exist. One table answers all of that, so no later
-# task parses the model string again.
-- name: Load the supported board capabilities
-  ansible.builtin.include_vars:
-    file: boards.yml
-
 - name: Identify the board
-  ansible.builtin.set_fact:
-    smartamp_board: >-
-      {{ smartamp_boards | dict2items
-         | selectattr('value.model_match', 'in', raspberry_pi_model)
-         | map(attribute='key') | first | default('') }}
+  ansible.builtin.import_tasks: identify_board.yml
 
 # This project relies on USB-C peripheral support, the arm64 LVA build, and
 # Debian package names. Fail early instead of leaving a half-configured system.

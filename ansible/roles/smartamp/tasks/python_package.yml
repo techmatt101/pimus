@@ -1,105 +1,110 @@
 ---
-# Install an exact package tree, removing modules moved by a refactor.
-- name: Create Python audio package directory
-  ansible.builtin.file:
-    path: "{{ python_package_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Find Python audio package modules
-  ansible.builtin.find:
-    paths: "{{ python_package_source }}"
-    patterns: "*.py"
-    file_type: file
-    recurse: true
+# Install a Python package as an exact tree. The package travels as one archive,
+# and only when its content has changed: a copy per module was a round trip per
+# file on every run, some seventy across the four packages, which made up most
+# of a provision that changed nothing. Replacing the deployed tree whole is also
+# what takes away a module deleted or moved upstream - Python would happily
+# import whatever an older layout left behind - so nothing has to look for one.
+#
+# The hash covers every module's path and content, so a rename, a move, or an
+# edit all change it. It is recorded beside the package on the Pi, written only
+# once the new tree is in place, so a run interrupted half way deploys again.
+- name: Hash the Python package source
+  ansible.builtin.shell: |
+    set -eu
+    cd "$SOURCE"
+    for module in __init__.py "$ENTRYPOINT"; do
+        [ -f "$module" ] || { echo "$SOURCE has no $module" >&2; exit 1; }
+    done
+    find . -type f -name '*.py' -not -path '*/__pycache__/*' | LC_ALL=C sort \
+        | while IFS= read -r module; do shasum -a 256 "$module"; done \
+        | shasum -a 256 | cut -d ' ' -f 1
+  environment:
+    SOURCE: "{{ python_package_source }}"
+    ENTRYPOINT: "{{ python_package_entrypoint | default('__init__.py') }}"
   delegate_to: localhost
   become: false
-  register: python_package_sources
+  register: python_package_source_hash
+  changed_when: false
+  check_mode: false
 
-# Modules are tracked by their path relative to the package root, not by file
-# name, so a subpackage such as system/ deploys as its own directory instead of
-# being flattened onto the modules beside it.
-- name: Record Python audio package modules
-  ansible.builtin.set_fact:
-    python_package_modules: >-
-      {{ python_package_sources.files | map(attribute='path')
-         | map('relpath', python_package_source) | list }}
+- name: Read the deployed Python package hash
+  ansible.builtin.command: cat "{{ python_package_dir }}.sha256"
+  register: python_package_deployed_hash
+  changed_when: false
+  failed_when: false
+  check_mode: false
 
-- name: Record Python audio subpackages
-  ansible.builtin.set_fact:
-    python_package_packages: >-
-      {{ python_package_modules | map('dirname')
-         | reject('equalto', '') | unique | list }}
+- name: Deploy the changed Python package
+  when: python_package_deployed_hash.stdout | trim != python_package_source_hash.stdout | trim
+  block:
+    - name: Create a local archive path for the Python package
+      ansible.builtin.tempfile:
+        suffix: .tar.gz
+      delegate_to: localhost
+      become: false
+      register: python_package_archive
+      check_mode: false
 
-- name: Require a complete Python audio package
-  ansible.builtin.assert:
-    that:
-      - "'__init__.py' in python_package_modules"
-      - "(python_package_entrypoint | default('__init__.py')) in python_package_modules"
-    fail_msg: >-
-      The Python package is missing from {{ python_package_source }}.
+    # COPYFILE_DISABLE and --no-xattrs keep macOS's resource forks and extended
+    # attributes out of an archive GNU tar on the Pi would warn about.
+    - name: Archive the Python package
+      ansible.builtin.shell: |
+        set -eu
+        cd "$SOURCE"
+        find . -type f -name '*.py' -not -path '*/__pycache__/*' \
+            | COPYFILE_DISABLE=1 tar --no-xattrs -czf "$ARCHIVE" -T -
+      environment:
+        SOURCE: "{{ python_package_source }}"
+        ARCHIVE: "{{ python_package_archive.path }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
 
-- name: Create Python audio subpackage directories
-  ansible.builtin.file:
-    path: "{{ python_package_dir }}/{{ item }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  loop: "{{ python_package_packages }}"
+    - name: Create the Python package's parent directory
+      ansible.builtin.file:
+        path: "{{ python_package_dir | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
 
-# A module deleted or moved upstream must not keep running here: Python would
-# happily import whatever an older layout left behind.
-- name: Find deployed Python audio package modules
-  ansible.builtin.find:
-    paths: "{{ python_package_dir }}"
-    patterns: "*.py"
-    file_type: file
-    recurse: true
-  register: deployed_python_package_modules
+    - name: Send the Python package archive
+      ansible.builtin.copy:
+        src: "{{ python_package_archive.path }}"
+        dest: "{{ python_package_dir }}.tar.gz"
+        owner: root
+        group: root
+        mode: "0600"
 
-- name: Remove obsolete Python audio package modules
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: absent
-  loop: "{{ deployed_python_package_modules.files | default([]) }}"
-  loop_control:
-    label: "{{ item.path | relpath(python_package_dir) }}"
-  when: >-
-    item.path | relpath(python_package_dir)
-    not in python_package_modules
-  notify: "{{ python_package_handlers }}"
+    # Unpacked beside the live tree and swapped in, so the daemon never imports
+    # from a half-written package. --no-same-owner and --no-same-permissions
+    # make every file root's at the umask's 0644, whoever owned it here.
+    - name: Install the Python package
+      ansible.builtin.shell: |
+        set -eu
+        staging="$PACKAGE.new"
+        rm -rf "$staging"
+        mkdir -p "$staging"
+        tar -xzf "$PACKAGE.tar.gz" -C "$staging" --no-same-owner --no-same-permissions
+        chmod -R u=rwX,go=rX "$staging"
+        rm -rf "$PACKAGE"
+        mv "$staging" "$PACKAGE"
+        rm -f "$PACKAGE.tar.gz"
+        printf '%s\n' "$HASH" > "$PACKAGE.sha256"
+      environment:
+        PACKAGE: "{{ python_package_dir }}"
+        HASH: "{{ python_package_source_hash.stdout | trim }}"
+      changed_when: true
+      notify: "{{ python_package_handlers }}"
 
-# Removing the modules leaves the directory that held them, and an empty
-# package still imports.
-- name: Find deployed Python audio package packages
-  ansible.builtin.find:
-    paths: "{{ python_package_dir }}"
-    file_type: directory
-    recurse: true
-  register: deployed_python_package_packages
-
-- name: Remove obsolete Python audio package packages
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: absent
-  loop: "{{ deployed_python_package_packages.files | default([]) }}"
-  loop_control:
-    label: "{{ item.path | relpath(python_package_dir) }}"
-  when: >-
-    item.path | relpath(python_package_dir)
-    not in python_package_packages
-  notify: "{{ python_package_handlers }}"
-
-- name: Install Python audio package modules
-  ansible.builtin.copy:
-    src: "{{ python_package_source }}/{{ item }}"
-    dest: "{{ python_package_dir }}/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop: "{{ python_package_modules }}"
-  notify: "{{ python_package_handlers }}"
-
+  always:
+    - name: Remove the local Python package archive
+      ansible.builtin.file:
+        path: "{{ python_package_archive.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      when: python_package_archive.path is defined

@@ -588,6 +588,11 @@ the launcher adapter (`files/smartamp_ha_device.py`):
   button does. `voice_assistant_restart_button_enabled` (default `true`)
   controls it and the polkit rule that lets the voice assistant reboot;
   anyone who can press buttons in Home Assistant can then reboot the amp.
+- **Shutdown** (diagnostic): halts the Pi. `voice_assistant_shutdown_button_enabled`
+  (default `true`) controls it and its own polkit grant. Nothing on the network
+  can bring a halted amp back: it takes the Pi 5's power button, or cutting and
+  restoring its power, which a smart plug can do from Home Assistant — see
+  [the Pi does not come back after a shutdown](troubleshooting.md#the-pi-does-not-come-back-after-a-shutdown).
 
 Every value is sent only when it changes. New entities appear once Home
 Assistant reconnects to the satellite, which follows any restart of the voice

@@ -432,6 +432,10 @@ voice_assistant_debug: false
 # there that reboots the Pi, and the polkit rule that lets the voice assistant
 # do it; anyone who can press buttons in Home Assistant can then reboot the amp.
 voice_assistant_restart_button_enabled: true
+# A Shutdown button beside it that halts the Pi, with the same polkit grant for
+# powering off. Nothing on the network can turn a halted amp back on: it takes
+# the Pi 5's power button or cutting and restoring its power (a smart plug).
+voice_assistant_shutdown_button_enabled: true
 
 # Whether this unit drives the ReSpeaker LED ring, and how bright it runs in
 # this room. Which appearance each voice state shows is compiled into the

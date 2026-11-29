@@ -17,6 +17,10 @@
   hosts: smartamp
   become: true
   gather_facts: true
+  # The role reads the platform and release (min) and the default route
+  # (network) and nothing else; the hardware subset, which walks every mount
+  # and device, is the slow part of gathering on a Pi Zero 2 W.
+  gather_subset: [min, network]
   tasks:
     - name: Deploy only the controller
       ansible.builtin.import_role:

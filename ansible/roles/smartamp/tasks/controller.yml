@@ -286,9 +286,8 @@
       provisioning.
   when: smartamp_controller_enabled | bool
 
-# A rebuild renames the shared chunk, and an earlier build laid down a module
-# per source file. Remove anything on the Pi the current build did not produce
-# so Node cannot load code from a prior one. The map pattern has to be here too:
+# A rebuild renames the shared chunk. Remove anything on the Pi the current
+# build did not produce so Node cannot load code from a prior one. The map pattern has to be here too:
 # "*.mjs" does not match "index.mjs.map", and a map nothing prunes would outlive
 # every bundle it ever described.
 - name: Find deployed hardware controller modules
@@ -343,11 +342,11 @@
   when: smartamp_controller_enabled | bool
 
 # The prune above removes files, never the directories they were the last
-# occupant of - the folders a pre-bundle deployment left behind, and streamdeck/
-# on a Pi whose deck has just been turned off. Left alone they read during
-# troubleshooting as code that is still installed. One find clears the lot, and
-# -depth empties the leaves before it tests their parents. This runs after the
-# copy, never before it, so it can only ever see directories nothing needs.
+# occupant of - streamdeck/ on a Pi whose deck has just been turned off. Left
+# alone it reads during troubleshooting as code that is still installed. One
+# find clears it, and -depth empties the leaves before it tests their parents.
+# This runs after the copy, never before it, so it can only ever see
+# directories nothing needs.
 - name: Remove empty hardware controller module directories
   ansible.builtin.command:
     cmd: >-
@@ -437,7 +436,7 @@
   notify: Restart controller
   when: smartamp_controller_enabled | bool
 
-# One systemd unit now owns the LVA WebSocket and both USB control surfaces,
+# One systemd unit owns the LVA WebSocket and both USB control surfaces,
 # giving shared state and reconnect behavior a single lifecycle.
 - name: Install hardware controller service
   ansible.builtin.template:

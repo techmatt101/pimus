@@ -26,6 +26,35 @@
     mode: "0644"
   changed_when: false
 
+# A sleeping amp's controller has disabled its USB ports, and the per-port
+# disable attribute outlives the controller: in provisioning mode it never
+# touches port power, so a run that found the amp asleep would leave the deck
+# dark under its UPDATING face, the microphone array off the bus while the voice
+# assistant waits for its capture node, and the firmware check unable to read
+# either device. So every run, a controller deploy included, wakes the ports
+# first - powered is the boot state, and the controller cuts them again on its
+# next sleep. Done here rather than after preflight so the deck is back on the
+# bus by the time the restart below opens it. A board this table does not know
+# is left alone for preflight to refuse, and a port missing from sysfs (no
+# internal hub yet) is skipped.
+- name: Identify the board
+  ansible.builtin.import_tasks: identify_board.yml
+
+- name: Power the USB ports for the run
+  ansible.builtin.shell: |
+    set -eu
+    for port in $PORTS; do
+        [ -w "$port" ] || continue
+        [ "$(cat "$port")" = 0 ] && continue
+        echo 0 > "$port"
+        echo "powered $port"
+    done
+  environment:
+    PORTS: "{{ smartamp_boards[smartamp_board].usb_port_disables | join(' ') }}"
+  register: smartamp_usb_port_power
+  changed_when: smartamp_usb_port_power.stdout | length > 0
+  when: smartamp_board | length > 0
+
 # A fresh Pi has no controller yet, and has nothing to say it on either.
 - name: Restart the controller into provisioning mode
   ansible.builtin.systemd_service:

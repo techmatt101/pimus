@@ -55,9 +55,9 @@
     owner: root
     group: root
     mode: "0644"
-  # The gadget's descriptors now live in this unit's Environment=. The setup
+  # The gadget's descriptors live in this unit's Environment=. The setup
   # script only writes them when it creates the gadget cold, so a changed value
-  # needs a reboot to re-create it, exactly as the script template did before.
+  # needs a reboot to re-create it.
   notify:
     - Reload systemd
     - Reboot Smart Amp

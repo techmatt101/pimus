@@ -40,15 +40,16 @@
         mode: "0644"
       changed_when: false
 
-    # Stop the players before the mixer they play into. Nothing below starts
-    # them again until the handlers flush and the end of the block runs. A unit
-    # that does not exist yet (a first provision) has nothing to stop.
+    # One systemctl call rather than one per unit: every player is ordered
+    # After= the mixer it plays into, so a single transaction stops the players
+    # first. Nothing below starts them again until the handlers flush and the
+    # end of the block runs. A unit that does not exist yet (a first provision)
+    # has nothing to stop, and fails only its own part of the call.
     - name: Pause the audio stack
-      ansible.builtin.systemd_service:
-        name: "{{ item }}"
-        state: stopped
+      ansible.builtin.command:
+        argv: "{{ ['systemctl', 'stop'] + smartamp_paused_services }}"
+      changed_when: true
       failed_when: false
-      loop: "{{ smartamp_paused_services }}"
 
     # The controller reads the flag only as it starts. Any restart the handlers
     # make later in the run comes back into the same mode. Skipped when the
@@ -60,27 +61,6 @@
         state: restarted
       failed_when: false
       when: smartamp_provisioning_paused is changed
-
-    # A sleeping amp's controller has disabled its USB ports, and the per-port
-    # disable attribute outlives the controller: in provisioning mode it never
-    # touches port power, so a run that found the amp asleep left the deck dark
-    # and the microphone array off the bus, and the voice assistant timed out
-    # waiting for a capture node that could not appear. Re-enable every
-    # switchable port here, flag or no flag - powered is the boot state, and
-    # the controller cuts them again on its next sleep. A port missing from
-    # sysfs (no internal hub yet) is left alone.
-    - name: Power the USB ports for the run
-      ansible.builtin.shell: |
-        set -eu
-        [ -w "$PORT" ] || exit 0
-        [ "$(cat "$PORT")" = 0 ] && exit 0
-        echo 0 > "$PORT"
-        echo powered
-      environment:
-        PORT: "{{ item }}"
-      register: smartamp_usb_port_power
-      changed_when: "'powered' in smartamp_usb_port_power.stdout"
-      loop: "{{ smartamp_board_caps.usb_port_disables }}"
 
     - name: Configure the base system
       ansible.builtin.import_tasks: base.yml
@@ -250,6 +230,7 @@
         - "{{ smartamp_app_dir }}/smartamp_audio_recovery.py"
         - "{{ smartamp_app_dir }}/smartamp_ha_device.py"
         - "{{ smartamp_config_dir }}/build.json"
+        - /etc/polkit-1/rules.d/51-smartamp-ha-power.rules
         - /etc/polkit-1/rules.d/51-smartamp-ha-restart.rules
         - "{{ smartamp_app_dir }}/wait-audio-ready.sh"
         - "{{ smartamp_app_dir }}/xvf3800-host-control"
@@ -302,11 +283,11 @@
     - name: Flush configuration handlers
       ansible.builtin.meta: flush_handlers
 
+    # The same ordering brings the mixer up before its players.
     - name: Resume the audio stack
-      ansible.builtin.systemd_service:
-        name: "{{ item }}"
-        state: started
-      loop: "{{ smartamp_resumed_services }}"
+      ansible.builtin.command:
+        argv: "{{ ['systemctl', 'start'] + smartamp_resumed_services }}"
+      changed_when: true
 
     - name: Tell the controller provisioning has finished
       ansible.builtin.file:
@@ -328,11 +309,10 @@
     # Stopped again because a handler may have restarted part of the stack
     # before the failure, and a half-running amp reads as a working one.
     - name: Stop the audio stack after a failed provision
-      ansible.builtin.systemd_service:
-        name: "{{ item }}"
-        state: stopped
+      ansible.builtin.command:
+        argv: "{{ ['systemctl', 'stop'] + smartamp_paused_services }}"
+      changed_when: true
       failed_when: false
-      loop: "{{ smartamp_paused_services }}"
 
     - name: Tell the controller provisioning has failed
       ansible.builtin.copy:

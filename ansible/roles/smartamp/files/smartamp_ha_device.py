@@ -14,7 +14,8 @@ second device:
   says when the amp went quiet and when it woke;
 - what is deployed: the repository commit, the pinned releases, and the
   firmware the microphone array and the deck report;
-- a Restart button that reboots the Pi, as an ESPHome device's does.
+- a Restart button that reboots the Pi, as an ESPHome device's does, and a
+  Shutdown button that halts it.
 
 It is deliberately light. Nothing here polls faster than once a minute, the
 audio manager is heard only when its state changes, and a value is sent to Home
@@ -194,10 +195,11 @@ class Button(DeviceEntity):
         key: int,
         object_id: str,
         name: str,
+        icon: str,
         device_class: str,
         on_press: Callable[[], None],
     ) -> None:
-        super().__init__(key, object_id, name, "", EntityCategory.DIAGNOSTIC)
+        super().__init__(key, object_id, name, icon, EntityCategory.DIAGNOSTIC)
         self.device_class = device_class
         self._on_press = on_press
 
@@ -209,6 +211,7 @@ class Button(DeviceEntity):
                 object_id=self.object_id,
                 key=self.key,
                 name=self.name,
+                icon=self.icon,
                 entity_category=self.category,
                 device_class=self.device_class,
             )
@@ -432,18 +435,23 @@ class Sampler:
             sensor.set(describe_firmware(read_command(argv), pin))
 
 
-def reboot() -> None:
-    _LOGGER.warning("Home Assistant asked for a reboot")
+def power(verb: str) -> Callable[[], None]:
+    """A button press that runs `systemctl reboot` or `systemctl poweroff`."""
 
-    def run() -> None:
-        # Allowed to the service account by a polkit rule Ansible installs
-        # beside this module; without it logind refuses and says so here.
-        try:
-            subprocess.run(["systemctl", "reboot"], check=True, timeout=COMMAND_TIMEOUT_SECONDS)
-        except (OSError, subprocess.SubprocessError) as err:
-            _LOGGER.error("Reboot failed: %s", err)
+    def press() -> None:
+        _LOGGER.warning("Home Assistant asked for %s", verb)
 
-    threading.Thread(target=run, name="smartamp-reboot", daemon=True).start()
+        def run() -> None:
+            # Allowed to the service account by a polkit rule Ansible installs
+            # beside this module; without it logind refuses and says so here.
+            try:
+                subprocess.run(["systemctl", verb], check=True, timeout=COMMAND_TIMEOUT_SECONDS)
+            except (OSError, subprocess.SubprocessError) as err:
+                _LOGGER.error("systemctl %s failed: %s", verb, err)
+
+        threading.Thread(target=run, name=f"smartamp-{verb}", daemon=True).start()
+
+    return press
 
 
 def read_build(path: str) -> dict[str, Any]:
@@ -469,7 +477,9 @@ class Device:
         self._audio = AudioLink(os.environ["SMARTAMP_AUDIO_SOCKET"], voice_level, audio_output)
 
         if os.environ.get("SMARTAMP_RESTART_ENABLED") == "true":
-            self.entities.append(Button(next(keys), "restart", "Restart", "restart", reboot))
+            self.entities.append(Button(next(keys), "restart", "Restart", "", "restart", power("reboot")))
+        if os.environ.get("SMARTAMP_SHUTDOWN_ENABLED") == "true":
+            self.entities.append(Button(next(keys), "shutdown", "Shutdown", "mdi:power", "", power("poweroff")))
 
         services: dict[str, TextSensor] = {}
         for unit in os.environ.get("SMARTAMP_SERVICE_UNITS", "").split():

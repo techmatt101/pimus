@@ -23,7 +23,8 @@ Environment=SMARTAMP_ENDPOINT_MIN_SPEECH_MS={{ voice_assistant_endpoint_min_spee
 # Read by the launcher's Home Assistant device entities: the socket the voice
 # level is set through, the units whose state is shown, what was deployed, the
 # firmware pins the arrays' readings are compared with, and whether the
-# Restart button exists (it needs the polkit rule voice.yml installs with it).
+# Restart and Shutdown buttons exist (each needs the polkit rule voice.yml
+# installs with it).
 {% set smartamp_ha_units = ['smartamp-audio-manager.service']
      + (['smartamp-audio-inputs.service'] if (smartamp_audio_inputs_enabled | bool) else [])
      + (['smartamp-sendspin.service'] if (sendspin_enabled | bool) else [])
@@ -37,6 +38,7 @@ Environment=SMARTAMP_RESPEAKER_FIRMWARE_PIN={{ respeaker_firmware_version }}
 Environment=SMARTAMP_DECK_FIRMWARE_PIN={{ streamdeck_firmware_version }}
 {% endif %}
 Environment=SMARTAMP_RESTART_ENABLED={{ 'true' if (voice_assistant_restart_button_enabled | bool) else 'false' }}
+Environment=SMARTAMP_SHUTDOWN_ENABLED={{ 'true' if (voice_assistant_shutdown_button_enabled | bool) else 'false' }}
 # The assistant derives its ESPHome device name and MAC from the network as it
 # starts. network-online.target gives up after a minute, so wait here for a
 # real address: without one it comes up as lva-000000000000, and Home

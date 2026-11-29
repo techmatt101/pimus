@@ -264,8 +264,9 @@ itself, that was what provisioning a sleeping amp with
 the disable attribute outlives it, and provisioning mode never touches port
 power (office-amp, November 2026). `lsusb` showing only the hub, and
 `USB ports unpowered` as the controller's last `usb-power` line, is that case.
-The run now re-enables every switchable port before it starts work, so if it
-recurs, check the array is plugged in and is the one `respeaker_board` names.
+Every run, `make deploy-controller` included, now re-enables the board's
+switchable ports in its announcement, before preflight, so if it recurs, check
+the array is plugged in and is the one `respeaker_board` names.
 
 ## Saying "stop" does not stop it
 

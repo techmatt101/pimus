@@ -33,33 +33,18 @@
     filename: nodesource
     state: present
 
-# apt_repository adds a line to nodesource.list rather than replacing it, so
-# the previous major's line would linger beside the new one and keep its
-# packages installable. Take it out so the file names only the line in use.
-- name: Remove the NodeSource Node 24 repository
-  ansible.builtin.apt_repository:
-    repo: deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main
-    filename: nodesource
-    state: absent
-
-# NodeSource's nodejs bundles npm. Debian's separate npm package depends on
-# Debian's nodejs and blocks the upgrade, so it goes first; a Pi imaged before
-# the NodeSource switch has both installed.
-- name: Remove the Debian npm package
-  ansible.builtin.apt:
-    name: npm
-    state: absent
-
 # Runs the local, headless Stream Deck+ and ReSpeaker controller and installs
-# its exactly pinned dependencies (the NodeSource package bundles npm). latest
-# moves an already-imaged Pi from Debian's nodejs 20, or NodeSource's 24.x, onto
-# the repository's 26.x line; the running controller keeps its old runtime
-# until restarted, so an upgrade notifies the restart handler.
+# its exactly pinned dependencies (the NodeSource package bundles npm, so
+# Debian's npm, which depends on Debian's nodejs, is never installed). Present
+# rather than latest: apt_repository refreshes the cache itself when it adds
+# the repository, and a forced refresh and upgrade check cost every run time it
+# did not need to spend.
 - name: Install Node.js from NodeSource
   ansible.builtin.apt:
     name: nodejs
-    state: latest
+    state: present
     update_cache: true
+    cache_valid_time: 3600
   notify: Restart controller
 
 - name: Install base packages
@@ -192,11 +177,7 @@
 # Enable these globally so the sockets and policy manager start for the
 # persistent smartamp user session rather than only for interactive users.
 - name: Enable PipeWire services for user sessions
-  ansible.builtin.command: "systemctl --global enable {{ item }}"
-  loop:
-    - pipewire.socket
-    - pipewire-pulse.socket
-    - wireplumber.service
+  ansible.builtin.command: systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
   register: global_user_units
   changed_when: "'Created symlink' in global_user_units.stdout or 'Created symlink' in global_user_units.stderr"
 
