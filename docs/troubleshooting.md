@@ -256,6 +256,17 @@ sudo systemctl restart smartamp-controller
 
 Add `smartamp-audio-inputs` on a unit with an aux input or the USB gadget.
 
+A run that failed at **Resume the audio stack** on `smartamp-voice-assistant`,
+with `Audio routing did not become ready within 60s` in its journal, means the
+microphone array was not on the bus. Before the run powered the USB ports
+itself, that was what provisioning a sleeping amp with
+`smartamp_sleep_usb_power_off` did: the controller had disabled the ports,
+the disable attribute outlives it, and provisioning mode never touches port
+power (office-amp, November 2026). `lsusb` showing only the hub, and
+`USB ports unpowered` as the controller's last `usb-power` line, is that case.
+The run now re-enables every switchable port before it starts work, so if it
+recurs, check the array is plugged in and is the one `respeaker_board` names.
+
 ## Saying "stop" does not stop it
 
 "Stop" is heard on the Pi and abandons a reply, a wait on Home Assistant, or a ringing timer — it is deliberately not

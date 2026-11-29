@@ -61,6 +61,27 @@
       failed_when: false
       when: smartamp_provisioning_paused is changed
 
+    # A sleeping amp's controller has disabled its USB ports, and the per-port
+    # disable attribute outlives the controller: in provisioning mode it never
+    # touches port power, so a run that found the amp asleep left the deck dark
+    # and the microphone array off the bus, and the voice assistant timed out
+    # waiting for a capture node that could not appear. Re-enable every
+    # switchable port here, flag or no flag - powered is the boot state, and
+    # the controller cuts them again on its next sleep. A port missing from
+    # sysfs (no internal hub yet) is left alone.
+    - name: Power the USB ports for the run
+      ansible.builtin.shell: |
+        set -eu
+        [ -w "$PORT" ] || exit 0
+        [ "$(cat "$PORT")" = 0 ] && exit 0
+        echo 0 > "$PORT"
+        echo powered
+      environment:
+        PORT: "{{ item }}"
+      register: smartamp_usb_port_power
+      changed_when: "'powered' in smartamp_usb_port_power.stdout"
+      loop: "{{ smartamp_board_caps.usb_port_disables }}"
+
     - name: Configure the base system
       ansible.builtin.import_tasks: base.yml
 
