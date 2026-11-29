@@ -1219,6 +1219,7 @@ class VolumeTests(ManagerTestCase):
                 ("amixer", "-c", "sndrpihifiberry", "sget", "Digital"),
             ],
         )
+        self.assertIs(manager.ceiling.open, True)
 
     def test_output_ceiling_refuses_a_level_that_would_silence_the_amp(self) -> None:
         manager = self.make_manager(

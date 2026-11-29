@@ -154,9 +154,13 @@ sounded like while the inputs app started its capture after the unmute (traced o
 pop landed on `pcm512x_hw_params`, 0.7 s after the unmute, every time). So the inputs app holds the output shut. It
 keeps a connection to the manager's control socket and holds `set-output-hold` on it for as long as the aux device
 is present and not running, which includes the whole of an idle spell, so the hold is in place before a wake
-begins. The manager says it is awake, to the status file and to its clients, before it rebuilds rather than after;
-the inputs app starts its loopback on that word, alongside the bridges (a wake or an idle is the only thing in the
-manager's broadcasts it acts on; a level moving on each detent of the dial is ignored), and lets go once PipeWire reports the
+begins. It also opens no capture, and holds the output, while the manager has found no output at all: at boot the
+manager publishes its buses a pass before WirePlumber has made the card's nodes, and a capture started on that word
+was opened with nothing muted in front of it (office-amp's cold start of 29 November 2026 opened it 0.4 s before the
+output's first mute, and before the DAC had ever started). The manager says it is awake, and says an output that has
+just appeared, to the status file and to its clients, before it rebuilds rather than after;
+the inputs app starts its loopback on that word, alongside the bridges (a wake, an idle, or the output coming or
+going is all it acts on in the manager's broadcasts; a level moving on each detent of the dial is ignored), and lets go once PipeWire reports the
 capture node running (the loopback's stream is listed before the device under it is opened, so the stream is not the
 signal). Letting go runs the pass that unmutes. The hold only delays lifting a guard that is already up: it never
 mutes an open output, it is dropped with the connection that held it, and the manager opens the output regardless
@@ -164,6 +168,19 @@ after three seconds, with a warning, so an inputs app that has died delays a wak
 runs the inputs app the first unmute after the manager starts waits the same three seconds at most to hear from it
 (`await_inputs` in `audio.json`), because its first pass finishes before any client can speak. A wake costs about
 0.4 s more than it did with nothing to wait for. The USB gadget's capture is another card and holds nothing.
+
+That mute is PipeWire's, and PipeWire is not the first thing to open the card. Before WirePlumber makes a card's nodes
+it probes what the card can do: it opens the playback side at a few formats with no stream behind it, and the capture
+side beside it. On the DAC2 ADC Pro each of those takes the DAC out of standby, unmuted, with the Pi's transmitter
+idle, and rewrites its clocks under it, and the AAmp60 has no mute line, so every boot ended that probe with a loud
+pop about half a second before the audio manager had an output to guard (recorded and traced on office-amp, 29
+November 2026: the pop lands inside the 120 ms the probe takes, and opening the DAC and the ADC by hand earlier in
+the boot, with a stream, makes no sound at all). What hides it is the DAC's own mute, the switch on the same `Digital`
+control that carries the hardware ceiling: `hifiberry-init.sh` leaves it off, before PipeWire starts, and the audio
+manager switches it on in the pass that first finds the output sink, behind its guard, since a sink exists only once
+the probe is over. It reads the switch on every pass with the ceiling, so one shut under it is opened again, and it
+shuts it when the sink goes or the daemon stops, so a restarted WirePlumber probes a muted DAC too. With the switch
+off through the probe the same boot peaks 43 dB lower, at the level of the room.
 
 PipeWire paces a graph by whichever linked ALSA device has the highest `priority.driver`, and WirePlumber ranks
 every capture device above the output. A WirePlumber rule (`53-smartamp-output-clock.conf`) ranks the HiFiBerry

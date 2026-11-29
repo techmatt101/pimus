@@ -43,6 +43,14 @@ if [ "$HAS_AUX" = 1 ]; then
     /usr/bin/amixer -q -c "$CARD" sset 'ADC' "${AUX_GAIN_DB}dB"
 fi
 
-# Every supported board's DAC exposes this one, whatever else it carries.
-/usr/bin/amixer -q -c "$CARD" sset 'Digital' "${OUTPUT_VOLUME_PERCENT}%"
+# Every supported board's DAC exposes this one, whatever else it carries. It
+# is left switched off: this runs before PipeWire starts, and WirePlumber's
+# first act on a card is to probe it, opening the playback side with no
+# stream behind it and the capture side beside it. On the DAC2 ADC Pro that
+# takes the DAC out of standby unmuted while its clocks are rewritten, which
+# is a loud pop from an amplifier nothing can mute. The audio manager
+# switches it on once the probe is over and it has the output sink, and off
+# again when it stops, so restarting this unit restarts the manager with it
+# (its unit Requires this one).
+/usr/bin/amixer -q -c "$CARD" sset 'Digital' "${OUTPUT_VOLUME_PERCENT}%" mute
 /usr/sbin/alsactl store "$CARD"

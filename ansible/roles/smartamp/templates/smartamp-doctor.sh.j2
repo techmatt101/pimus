@@ -88,6 +88,12 @@ else
     fail 'HiFiBerry Digital playback channels are unreadable or uneven; check the soft-mixer rule and mixer state'
     printf '%s\n' "$DIGITAL"
 fi
+# The switch on the same control is the DAC's own mute: off from boot, so
+# that WirePlumber probing the card is not heard, until the audio manager has
+# the output sink. Off on a running amp is an amp that cannot sound.
+case "${DIGITAL:-}" in
+    *'[off]'*) fail "HiFiBerry DAC is switched off (Digital reads [off]): the audio manager switches it on once it has the output sink, so it is not running, has not found the output, or could not write the control (docs/troubleshooting.md, \"No sound at all, and everything reads unmuted\")" ;;
+esac
 {% if smartamp_hifiberry_caps.aux_input | bool %}
 arecord -l 2>/dev/null | grep -q {{ hifiberry_card_name | quote }} && pass 'HiFiBerry aux capture found' || fail 'HiFiBerry aux capture missing'
 {% else %}

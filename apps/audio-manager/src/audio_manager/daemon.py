@@ -162,6 +162,10 @@ class AudioManager:
                 f"Releasing {role}",
                 lambda role=role: self.modules.unload(role),
             )
+        # Nothing of this daemon's plays any more, and whatever opens the
+        # card next (a restarted WirePlumber probing it, the next boot's)
+        # should find the DAC's own mute on. A shutdown stores it that way.
+        self._guard("Shutting the DAC", lambda: self.ceiling.gate(False))
 
     def _fade_bridges_out(self) -> None:
         """Take whatever is still playing down before the bridges go. The
@@ -278,12 +282,19 @@ class AudioManager:
         self.modules.drop_released()
         sink = self.output.prepare()
         self.ceiling.read()
+        # After the guard, which prepare() has just put on a sink it had not
+        # seen: the DAC opens behind the mute, and before anything is linked.
+        self.ceiling.gate(sink is not None)
         was_idle = self.idle.idle
         idle = self.idle.update(self._audio_active())
-        if was_idle and not idle:
+        if (was_idle and not idle) or self.output.appeared:
             # Said before the rebuild rather than after it: the inputs app
             # starts its capture on this word, and what it starts now is up
-            # by the time the bridges are, instead of that much later.
+            # by the time the bridges are, instead of that much later. An
+            # output that has just appeared is said the same way as a wake,
+            # because the app opens no capture until there is an output, and
+            # so a guard, to open it behind: at boot the buses exist a pass
+            # before the card does.
             self._publish()
             self.broadcast_state()
         self._book_idle_teardown()

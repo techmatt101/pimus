@@ -17,7 +17,7 @@ graph woke without waiting for its next look. Most of what it broadcasts is
 not for this daemon, though: a level moving on every detent of the dial is
 not a reason to look at anything, and a look can cost processes (the USB
 input asks ALSA whether its host is streaming). Only the graph going idle or
-waking, or the bus changing, is passed on.
+waking, or the bus or the output changing, is passed on.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ class ManagerLink:
         self._retry_at = 0.0
         self._buffer = b""
         # What the last state line said that this daemon acts on.
-        self._seen: tuple[object, object] | None = None
+        self._seen: tuple[object, ...] | None = None
 
     def hold(self, active: bool) -> None:
         """Say whether the output should stay shut. Sent when it changes, and
@@ -133,9 +133,10 @@ class ManagerLink:
             self._on_event()
 
 
-def _acted_on(line: bytes) -> tuple[object, object] | None:
+def _acted_on(line: bytes) -> tuple[object, ...] | None:
     """The part of a state line this daemon acts on: whether the graph is
-    idle and which bus is published. None for any other line."""
+    idle, which bus is published, and which output it plays through. None
+    for any other line."""
     try:
         event: object = json.loads(line)
     except ValueError:
@@ -147,4 +148,4 @@ def _acted_on(line: bytes) -> tuple[object, object] | None:
         return None
     bus: object = document.get("music_bus")
     sink: object = cast(dict[str, Any], bus).get("sink") if isinstance(bus, dict) else None
-    return document.get("idle"), sink
+    return document.get("idle"), sink, document.get("sink")

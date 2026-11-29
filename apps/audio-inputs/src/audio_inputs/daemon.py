@@ -113,15 +113,20 @@ class AudioInputs:
 
     def reconcile(self) -> None:
         self._refresh_graph()
-        published, awake = self._manager_state()
+        published, output, idle = self._manager_state()
         bus = self.graph.sink_named(self.config.sink_name) if published else None
         delay = FALLBACK_SECONDS
         for entry in self.inputs.values():
-            entry.reconcile(bus, awake)
+            entry.reconcile(bus, output and not idle)
             retry = entry.retry_seconds
             if retry is not None:
                 delay = min(delay, retry)
-        self.manager.hold(any(entry.holds_output for entry in self.inputs.values()))
+        # Held as well for as long as the manager has no output: whatever an
+        # input opens once one appears has then asked for the mute before
+        # the manager's first pass over that output can lift it.
+        self.manager.hold(
+            not output or any(entry.holds_output for entry in self.inputs.values())
+        )
         self._next_reconcile = time.monotonic() + delay
 
     def _refresh_graph(self) -> None:
@@ -139,24 +144,32 @@ class AudioInputs:
         self._relist_at = now + RELIST_SECONDS
         self.graph.invalidate()
 
-    def _manager_state(self) -> tuple[bool, bool]:
-        """Whether the manager has published the bus, and whether it is
-        keeping the graph awake. Until a fresh manager has seeded the bus
-        nothing may play into it; an idle bus is valid, and only the inputs
-        that would hold a device clocked for nothing stay off it."""
+    def _manager_state(self) -> tuple[bool, bool, bool]:
+        """Whether the manager has published the bus, whether it has found
+        its output, and whether it has let the graph go idle. Until a fresh
+        manager has seeded the bus nothing may play into it; an idle bus is
+        valid, and only the inputs that would hold a device clocked for
+        nothing stay off it. They stay off a graph with no output too: at
+        boot the manager publishes the buses a pass before the card appears,
+        and a capture opened then is opened with no muted output in front of
+        it (see manager_link.py)."""
         try:
             document = json.loads(self.config.audio_status.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return False, False
+            return False, False, False
         if not isinstance(document, dict):
-            return False, False
+            return False, False, False
         status_document = cast(dict[str, Any], document)
         music_bus = status_document.get("music_bus")
         published = (
             isinstance(music_bus, dict)
             and cast(dict[str, Any], music_bus).get("sink") == self.config.sink_name
         )
-        return published, not bool(status_document.get("idle", False))
+        return (
+            published,
+            bool(status_document.get("sink")),
+            bool(status_document.get("idle", False)),
+        )
 
     def _close(self) -> None:
         for description, close in (

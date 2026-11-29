@@ -1,10 +1,15 @@
-"""The pw-cli surface: a stream's two volumes, written as PipeWire holds them.
+"""The pw-cli surface: what pactl cannot reach on a node, written as PipeWire
+holds it.
 
 pactl sets a stream's per-channel volumes and nothing else. PipeWire keeps a
 second, master volume beside them and plays the product of the two; the master
 is the only one it can ramp sample by sample, and pactl can neither write it
 nor see it. Both are properties of the stream's node, which pw-cli writes by
 the node's PipeWire id.
+
+A card's sink has a second mute in the same way: the one on its node, beside
+the one on the card's port that pactl reads and normally writes (see
+output.py for how the two come apart).
 """
 
 from __future__ import annotations
@@ -34,6 +39,11 @@ def ramp_master(node: int, master: float, samples: int, step_samples: int) -> No
         f"{{ volume: {_number(master)}, volumeRampSamples: {samples},"
         f" volumeRampStepSamples: {step_samples} }}",
     )
+
+
+def clear_mute(node: int) -> None:
+    """Unmute the node itself, whatever its card's port says."""
+    _set_props(node, "{ mute: false }")
 
 
 def _number(value: float) -> str:

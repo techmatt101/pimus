@@ -29,15 +29,6 @@ hifiberry_board: dac2adcpro
 # rather than in all.yml.
 respeaker_sys_delay_samples: 11
 
-# The idle bridges are never torn down on this unit. Rebuilt for the first
-# music after a quiet spell, the echo reference took most of a minute to
-# settle and the canceller with it: a wake phrase sixteen seconds into the
-# music reached the assistant 7 dB under what was left of the music and was
-# missed, where with the path kept running the same phrase was 7 dB over it
-# and woke (2026-11-28, docs/xvf3800.md). The price is the idle watt that
-# group_vars/all.yml describes.
-smartamp_idle_teardown_seconds: 0
-
 # The Stream Deck+ and the names the house knows this amp by.
 streamdeck_enabled: true
 

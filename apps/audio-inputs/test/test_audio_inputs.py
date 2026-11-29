@@ -407,9 +407,10 @@ class ManagerLinkTests(unittest.TestCase):
         # The graph waking or going idle is a reason to look at the status
         # file now; a level moving on every detent of the dial is not.
         self.events.reset_mock()
-        def state(idle: bool, level: int) -> bytes:
+        def state(idle: bool, level: int, output: str | None = "dac") -> bytes:
             bus = {"sink": "music", "volume": level}
-            return json.dumps({"event": "state", "idle": idle, "music_bus": bus}).encode() + b"\n"
+            event = {"event": "state", "sink": output, "idle": idle, "music_bus": bus}
+            return json.dumps(event).encode() + b"\n"
 
         manager.sendall(state(False, 40))
         self.pump()
@@ -423,6 +424,10 @@ class ManagerLinkTests(unittest.TestCase):
         manager.sendall(state(True, 50))
         self.pump()
         self.assertEqual(self.events.call_count, 2)
+        # So is the output going or coming: a capture waits for one.
+        manager.sendall(state(True, 50, output=None))
+        self.pump()
+        self.assertEqual(self.events.call_count, 3)
         # The lease died with the connection, so a new one states it again.
         manager.close()
         self.pump()
@@ -469,7 +474,7 @@ class DaemonTests(unittest.TestCase):
             name: self.contexts.enter_context(mock.patch.object(entry, "stop"))
             for name, entry in self.daemon.inputs.items()
         }
-        self.manager_says({"music_bus": {"sink": "music"}, "idle": False})
+        self.manager_says({"sink": "dac", "music_bus": {"sink": "music"}, "idle": False})
 
     def manager_says(self, document: dict[str, Any] | None) -> None:
         if document is None:
@@ -481,10 +486,29 @@ class DaemonTests(unittest.TestCase):
         self.daemon.reconcile()
         for reconcile in self.reconciles.values():
             reconcile.assert_called_once_with(self.sink, True)
-        self.manager_says({"music_bus": {"sink": "music"}, "idle": True})
+        self.manager_says({"sink": "dac", "music_bus": {"sink": "music"}, "idle": True})
         self.daemon.reconcile()
         for reconcile in self.reconciles.values():
             self.assertEqual(reconcile.call_args, mock.call(self.sink, False))
+
+    def test_a_graph_with_no_output_yet_is_not_awake(self) -> None:
+        # At boot the manager publishes its buses a pass before the card
+        # appears. A capture opened then has no muted output in front of it,
+        # so the inputs are told to wait exactly as they are through an idle.
+        # The output is held meanwhile, so the mute has been asked for by
+        # the time the manager finds the card and an input opens on it.
+        with mock.patch.object(self.daemon.manager, "hold") as hold:
+            for document in (None, {"sink": None, "music_bus": {"sink": "music"}, "idle": False}):
+                self.manager_says(document)
+                self.daemon.reconcile()
+                for reconcile in self.reconciles.values():
+                    self.assertFalse(reconcile.call_args.args[1])
+                self.assertEqual(hold.call_args, mock.call(True))
+            self.manager_says({"sink": "dac", "music_bus": {"sink": "music"}, "idle": False})
+            self.daemon.reconcile()
+            for reconcile in self.reconciles.values():
+                self.assertEqual(reconcile.call_args, mock.call(self.sink, True))
+            self.assertEqual(hold.call_args, mock.call(False))
 
     def test_the_output_is_held_while_any_input_asks_for_it(self) -> None:
         aux = type(self.daemon.inputs["aux"])

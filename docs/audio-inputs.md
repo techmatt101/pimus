@@ -62,7 +62,10 @@ input holds the output shut on it: on the DAC2 ADC Pro, opening the capture
 side makes the kernel reconfigure the DAC's clocks, a pop if music is already
 playing, so the app holds `set-output-hold` from the moment the graph goes
 idle until PipeWire reports the capture node running, and the manager keeps
-its rebuild mute on until then ([architecture](architecture.md)). An input
+its rebuild mute on until then ([architecture](architecture.md)). A graph
+the manager has found no output for (`sink` is null in its status, as it is
+for a pass at boot) is treated like an idle one: nothing is captured, and the
+output is held, so the capture opens behind the first mute too. An input
 says whether it needs that through `holds_output`; the USB gadget is another
 card and does not. It publishes its own status to `smartamp-audio-inputs-status.json`:
 

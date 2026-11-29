@@ -109,7 +109,8 @@ committing it to a reboot, drive the line by hand with nothing playing and liste
 `hifiberry_aux_gain_db` is the analogue ADC input gain. Start at `0`; line-level sources can clip if this is raised too
 far. `hifiberry_output_volume_percent` is the DAC's hardware output ceiling at boot, not the playing loudness — its
 percent scale is logarithmic (about −1 dB per point below 100), so values much below 90 attenuate to silence. Both
-boards expose that one `Digital` control. The ceiling is also the speaker protection: every day-to-day gain lives in
+boards expose that one `Digital` control, whose switch is the DAC's own mute: off from boot until the audio manager
+has found the output, so that WirePlumber probing the card is not heard ([architecture](architecture.md)). The ceiling is also the speaker protection: every day-to-day gain lives in
 PipeWire, so a transient that escapes them — a client stream in the instant before the manager lands its gain, driver
 garbage, a graph glitch — otherwise reaches the amplifier at full scale as a genuinely loud pop. The default of 90
 trades 10 dB of rarely-used maximum loudness for a hard cap on that worst case. The deck's `AMP CEILING` key (and

@@ -296,10 +296,12 @@ respeaker_mic_gain: 32
 # their PULSE_SINK targets, and the voice capture path is untouched (the wake
 # word keeps hearing). Bridges rebuild within a second of a client stream, a
 # voice session opening, or a route toggle; the first ~half second of music
-# after a long quiet spell is dropped while the bridge loads. The deck's
-# panel sleeping (presence-driven) skips this wait and tears down at once;
-# the panel waking rebuilds proactively. 0 keeps every bridge loaded
-# permanently, panel asleep or not.
+# after a long quiet spell is dropped while the bridge loads. The quiet
+# spell alone earns the release: the deck's panel sleeping or waking changes
+# nothing here. 0 keeps every bridge loaded permanently. Every unit tears
+# down, because the output path is meant to be off when nothing plays; what
+# that costs the wake word in the first minute of music after a quiet spell
+# is measured in docs/xvf3800.md ("After a wake").
 smartamp_idle_teardown_seconds: 180
 
 # Keep the music audible but quieter while Assist is listening, thinking,

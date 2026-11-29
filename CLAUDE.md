@@ -781,11 +781,25 @@ and someone in the room to have placed it.
   inputs app holds the output shut over the manager's socket
   (`set-output-hold`) from the moment the graph goes idle until its capture
   node is running, and the manager publishes a wake before it rebuilds so the
-  two come up side by side. Do not start a capture on that card from anywhere
-  the guard cannot see, do not let the hold take a guard (that would cut
-  music that is playing) or outlast its limit (a dead inputs app must not
-  silence the amp), and do not release it on the loopback's stream appearing:
-  the stream is listed before the device is opened.
+  two come up side by side. An output the manager has not found yet counts
+  as idle: at boot the buses are published a pass before the card's nodes
+  exist, so the app captures nothing and holds until the manager says the
+  output has appeared, which it says before building on it. Do not start a
+  capture on that card from anywhere the guard cannot see, do not let the
+  hold take a guard (that would cut music that is playing) or outlast its
+  limit (a dead inputs app must not silence the amp), and do not release it
+  on the loopback's stream appearing: the stream is listed before the device
+  is opened.
+- The DAC's own mute, the switch on its `Digital` control, is off whenever
+  the audio manager has no output sink: `hifiberry-init.sh` leaves it off at
+  boot and `OutputCeiling.gate` opens it behind the guard. WirePlumber probes
+  a card before it makes its nodes, opening the playback side with no stream
+  behind it, and on the DAC2 ADC Pro that is a loud pop from an amplifier
+  nothing can mute (recorded and traced on office-amp, November 2026). Do
+  not switch it on from the boot script or anywhere else that runs before
+  the sink exists, and remember that anything opening that card's playback
+  device without then starting a stream (`aplay -l` does not; a probe, or a
+  tool that prepares and waits, does) pops the same way if the switch is on.
 - The HiFiBerry output is the clock driver of every graph it plays in: a
   WirePlumber rule (`files/wireplumber/53-smartamp-output-clock.conf`) ranks
   its `priority.driver` above every default, so a device that joins later

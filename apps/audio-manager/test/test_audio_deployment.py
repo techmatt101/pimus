@@ -45,6 +45,14 @@ class AudioDeploymentTests(unittest.TestCase):
         self.assertIn('"device.name", "matches", "alsa_card.platform-*"', lua)
         self.assertNotIn("node.name", lua)
 
+    def test_hardware_init_leaves_the_dac_switched_off_for_the_manager_to_open(self) -> None:
+        # WirePlumber probes the card before the manager has an output to
+        # guard, and with the DAC's own switch on that probe is a loud pop.
+        script = (FILES / "scripts/hifiberry-init.sh").read_text()
+        digital = [line for line in script.splitlines() if "sset 'Digital'" in line]
+        self.assertEqual(len(digital), 1)
+        self.assertTrue(digital[0].rstrip().endswith(" mute"))
+
     def test_hardware_init_stops_at_each_failed_mixer_control(self) -> None:
         script = (FILES / "scripts/hifiberry-init.sh").read_text()
         script = script.replace("/usr/bin/aplay", "probe").replace(
@@ -143,6 +151,8 @@ FAILED=0
             (left + "\n" + right.replace("[90%]", "[unknown]"), 0, 1),
             ("", 0, 1),
             (left + "\n" + right, 1, 1),
+            # The DAC's own mute, which the manager should have opened.
+            ((left + "\n" + right).replace("[on]", "[off]"), 0, 1),
         ):
             with self.subTest(output=output, mixer_exit=mixer_exit):
                 result = subprocess.run(

@@ -44,6 +44,12 @@ room's background on every capture open under a playing tone, none when the devi
 five seconds, none once the capture was opened behind the output's mute. This is why the inputs app holds the
 output shut while it starts the aux capture ([architecture](architecture.md)); nothing else on the board needs it.
 
+The same board pops when its playback side is opened with nothing playing into it, which is what WirePlumber does
+to every card as it starts, to find out what the card supports. The DAC's own mute (the switch on its `Digital`
+control) is therefore off from boot until the audio manager has the output, and off again whenever it has none; see
+[architecture](architecture.md). An Amp100 is muted through that probe by its own amplifier, and gets the same
+treatment anyway.
+
 The DAC2 ADC Pro has **no headphone output**: its only 3.5 mm jack is the aux
 *input* (the headphone amplifier of the DAC2 Pro is what this board trades for
 its ADC). Its RCA jacks and the header feeding the AAmp60 are the same 2.1 Vrms

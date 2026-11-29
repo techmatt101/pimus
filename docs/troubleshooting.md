@@ -478,6 +478,29 @@ ordering and deadlines but cannot establish acoustic behaviour or CPU headroom.
    Retaining the 20 ms delay target does not prove its actual delay is unchanged
    after the processing quantum changes.
 
+## No sound at all, and everything reads unmuted
+
+The output is muted in two places that multiply: on the card's port, which is the mute `pactl` reads and normally
+writes, and on the sink's own node, which `pactl` shows nothing of. For the first moments of the node's life
+PipeWire's pulse server does not know its port yet and puts a mute asked for then on the node; an unmute a second
+later goes to the port. Until 29 November 2026 that left office-amp silent after any boot in which the audio
+manager's first pass found the card already there and guarded it at once, with the manager's status, `pactl list
+sinks` and the mixer all reading open. The manager's unmute now clears both. To look, and to clear it by hand:
+
+```sh
+as() { sudo -u smartamp XDG_RUNTIME_DIR=/run/user/$(id -u smartamp) "$@"; }
+id=$(as pactl list sinks | awk '/Name: alsa_output.platform-soc_sound/{f=1} f&&/object.id/{gsub(/"/,"",$3);print $3;exit}')
+as pw-cli enum-params "$id" Props | grep -A1 'Props:mute'   # Bool true is the hidden mute
+as pw-cli set-param "$id" Props '{ mute: false }'
+```
+
+`Could not unmute the output sink's node` in the manager's journal is that second unmute failing.
+
+The DAC has a mute of its own as well, the switch on its `Digital` control, which the boot leaves off and the audio
+manager switches on once it has the output (`DAC opened` in its journal). `amixer -c sndrpihifiberry sget Digital`
+reading `[off]` on a running amp means the manager is not running, has not found the output, or could not write the
+control; `smartamp-doctor` fails on it.
+
 ## A rare loud pop from the speakers
 
 A single loud pop out of nowhere — not the steady crackle above — is a full-scale transient reaching the amplifier: a
@@ -524,6 +547,13 @@ unloading it; the music's level means the last bridge went some other way), `Out
 before the unmute line is the DAC itself waking. A pop that lines up with `Holding client stream` is a client that
 connected loud before the manager caught it; the ceiling is the intended protection for that race.
 
+A pop on every boot, about twenty seconds in and before anything has played, is WirePlumber probing the card with
+the DAC unmuted ([architecture](architecture.md)). The DAC's own switch is meant to be off until the audio manager
+has the output: check that `hifiberry-init.sh` still ends its `Digital` line with `mute`, and that the manager logs
+`DAC opened` after `Output sink muted`. To see what opens the card, and when, trace it from a unit that starts before
+PipeWire: the `regmap_reg_write` event shows every register written to the DAC (`1-004d`), and register `103` is
+its mute.
+
 A pop a split second *after* the music starts, with the journal showing nothing wrong, is the aux capture being
 opened while the DAC plays. On the DAC2 ADC Pro the kernel reconfigures the DAC's clocks whenever the capture side
 of the card is opened ([architecture](architecture.md)), so the inputs app holds the output shut until its capture is
@@ -536,6 +566,10 @@ smartamp-audio-inputs   Releasing the output
 smartamp-audio-manager  Holding the output shut for the inputs
 smartamp-audio-manager  Output sink unmuted
 ```
+
+A boot reads the same way from `Output sink muted` on, with `Holding the output` from the inputs app before it:
+the app waits for the manager to find the card before it opens the capture. `Releasing the output` *before* the
+boot's first `Output sink muted` is the capture opened ahead of the output, with nothing muted in front of it.
 
 `Opening the output without the inputs` means the manager gave up waiting after three seconds: the inputs app is
 not running, could not connect to the socket, or its capture never reached `RUNNING` in `pactl list sources`. No

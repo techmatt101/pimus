@@ -180,6 +180,8 @@ class RebuildSafetyTests(ManagerTestCase):
         self.fail_ramp = False
         # The half of the bridge's level pactl cannot see.
         self.master = 1.0
+        # The DAC's own switch, as the boot script leaves it.
+        self.dac_on = False
         patches = [
             self._patched_graph(self.listings, self.run_command),
             mock.patch("smartamp_audio.status.write"),
@@ -199,6 +201,13 @@ class RebuildSafetyTests(ManagerTestCase):
     def run_command(self, *args: str, check: bool = True) -> Any:
         self.calls.append(args)
         command = args[1]
+        if args[0] == "amixer":
+            if "sset" in args:
+                self.dac_on = args[-1] == "unmute"
+                return completed(*args)
+            switch = "on" if self.dac_on else "off"
+            line = f"  Front {{}}: Playback 186 [90%] [-10.50dB] [{switch}]\n"
+            return completed(*args, stdout=line.format("Left") + line.format("Right"))
         if args[0] == "pw-cli":
             props = args[4]
             if self.fail_ramp and "volumeRampSamples" in props:
@@ -648,6 +657,85 @@ class RebuildSafetyTests(ManagerTestCase):
             # bridges are still down; the pass then publishes what it built.
             self.assertEqual(published, [(False, False), (False, True)])
             self.assertFalse(broadcast.call_args.args[0]["idle"])
+
+    def test_an_output_that_appears_is_published_before_anything_is_built_on_it(
+        self,
+    ) -> None:
+        published: list[tuple[str | None, bool, bool]] = []
+
+        def write(_: Any, document: dict[str, Any]) -> None:
+            loaded = any(call[1:3] == ("load-module", "module-loopback") for call in self.calls)
+            published.append((document["sink"], bool(self.sink["mute"]), loaded))
+
+        with mock.patch("smartamp_audio.status.write", side_effect=write), mock.patch.object(
+            self.manager.control, "broadcast"
+        ) as broadcast:
+            self.manager.reconcile()
+            # The inputs app opens its capture on this word, so it is said
+            # once the output is muted and before a bridge is on it; the pass
+            # then publishes what it built, and a later one says it once.
+            self.assertEqual(published[0], ("hifiberry", True, False))
+            self.assertEqual(broadcast.call_args_list[0].args[0]["sink"], "hifiberry")
+            self.assertEqual(len(published), 2)
+            self.manager.reconcile()
+            self.assertEqual(len(published), 3)
+
+    def test_the_dac_is_opened_behind_the_guard_once_there_is_an_output_and_shut_without_one(
+        self,
+    ) -> None:
+        # The boot script leaves the DAC's own switch off so that WirePlumber
+        # probing the card is not heard; the sink only exists once that is over.
+        self.manager = self.make_manager(
+            {
+                "startup_volume_percent": 10,
+                "output_ceiling": {"card": "sndrpihifiberry", "control": "Digital"},
+                "music_bus": {"enabled": True, "sink_name": "background"},
+            }
+        )
+        opened = ("amixer", "-q", "-c", "sndrpihifiberry", "sset", "Digital", "unmute")
+        with self.assertLogs("audio_manager.output", level="INFO"):
+            self.manager.reconcile()
+        self.assertTrue(self.dac_on)
+        guarded = self.calls.index(("pactl", "set-sink-mute", "hifiberry", "1"))
+        linked = next(i for i, call in enumerate(self.calls) if call[1] == "load-module")
+        self.assertLess(guarded, self.calls.index(opened))
+        self.assertLess(self.calls.index(opened), linked)
+        self.assertEqual(self.manager.document()["output_volume"], 90)
+        # A pass that finds it open writes nothing; one that finds a hand has
+        # shut it opens it again.
+        self.calls.clear()
+        self.manager.reconcile()
+        self.assertNotIn(opened, self.calls)
+        self.dac_on = False
+        self.manager.reconcile()
+        self.assertTrue(self.dac_on)
+        # No output is no reason to leave it open: whatever opens the card
+        # next may be a probe again.
+        self.listings["sinks"][:] = [
+            sink for sink in self.listings["sinks"] if sink is not self.sink
+        ]
+        self.manager.reconcile()
+        self.assertFalse(self.dac_on)
+
+    def test_the_unmute_clears_the_nodes_own_mute_as_well_as_the_ports(self) -> None:
+        # A guard taken in a node's first moments lands on the node, where
+        # pactl neither reads it back nor clears it; the unmute has to.
+        self.sink["properties"] = {"object.id": "62"}
+        self.manager.reconcile()
+        unmuted = self.calls.index(("pactl", "set-sink-mute", "hifiberry", "0"))
+        self.assertEqual(
+            self.calls[unmuted + 1], ("pw-cli", "set-param", "62", "Props", "{ mute: false }")
+        )
+
+    def test_a_node_mute_that_cannot_be_cleared_is_said_and_is_not_a_failed_pass(self) -> None:
+        self.sink["properties"] = {"object.id": "62"}
+        refused = RuntimeError("pw-cli set-param 62: Error: unknown global")
+        with mock.patch.object(pw_cli, "clear_mute", side_effect=refused):
+            with self.assertLogs("audio_manager.output", level="WARNING"):
+                self.manager.reconcile()
+        self.assertFalse(self.sink["mute"])
+        self.finish_fades(self.manager)
+        self.assertTrue(graph.volume_is(self.stream, 10))
 
     def test_a_hold_does_not_cut_an_open_output_or_keep_the_graph_awake(self) -> None:
         self.manager.reconcile()

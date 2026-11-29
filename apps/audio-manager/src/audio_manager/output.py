@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 
 from smartamp_audio import graph
 from smartamp_audio import pactl
 from smartamp_audio.graph import Graph, Node
 from .config import OutputCeilingConfig
 from .modules import STREAM_PREFIX
-from .system import amixer
+from .system import amixer, pw_cli
 
 
 LOG = logging.getLogger(__name__)
@@ -29,7 +30,33 @@ def mute_state(sink: Node) -> bool | None:
 
 def set_mute(sink: Node, muted: bool) -> None:
     pactl.set_sink_mute(sink["name"], muted)
+    if not muted:
+        _clear_node_mute(sink)
     LOG.info("Output sink %s", "muted" if muted else "unmuted")
+
+
+def _clear_node_mute(sink: Node) -> None:
+    """Unmute the sink's own node as well as its card's port.
+
+    A card's sink is muted in two places that multiply: on the card's port,
+    which is where PipeWire's pulse server puts a mute and where it reads one
+    back from, and on the node itself. For the first moments of a node's life
+    its port is not known yet, and a mute asked for then is put on the node
+    instead. The unmute that follows, the port known by now, clears the port,
+    which was never muted, and the node stays muted with everything pactl can
+    see reading unmuted: no sound at all, and nothing to show for it
+    (office-amp, 29 November 2026, on every boot in which the first pass
+    found the card already there and guarded it at once).
+    """
+    node = graph.object_id(sink)
+    if node is None:
+        return
+    try:
+        pw_cli.clear_mute(node)
+    except (subprocess.SubprocessError, OSError, RuntimeError) as error:
+        # The port's mute has been lifted either way; a pass must not fail
+        # for want of the second.
+        LOG.warning("Could not unmute the output sink's node: %s", error)
 
 
 def hold_client_streams(view: Graph, sink: Node | None, level: int) -> None:
@@ -67,6 +94,8 @@ class OutputSink:
         self._graph = view
         self._guarded: Identity | None = None
         self._known: Identity | None = None
+        # Whether the last prepare() found a sink it had not seen before.
+        self.appeared = False
 
     @property
     def name(self) -> str | None:
@@ -82,12 +111,14 @@ class OutputSink:
 
     def prepare(self) -> Node | None:
         sink = self.find()
+        self.appeared = False
         if sink is None:
             self._known = None
             self._guarded = None
             return None
         if self._known != identity(sink):
             self.guard()
+            self.appeared = True
         self._known = identity(sink)
         if graph.channel_volumes(sink) and not graph.volume_is(sink, 100):
             self.guard()
@@ -124,11 +155,24 @@ class OutputCeiling:
     and between passes only a set-output-ceiling command or a hand at the mixer
     moves it. None until the first pass, and on a unit whose card cannot be
     read at all.
+
+    The same control carries the DAC's own mute, and this class holds it shut
+    for as long as the graph has no output sink. That is what keeps the card's
+    first opening quiet: before WirePlumber makes a card's nodes it probes
+    what the card can do, opening the playback side with no stream behind it
+    and the capture side beside it, and on the DAC2 ADC Pro that takes the DAC
+    out of standby, unmuted, with its transmitter idle while its clocks are
+    rewritten twice - a loud pop from an amplifier nothing can mute, on every
+    boot (traced on office-amp, 29 November 2026: 43 dB quieter with this
+    switch off through the probe). hifiberry-init.sh shuts the switch before
+    PipeWire starts; the sink only exists once the probe is over, and finding
+    it is the word to open.
     """
 
     def __init__(self, config: OutputCeilingConfig) -> None:
         self.config = config
         self.volume: int | None = None
+        self.open: bool | None = None
 
     @property
     def readable(self) -> bool:
@@ -137,7 +181,17 @@ class OutputCeiling:
     def read(self) -> None:
         if not self.config.readable:
             return
-        self.volume = amixer.playback_percent(self.config.card, self.config.control)
+        self.volume, self.open = amixer.playback(self.config.card, self.config.control)
+
+    def gate(self, wanted: bool) -> None:
+        """Open the DAC's own mute while there is a sink to play through, and
+        shut it while there is none. Written only when the card reads
+        otherwise, so a healthy pass costs nothing beyond the read."""
+        if self.open is None or self.open == wanted:
+            return
+        amixer.set_playback_switch(self.config.card, self.config.control, wanted)
+        self.open = wanted
+        LOG.info("DAC %s", "opened" if wanted else "shut")
 
     def set(self, percent: int) -> None:
         """Move the ceiling, and read back what the card took."""
