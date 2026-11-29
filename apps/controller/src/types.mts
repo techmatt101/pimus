@@ -65,7 +65,12 @@ export interface HomeAssistantConfig {
 export interface HouseConfig {
     speakers?: string
     weather?: string
-    door_camera?: string
+    cameras?: CameraConfig[]
+}
+
+export interface CameraConfig {
+    label: string
+    entity: string
 }
 
 export interface RoomConfig {
@@ -173,9 +178,13 @@ export interface NotificationFeed {
     current(now: number): Notification | undefined
 
     dismiss(): void
+}
 
-    /** Queues a banner; answers what it says, or undefined when it was refused. */
-    post(data: Record<string, unknown>): string | undefined
+/** A camera's still on the strip, shown from one toggle to the next; one camera at a time. */
+export interface CameraView {
+    isOpen(entity: string): boolean
+
+    toggle(camera: CameraConfig): void
 }
 
 export interface ControllerConfig {

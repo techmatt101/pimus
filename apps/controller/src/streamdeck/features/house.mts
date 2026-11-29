@@ -1,16 +1,18 @@
 import {isEntityOn} from '../../home-assistant/entity.mjs'
 import {haBinding, stripBinding} from '../bindings.mjs'
 import type {ControllerServices} from '../layout.mjs'
+import type {CameraConfig, CameraView} from '../../types.mjs'
 import {DESK_AT_REST, DESK_MOVING_COLOR, DeskPresetTile} from '../tiles/desk-tile.mjs'
 import {EntityToggleTile} from '../tiles/entity-toggle-tile.mjs'
 import {back, type Feature, folder, key, row} from './feature.mjs'
 
 export function houseFolder(
-    {ha, model, room, house: shared, notifications}: Pick<ControllerServices, 'ha' | 'model' | 'room' | 'house' | 'notifications'>,
+    {ha, model, room}: Pick<ControllerServices, 'ha' | 'model' | 'room'>,
+    cameras: readonly CameraConfig[],
+    view: CameraView | undefined,
 ): Feature | null {
     const {desk, pc} = room
-    const camera = notifications ? shared.door_camera : undefined
-    if (!desk && !pc && !camera) return null
+    if (!desk && !pc && !view) return null
     return {
         key: folder(ha, 'HOUSE', {
             label: 'HOME',
@@ -44,9 +46,9 @@ export function houseFolder(
                     }) : null,
                 ),
                 row(
-                    camera && notifications
-                        ? key(model, 'DOOR', '#3e2723', stripBinding(notifications, 'show_camera', camera), 'cctv')
-                        : null,
+                    ...(view
+                        ? cameras.map((camera) => key(model, camera.label, '#3e2723', stripBinding(view, 'toggle_camera', camera), 'cctv'))
+                        : []),
                 ),
             ],
         }],

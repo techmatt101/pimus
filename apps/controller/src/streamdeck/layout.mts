@@ -13,6 +13,7 @@ import {system} from './features/system.mjs'
 import {timer} from './features/timer.mjs'
 import type {PageRow, StreamDeckLayout} from './grid.mjs'
 import {AnnouncementScreen} from './screens/announcement-screen.mjs'
+import {CameraScreen} from './screens/camera-screen.mjs'
 import {ClockPanel} from './screens/clock-panel.mjs'
 import {IdleScreen} from './screens/idle-screen.mjs'
 import {NowPlayingScreen} from './screens/now-playing-screen.mjs'
@@ -64,10 +65,12 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     const player = players.length > 0 ? new PlayerChoice(players, () => model.notify()) : null
     const tracks = new TrackChange(ha, clock, () => model.notify())
     const media = player ? new MediaDial(ha, {player, tracks}) : null
+    const cameras = house.cameras ?? []
+    const cameraView = cameras.length > 0 ? new CameraScreen(ha, () => model.notify()) : undefined
 
     const home: Array<Feature | null> = [
         null, lights(services), climate(services), remoteTiles(services),
-        timer(services), player && media ? music(services, player, tracks, media) : null, houseFolder(services), system(services),
+        timer(services), player && media ? music(services, player, tracks, media) : null, houseFolder(services, cameras, cameraView), system(services),
     ]
     const homeKeys = home.map((feature) => feature?.key ?? null)
     const pages: Page[] = [
@@ -85,7 +88,7 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
 
     const strip = new TouchStrip({
         resting: nowPlaying ? [starting, nowPlaying, idle] : [starting, idle],
-        alerts: [new TimerAlertScreen(model, lva), new AnnouncementScreen(model)],
+        alerts: [new TimerAlertScreen(model, lva), new AnnouncementScreen(model), ...(cameraView ? [cameraView] : [])],
         panel: new ClockPanel(volume, model, clock, {clockFormat: CLOCK_FORMAT, quiet: () => starting.applies()}),
         dials,
         clock,

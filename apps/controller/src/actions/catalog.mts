@@ -1,6 +1,6 @@
 import {type PredictedState, toggled} from '../home-assistant/entity.mjs'
 import {PIPELINE_STATES} from '../state.mjs'
-import type {AudioState, ControlState, HomeAssistantService, LvaSender, NotificationFeed, PowerControls} from '../types.mjs'
+import type {AudioState, CameraConfig, CameraView, ControlState, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
 
 export interface IndicatorContext {
     state: ControlState
@@ -88,15 +88,18 @@ export const PANEL_ACTIONS = {
 export type PanelActionName = keyof typeof PANEL_ACTIONS
 
 export interface StripContext {
-    notifications: Pick<NotificationFeed, 'post'>
-    camera: string
+    view: CameraView
+    camera: CameraConfig
 }
 
-const CAMERA_SECONDS = 20
-
 export const STRIP_ACTIONS = {
-    show_camera: ({notifications, camera}) => notifications.post({title: 'FRONT DOOR', camera, seconds: CAMERA_SECONDS}),
+    toggle_camera: ({view, camera}) => view.toggle(camera),
 } satisfies Record<string, (context: StripContext) => void>
+
+export const cameraIndicator = (view: CameraView, camera: CameraConfig): KeyIndicator => ({
+    isActive: () => view.isOpen(camera.entity),
+    activeColor: '#8d6e63',
+})
 
 export type StripActionName = keyof typeof STRIP_ACTIONS
 

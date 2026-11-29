@@ -335,18 +335,19 @@
 # controller restarting. Empty values are allowed: the template drops them.
 - name: Validate the house and room entity blocks
   vars:
-    smartamp_house_fields: [speakers, weather, door_camera]
+    smartamp_house_fields: [speakers, weather, cameras]
     smartamp_room_fields:
       [lights, scenes, radiator, fan, blinds, desk, pc, satellite, player, presence, illuminance]
     smartamp_room_desk: "{{ room.desk | default({}) }}"
     smartamp_room_pc: "{{ room.pc | default({}) }}"
     smartamp_room_entities: >-
-      {{ ((house | dict2items | selectattr('key', 'in', ['speakers', 'weather', 'door_camera']) | map(attribute='value') | list)
+      {{ ((house | dict2items | selectattr('key', 'in', ['speakers', 'weather']) | map(attribute='value') | list)
           + (room | dict2items | selectattr('key', 'in',
               ['lights', 'radiator', 'fan', 'blinds', 'satellite', 'player', 'presence', 'illuminance'])
               | map(attribute='value') | list))
          | reject('in', ['', none]) | list
          + (room.scenes | default([]) | map(attribute='entity') | list)
+         + (house.cameras | default([]) | map(attribute='entity') | list)
          + ([smartamp_room_desk.height, smartamp_room_desk.status, smartamp_room_desk.stop]
             if smartamp_room_desk else [])
          + (smartamp_room_desk.presets | default([]) | map(attribute='button') | list)
@@ -361,11 +362,13 @@
       - house.keys() | difference(smartamp_house_fields) | length == 0
       - room.keys() | difference(smartamp_room_fields) | length == 0
       - smartamp_room_not_entities | length == 0
+      - house.cameras | default([]) | length <= 4
     fail_msg: >-
       The house or room block is wrong. Unknown house fields:
       {{ house.keys() | difference(smartamp_house_fields) | list }}; unknown room
       fields: {{ room.keys() | difference(smartamp_room_fields) | list }}; values
-      that are not entity ids: {{ smartamp_room_not_entities }}.
+      that are not entity ids: {{ smartamp_room_not_entities }}; cameras listed:
+      {{ house.cameras | default([]) | length }}, of the four keys that hold them.
       group_vars/all.yml lists every field.
 
 # Tokens are typed on the Pi itself, in a file this repository never writes and

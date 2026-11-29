@@ -6,6 +6,7 @@ import {
     routeIndicator,
     runHaCommand,
     runVoiceCommand,
+    cameraIndicator,
     STRIP_ACTIONS,
     type StripActionName,
     VOICE_ACTIONS,
@@ -15,7 +16,7 @@ import {
 import type {PlayerChoice} from './player-choice.mjs'
 import type {TrackChange} from './track-change.mjs'
 import type {ControlModel} from '../state.mjs'
-import type {AudioControls, HomeAssistantService, LvaSender, NotificationFeed, PowerControls} from '../types.mjs'
+import type {AudioControls, CameraConfig, CameraView, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
 
 export interface Binding {
     run(): unknown
@@ -83,6 +84,6 @@ export function panelBinding(power: PowerControls, command: PanelActionName): Bi
     return {run: () => PANEL_ACTIONS[command]({power})}
 }
 
-export function stripBinding(notifications: Pick<NotificationFeed, 'post'>, command: StripActionName, camera: string): Binding {
-    return {run: () => STRIP_ACTIONS[command]({notifications, camera})}
+export function stripBinding(view: CameraView, command: StripActionName, camera: CameraConfig): Binding {
+    return {run: () => STRIP_ACTIONS[command]({view, camera}), indicator: cameraIndicator(view, camera)}
 }

@@ -402,7 +402,7 @@ runtime validation, and relevant documentation together.
   taps. `TouchStrip` (`streamdeck/strip.mts`) owns which `Screen`
   (`streamdeck/screens/`, one class per file, interface in `screens/screen.mts`)
   the stage shows: a live notification, then an alert (a ringing timer, then
-  an announcement), then the resting face (the track or the weather) — inside a
+  an announcement, then a camera's still), then the resting face (the track or the weather) — inside a
   folder replaced by `ControlsScreen`, which draws each of the folder's
   controls over its dial, unless the resting face already puts every one of
   them over the same dial (a folder with none, or `MUSIC` while a track shows).

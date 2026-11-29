@@ -37,7 +37,10 @@ test('a room lists what it has, and the controller reads every field', () => {
         pc: {tracker: 'device_tracker.pc', wake: 'button.wake_pc'},
         presence: 'binary_sensor.office_presence',
     }
-    const house = {speakers: 'media_player.house_speakers', door_camera: 'camera.doorbell'}
+    const house = {
+        speakers: 'media_player.house_speakers',
+        cameras: [{label: 'DOOR', entity: 'camera.doorbell'}, {label: 'PRINTER', entity: 'camera.3d_printer_h2s_camera'}],
+    }
     const config = load({house, room})
     assert.deepEqual(config.home_assistant?.room, room)
     assert.deepEqual(config.home_assistant?.house, house)

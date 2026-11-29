@@ -764,8 +764,9 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
 
 - **`house`** in `group_vars/all.yml` — what every deck in the house shares:
   `speakers`, the dynamic speaker group MUSIC's PLAY ON key offers beside the
-  amp's own player; `weather`, the HOME strip's weather; and `door_camera`,
-  the camera whose still the HOME folder's DOOR key puts on the strip. The
+  amp's own player; `weather`, the HOME strip's weather; and `cameras`, the
+  HOME folder's bottom row (`[{label, entity}]`, at most four), each a key that
+  shows that camera's still on the strip until it is pressed again. The
   MUSIC folder's playlist keys are not configured: they are Music Assistant's
   first four favourite playlists, read through Home Assistant when the folder
   opens.

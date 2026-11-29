@@ -63,7 +63,7 @@ CLIMATE  [ ← ][ ROOM ][ ][ ]
 MUSIC    [ ← ][ PLAY ON ][ CLEAR ][ ]
          [ FAV 1 ][ FAV 2 ][ FAV 3 ][ FAV 4 ]
 HOUSE    [ ← ][ SIT ][ STAND ][ PC ]
-         [ DOOR ][ ][ ][ ]
+         [ DOOR ][ PRINTER ][ ][ ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
 SYSTEM   [ ← ][ MIC ][ AUX ][ USB ]
@@ -75,7 +75,7 @@ TRIM     [ ← ][ ][ ][ ]
 That is the office, whose room lists everything. A room that lacks a feature
 gets a blank key in that position, so a key never moves between units: no
 `lights`, `scenes`, or `blinds` blanks LIGHTS, no `radiator` or `fan` blanks
-CLIMATE, no `satellite` blanks TIMER, and no `desk`, `pc`, or `house.door_camera`
+CLIMATE, no `satellite` blanks TIMER, and no `desk`, `pc`, or `house.cameras`
 blanks the HOME folder key. Inside
 a folder the same holds per key and per dial: a room with lights and no blinds
 has a blank where BLINDS would be and no BLINDS dial. CLIMATE's on/off keys
@@ -91,9 +91,9 @@ since that one is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
 blank otherwise. The `HOME ▸` key opens a folder for the desk and the house
-around it — the desk presets, the PC, the front door — and is where more of the
-same belong; in code its page is `HOUSE`, since `HOME` is the top page. `DOOR` puts a still of the front door on the strip (see
-[Notifications](#notifications-from-home-assistant)). `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
+around it — the desk presets, the PC, the cameras — and is where more of the
+same belong; in code its page is `HOUSE`, since `HOME` is the top page. Its
+bottom row is `house.cameras`, one key each (see [the strip](#the-strip--stripbinding)). `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
 returns to the folder it was opened from.
 MUSIC's bottom row is the first four of Music Assistant's favourite playlists,
 by name, each key captioned with its playlist's name; star a playlist in Music
@@ -498,23 +498,25 @@ sleep keeps the Pi running and wakes on presence, shutdown does not.
 
 ## The strip — `stripBinding`
 
-Puts something on the touch strip for a moment, through the same banner queue
-Home Assistant's [notifications](#notifications-from-home-assistant) use.
+Puts a camera's still on the stage and keeps it there until you say otherwise.
 
-| Command       | Effect |
-|---------------|--------|
-| `show_camera` | A 20-second `FRONT DOOR` banner with a still from the camera, taken as the key is pressed. A tap on the strip clears it. |
+| Command         | Effect |
+|-----------------|--------|
+| `toggle_camera` | Shows one still from the camera, taken as the key is pressed: the whole frame, uncropped, at the strip's full 100-pixel height and centred on black. Pressing the key again, or tapping the stage, puts the strip back. Another camera's key swaps to that camera. |
 
-The `DOOR` key in the `HOME ▸` folder is the only one, bound to
-`house.door_camera`; it is a function of the notification queue in the
-catalog's `STRIP_ACTIONS`:
+Each entry in `house.cameras` (`DOOR`, `PRINTER` on the office deck) is one
+key on the `HOME ▸` folder's bottom row, lit while its still is showing. The
+still is fetched once, so it is a snapshot rather than a live view; a spinner
+holds its place while it loads, and a camera that is offline or does not answer
+within five seconds reads `NO PICTURE FROM PRINTER` instead. The view is an
+alert, so a ringing timer or an announcement takes the stage over it and a
+notification over both, and it closes when the panel goes to sleep. It is a
+function of `CameraScreen` (`screens/camera-screen.mts`) through the catalog's
+`STRIP_ACTIONS`:
 
 ```ts
-key(model, 'DOOR', '#3e2723', stripBinding(notifications, 'show_camera', camera), 'cctv')
+key(model, camera.label, '#3e2723', stripBinding(view, 'toggle_camera', camera), 'cctv')
 ```
-
-Pressed while another banner is up, the still waits its turn behind it, like
-any notification.
 
 ## Home Assistant — `haBinding` and `playerBinding`
 
@@ -731,6 +733,7 @@ Which of its **screens** the stage shows is decided by
 | Notification | While a message pushed from Home Assistant is live | Its heading (upper-cased) and message on its own colour, with a draining time bar |
 | Timer ringing | While the assistant timer rings | "PASTA IS DONE" (or "TIMER IS DONE" for an unnamed one) beside an alarm clock on a pulsing red, over "TAP TO STOP"; a tap anywhere on the stage silences it |
 | Announcement | While the assistant's own media player is playing a clip Home Assistant sent it | "ANNOUNCEMENT" beside a pulsing megaphone on teal; the music is ducked underneath |
+| Camera | From a camera key's press until it is pressed again or the stage is tapped | The camera's whole frame at full height, centred on black (see [the strip](#the-strip--stripbinding)) |
 | Starting up  | During boot, until the network, audio manager, and Home Assistant have all connected (90 s at most) | "STARTING UP" over a row of the three subsystems: teal once connected, amber and breathing while still pending |
 | Folder controls | Inside a folder, unless the resting face already shows every control the folder has | Each of the folder's controls over its own dial (see [folder controls](#folder-controls)) |
 | Now playing  | A track is playing or paused, or the deck has just asked for another one | Play/pause and shuffle over the media dial, the track title and credit (scrolling only when too long), and a position bar; a spinner and `LOADING` in place of the title while a skip or playlist loads |
@@ -742,7 +745,7 @@ The volume knob is the exception, because its readout is the panel's.
 
 A tap on the stage presses the dial beneath it, unless the face
 showing owns that spot — the now-playing transport, the stopped-media pill, the
-whole of the ringing-timer face — or a notification is showing, in which case
+whole of the ringing-timer face, which silences it, and of a camera's, which closes it — or a notification is showing, in which case
 the tap acknowledges it. An alert (the ringing timer, an announcement) does not
 change what the dials do: they stay whatever the folder or resting face beneath
 it would put there.
@@ -847,8 +850,8 @@ width) the moment the event arrives, not when the banner reaches the strip, so a
 doorbell queued behind another banner still shows who rang. The still fills the
 left of the stage, cropped to 16:9, with a spinner until it arrives and the text
 beside it; a camera that does not answer within five seconds leaves the banner
-as text alone. The `DOOR` key in the `HOME ▸` folder raises the same banner on
-demand from `house.door_camera`.
+as text alone. To look at a camera without a banner, use its key in the
+`HOME ▸` folder.
 
 Nothing needs configuring on the Pi: the event name is compiled in
 (`apps/controller/src/home-assistant/notifications.mts`) and the existing

@@ -27,7 +27,8 @@ interface Shape {
 
 const SCENE: Shape = {label: 'text', entity: 'entity', color: 'color'}
 const DESK_PRESET: Shape = {label: 'text', button: 'entity', height: 'entity'}
-const HOUSE: Shape = {speakers: 'entity', weather: 'entity', door_camera: 'entity'}
+const CAMERA: Shape = {label: 'text', entity: 'entity'}
+const HOUSE: Shape = {speakers: 'entity', weather: 'entity', cameras: {list: CAMERA}}
 const ROOM: Shape = {
     lights: 'entity',
     scenes: {list: SCENE},
