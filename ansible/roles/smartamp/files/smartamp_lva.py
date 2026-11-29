@@ -5,7 +5,8 @@ LVA 1.1.13 emits a playing event but not pause, stop, or natural-completion
 events, its `stop_pipeline` command only cancels a pipeline that has reached
 speaking, and its stop word is only listened for over a spoken reply. Keep the
 immutable upstream checkout untouched and install these small runtime adapters
-until the upstream peripheral protocol supplies them.
+until the upstream peripheral protocol supplies them. The satellite's Home
+Assistant device also gains a few Smart Amp entities (smartamp_ha_device.py).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from linux_voice_assistant.models import ServerState
 from linux_voice_assistant.peripheral_api import LVACommand, LVAEvent, PeripheralAPIServer
 from linux_voice_assistant.satellite import VoiceSatelliteProtocol
 from smartamp_audio_recovery import exit_on_capture_failure
+from smartamp_ha_device import install_ha_device_adapter
 
 _LOGGER = logging.getLogger("smartamp")
 
@@ -653,4 +655,5 @@ if __name__ == "__main__":
     install_transcribing_event_adapter()
     install_timer_detail_adapter()
     install_local_endpoint_adapter()
+    install_ha_device_adapter()
     lva_main.run()

@@ -23,6 +23,16 @@ smartamp_audio_manager_dir: "{{ smartamp_app_dir }}/audio-manager/audio_manager"
 # Every task, handler, and doctor check that concerns it reads this one answer,
 # so a unit with neither gets no unit, no config, and no failing check.
 smartamp_audio_inputs_enabled: "{{ (usb_audio_gadget_enabled | bool) or (smartamp_hifiberry_caps.aux_input | bool) }}"
+# Whether the unit runs the Node controller. Voice ducking consumes the same LVA
+# event stream as the physical feedback devices, so it also needs the controller
+# when both USB surfaces are disabled. A default rather than a fact set in
+# controller.yml, because the voice tasks that run first name it too.
+smartamp_controller_enabled: >-
+  {{
+    (streamdeck_enabled | bool)
+    or (respeaker_led_enabled | bool)
+    or ((voice_assistant_enabled | bool) and (smartamp_voice_ducking_enabled | bool))
+  }}
 # Holds "updating" while a provision runs and "failed" after one fails
 # (tasks/main.yml), and is touched as the run moves on; on a tmpfs, so a reboot
 # clears it. The controller reads it as it starts, at the path PROVISIONING_FLAG

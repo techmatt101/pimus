@@ -412,6 +412,19 @@ face on the deck, and it counts as a live pipeline everywhere one matters: the
 duck holds, the panel stays awake, and the voice key cancels rather than
 starting a second request.
 
+The amp's device in Home Assistant is the satellite itself, so the launcher
+adapter also appends a few entities of its own to LVA's entity list
+(`smartamp_ha_device.py`), which puts them on the same device page: the voice
+level, each Smart Amp unit's state, what is deployed, and a Restart button that
+reboots the Pi. The voice level is a second client of the audio manager's
+socket: it sends `set-voice-volume` and follows the `state` events the manager
+broadcasts on every change, which is also how a move made in Home Assistant
+reaches the deck and the other way round. The service states come from one
+`systemctl show` a minute, the firmware from the doctor's own readers every ten
+minutes, and the commit and releases from `/etc/smartamp/build.json`, written
+by provisioning. A value is sent only when it changes, and none of it can stop
+the satellite starting: a reading that fails shows as unknown.
+
 The service units use a compact isolation baseline: core system configuration is
 read-only, home directories are hidden, temporary directories are private, and
 privilege escalation is blocked. File ownership protects application and state

@@ -1,0 +1,505 @@
+"""Smart Amp's own entities on the satellite's Home Assistant device page.
+
+The amp's device in Home Assistant is the voice satellite LVA serves over the
+ESPHome API, and every entity on that page is one of LVA's `ESPHomeEntity`
+objects in `state.entities`. Appending a few of our own there puts them on the
+same page, beside the microphone and wake-word settings, without a broker or a
+second device:
+
+- the voice level, which is the audio manager's voice bus, the same level the
+  deck's voice control moves;
+- the state of each Smart Amp service and how often it has restarted;
+- what is deployed: the repository commit, the pinned releases, and the
+  firmware the microphone array and the deck report;
+- a Restart button that reboots the Pi, as an ESPHome device's does.
+
+It is deliberately light. Nothing here polls faster than once a minute, the
+audio manager is heard only when its state changes, and a value is sent to Home
+Assistant only when it differs from the last one sent, so the device's history
+gains a row only when something actually happened.
+
+Diagnostics must never take voice down: a value that cannot be read is shown
+as unknown, and a failure while building the entities leaves the satellite
+exactly as upstream builds it.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import queue
+import socket
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+from aioesphomeapi.api_pb2 import (  # type: ignore[attr-defined]  # pylint: disable=no-name-in-module
+    ButtonCommandRequest,
+    ListEntitiesButtonResponse,
+    ListEntitiesNumberResponse,
+    ListEntitiesRequest,
+    ListEntitiesTextSensorResponse,
+    NumberCommandRequest,
+    NumberStateResponse,
+    SubscribeHomeAssistantStatesRequest,
+    TextSensorStateResponse,
+)
+from aioesphomeapi.model import EntityCategory, NumberMode
+from google.protobuf import message
+
+from linux_voice_assistant.entity import ESPHomeEntity
+from linux_voice_assistant.models import ServerState
+from linux_voice_assistant.satellite import VoiceSatelliteProtocol
+
+_LOGGER = logging.getLogger("smartamp.ha_device")
+
+# Upstream numbers its entities by their position in state.entities, and a
+# peripheral can register a light at any time, which takes the next position.
+# Starting well clear of that keeps ours from ever sharing a key with one.
+KEY_BASE = 1000
+
+SERVICE_INTERVAL_SECONDS = 60
+# Flashing the array re-enumerates it without restarting the assistant, and a
+# sleeping amp cuts USB power, so the firmware is read again now and then
+# rather than once at startup.
+FIRMWARE_INTERVAL_SECONDS = 600
+AUDIO_RECONNECT_SECONDS = 5
+COMMAND_TIMEOUT_SECONDS = 15
+
+# The deployed readers sit beside this module in the app directory.
+APP_DIR = Path(__file__).resolve().parent
+USB_FIRMWARE_READER = APP_DIR / "usb-firmware-version.sh"
+DECK_FIRMWARE_READER = APP_DIR / "smartamp_deck_firmware.py"
+
+
+class DeviceEntity(ESPHomeEntity):
+    """What every entity here shares: its identity, and a way to send a state.
+
+    LVA builds a fresh protocol for every Home Assistant connection, so the
+    server an entity sends through is reattached on each one; a state set while
+    nobody is connected is simply kept for the next subscription.
+    """
+
+    def __init__(self, key: int, object_id: str, name: str, icon: str, category: EntityCategory) -> None:
+        ESPHomeEntity.__init__(self, None)  # type: ignore[arg-type]
+        self.key = key
+        self.object_id = f"smartamp_{object_id}"
+        self.name = name
+        self.icon = icon
+        self.category = category
+
+    def send(self, msg: message.Message) -> None:
+        server = self.server
+        if server is not None:
+            # Thread-safe upstream: it hands the write to the event loop.
+            server.send_messages([msg])
+
+
+class TextSensor(DeviceEntity):
+    def __init__(self, key: int, object_id: str, name: str, icon: str) -> None:
+        super().__init__(key, object_id, name, icon, EntityCategory.DIAGNOSTIC)
+        self._value: str | None = None
+
+    def set(self, value: str | None) -> None:
+        if value == self._value:
+            return
+        self._value = value
+        self.send(self._state())
+
+    def _state(self) -> TextSensorStateResponse:
+        if self._value is None:
+            return TextSensorStateResponse(key=self.key, missing_state=True)
+        return TextSensorStateResponse(key=self.key, state=self._value)
+
+    def handle_message(self, msg: message.Message) -> Iterable[message.Message]:
+        if isinstance(msg, ListEntitiesRequest):
+            yield ListEntitiesTextSensorResponse(
+                object_id=self.object_id,
+                key=self.key,
+                name=self.name,
+                icon=self.icon,
+                entity_category=self.category,
+            )
+        elif isinstance(msg, SubscribeHomeAssistantStatesRequest):
+            yield self._state()
+
+
+class Slider(DeviceEntity):
+    """A 0-100% level, whose value comes back from what it controls.
+
+    A move is passed on and the slider then shows whatever the audio manager
+    reports, so a refused or clamped value never lingers on the page.
+    """
+
+    def __init__(
+        self,
+        key: int,
+        object_id: str,
+        name: str,
+        icon: str,
+        on_set: Callable[[float], None],
+    ) -> None:
+        super().__init__(key, object_id, name, icon, EntityCategory.NONE)
+        self._on_set = on_set
+        self._value: float | None = None
+
+    def set(self, value: float | None) -> None:
+        if value == self._value:
+            return
+        self._value = value
+        self.send(self._state())
+
+    def _state(self) -> NumberStateResponse:
+        if self._value is None:
+            return NumberStateResponse(key=self.key, missing_state=True)
+        return NumberStateResponse(key=self.key, state=self._value)
+
+    def handle_message(self, msg: message.Message) -> Iterable[message.Message]:
+        if isinstance(msg, NumberCommandRequest) and msg.key == self.key:
+            self._on_set(float(msg.state))
+        elif isinstance(msg, ListEntitiesRequest):
+            yield ListEntitiesNumberResponse(
+                object_id=self.object_id,
+                key=self.key,
+                name=self.name,
+                icon=self.icon,
+                entity_category=self.category,
+                min_value=0.0,
+                max_value=100.0,
+                step=1.0,
+                unit_of_measurement="%",
+                mode=NumberMode.SLIDER,
+            )
+        elif isinstance(msg, SubscribeHomeAssistantStatesRequest):
+            yield self._state()
+
+
+class Button(DeviceEntity):
+    def __init__(
+        self,
+        key: int,
+        object_id: str,
+        name: str,
+        device_class: str,
+        on_press: Callable[[], None],
+    ) -> None:
+        super().__init__(key, object_id, name, "", EntityCategory.DIAGNOSTIC)
+        self.device_class = device_class
+        self._on_press = on_press
+
+    def handle_message(self, msg: message.Message) -> Iterable[message.Message]:
+        if isinstance(msg, ButtonCommandRequest) and msg.key == self.key:
+            self._on_press()
+        elif isinstance(msg, ListEntitiesRequest):
+            yield ListEntitiesButtonResponse(
+                object_id=self.object_id,
+                key=self.key,
+                name=self.name,
+                entity_category=self.category,
+                device_class=self.device_class,
+            )
+
+
+class AudioLink:
+    """One connection to the audio manager's control socket.
+
+    It listens for the manager's `state` events, which are broadcast to every
+    client only when the state changes; the voice meter's many-a-second levels
+    go only to the connections that asked for them, so none arrive here. A move
+    made on the deck therefore reaches Home Assistant, and one made in Home
+    Assistant reaches the deck, through the same broadcast.
+
+    Commands come from LVA's event loop and are written by a thread of their
+    own, so the loop never waits on the socket.
+    """
+
+    def __init__(self, path: str, voice_level: Slider) -> None:
+        self._path = path
+        self._voice_level = voice_level
+        self._outbox: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._socket: socket.socket | None = None
+
+    def start(self) -> None:
+        threading.Thread(target=self._read, name="smartamp-audio-link", daemon=True).start()
+        threading.Thread(target=self._write, name="smartamp-audio-commands", daemon=True).start()
+
+    def set_voice_volume(self, percent: float) -> None:
+        self._outbox.put({"command": "set-voice-volume", "percent": max(0.0, min(100.0, percent))})
+
+    def _write(self) -> None:
+        while True:
+            command = self._outbox.get()
+            connection = self._socket
+            if connection is None:
+                _LOGGER.warning("Audio manager is not connected; dropped %s", command["command"])
+                continue
+            try:
+                connection.sendall(json.dumps(command).encode("utf-8") + b"\n")
+            except OSError as err:
+                _LOGGER.warning("Could not send %s to the audio manager: %s", command["command"], err)
+
+    def _read(self) -> None:
+        while True:
+            try:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                    connection.connect(self._path)
+                    self._socket = connection
+                    connection.sendall(b'{"command": "get-state"}\n')
+                    self._listen(connection)
+            except OSError as err:
+                _LOGGER.debug("Audio manager socket unavailable: %s", err)
+            finally:
+                self._socket = None
+                self._voice_level.set(None)
+            time.sleep(AUDIO_RECONNECT_SECONDS)
+
+    def _listen(self, connection: socket.socket) -> None:
+        buffer = b""
+        while chunk := connection.recv(4096):
+            buffer += chunk
+            *lines, buffer = buffer.split(b"\n")
+            for line in lines:
+                self._apply(line)
+
+    def _apply(self, line: bytes) -> None:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(event, dict) or event.get("event") != "state":
+            return
+        self._voice_level.set(voice_bus_volume(event))
+
+
+def voice_bus_volume(state: dict[str, Any]) -> float | None:
+    """The voice bus level from a state event, or None when there is none."""
+    bus = state.get("voice_bus")
+    if not isinstance(bus, dict) or not bus.get("enabled"):
+        return None
+    volume = bus.get("volume")
+    if isinstance(volume, bool) or not isinstance(volume, (int, float)):
+        return None
+    return float(round(volume))
+
+
+def parse_service_states(output: str) -> dict[str, dict[str, str]]:
+    """`systemctl show` output for several units, keyed by unit name.
+
+    Each unit's properties are a block of key=value lines, and the blocks are
+    separated by a blank line.
+    """
+    units: dict[str, dict[str, str]] = {}
+    for block in output.strip().split("\n\n"):
+        properties = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        if "Id" in properties:
+            units[properties["Id"]] = properties
+    return units
+
+
+def describe_service(properties: dict[str, str] | None) -> str | None:
+    if properties is None:
+        return None
+    active = properties.get("ActiveState", "")
+    sub = properties.get("SubState", "")
+    if active == "active" and sub == "running":
+        text = "running"
+    elif sub and sub != active:
+        text = f"{active} ({sub})"
+    else:
+        text = active or "unknown"
+    try:
+        restarts = int(properties.get("NRestarts", "0"))
+    except ValueError:
+        restarts = 0
+    if restarts:
+        text += f" · {restarts} restart{'s' if restarts != 1 else ''}"
+    return text
+
+
+def describe_firmware(version: str | None, pin: str) -> str:
+    if version is None:
+        return "not connected"
+    if not pin or version == pin:
+        return version
+    return f"{version} (pin {pin})"
+
+
+def service_label(unit: str) -> str:
+    """`smartamp-audio-manager.service` reads as `Audio manager`."""
+    name = unit.removesuffix(".service").removeprefix("smartamp-").replace("-", " ")
+    return name[:1].upper() + name[1:]
+
+
+def read_command(argv: list[str]) -> str | None:
+    """A reader's answer, or None when it has none (a device not on the bus)."""
+    try:
+        result = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as err:
+        _LOGGER.debug("%s failed: %s", argv[0], err)
+        return None
+    answer = result.stdout.strip()
+    return answer if result.returncode == 0 and answer else None
+
+
+class Sampler:
+    """The slow half: the services every minute, the firmware every ten."""
+
+    def __init__(
+        self,
+        services: dict[str, TextSensor],
+        firmware: list[tuple[TextSensor, list[str], str]],
+    ) -> None:
+        self._services = services
+        self._firmware = firmware
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, name="smartamp-device-sampler", daemon=True).start()
+
+    def _run(self) -> None:
+        next_firmware = 0.0
+        while True:
+            try:
+                self._sample_services()
+                if time.monotonic() >= next_firmware:
+                    self._sample_firmware()
+                    next_firmware = time.monotonic() + FIRMWARE_INTERVAL_SECONDS
+            except Exception:  # pylint: disable=broad-exception-caught
+                # A reader's surprise must not end the thread for good.
+                _LOGGER.warning("Device diagnostics sample failed", exc_info=True)
+            time.sleep(SERVICE_INTERVAL_SECONDS)
+
+    def _sample_services(self) -> None:
+        if not self._services:
+            return
+        output = read_command(
+            ["systemctl", "show", "--property=Id,ActiveState,SubState,NRestarts", *self._services]
+        )
+        states = parse_service_states(output or "")
+        for unit, sensor in self._services.items():
+            sensor.set(describe_service(states.get(unit)))
+
+    def _sample_firmware(self) -> None:
+        for sensor, argv, pin in self._firmware:
+            sensor.set(describe_firmware(read_command(argv), pin))
+
+
+def reboot() -> None:
+    _LOGGER.warning("Home Assistant asked for a reboot")
+
+    def run() -> None:
+        # Allowed to the service account by a polkit rule Ansible installs
+        # beside this module; without it logind refuses and says so here.
+        try:
+            subprocess.run(["systemctl", "reboot"], check=True, timeout=COMMAND_TIMEOUT_SECONDS)
+        except (OSError, subprocess.SubprocessError) as err:
+            _LOGGER.error("Reboot failed: %s", err)
+
+    threading.Thread(target=run, name="smartamp-reboot", daemon=True).start()
+
+
+def read_build(path: str) -> dict[str, Any]:
+    try:
+        build = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        _LOGGER.warning("Could not read %s: %s", path, err)
+        return {}
+    return build if isinstance(build, dict) else {}
+
+
+class Device:
+    """The entities, and the two background readers that keep them current."""
+
+    def __init__(self) -> None:
+        keys = iter(range(KEY_BASE, KEY_BASE + 100))
+        self.entities: list[DeviceEntity] = []
+        self._started = False
+
+        voice_level = Slider(next(keys), "voice_level", "Voice level", "mdi:account-voice", self._set_voice_volume)
+        self.entities.append(voice_level)
+        self._audio = AudioLink(os.environ["SMARTAMP_AUDIO_SOCKET"], voice_level)
+
+        if os.environ.get("SMARTAMP_RESTART_ENABLED") == "true":
+            self.entities.append(Button(next(keys), "restart", "Restart", "restart", reboot))
+
+        services: dict[str, TextSensor] = {}
+        for unit in os.environ.get("SMARTAMP_SERVICE_UNITS", "").split():
+            label = service_label(unit)
+            object_id = "service_" + label.lower().replace(" ", "_")
+            services[unit] = TextSensor(next(keys), object_id, f"{label} service", "mdi:cog")
+        self.entities.extend(services.values())
+
+        build = read_build(os.environ.get("SMARTAMP_BUILD_FILE", "/etc/smartamp/build.json"))
+        for field, object_id, name, icon in (
+            ("commit", "commit", "Smart Amp commit", "mdi:source-commit"),
+            ("voice_assistant", "voice_assistant_version", "Voice assistant version", "mdi:package-variant"),
+            ("sendspin", "sendspin_version", "Sendspin version", "mdi:package-variant"),
+        ):
+            value = build.get(field)
+            if isinstance(value, str) and value:
+                sensor = TextSensor(next(keys), object_id, name, icon)
+                sensor.set(value)
+                self.entities.append(sensor)
+
+        firmware: list[tuple[TextSensor, list[str], str]] = []
+        usb_id = os.environ.get("SMARTAMP_RESPEAKER_USB_ID", "").split()
+        if len(usb_id) == 2:
+            sensor = TextSensor(next(keys), "respeaker_firmware", "ReSpeaker firmware", "mdi:chip")
+            pin = os.environ.get("SMARTAMP_RESPEAKER_FIRMWARE_PIN", "")
+            firmware.append((sensor, [str(USB_FIRMWARE_READER), *usb_id], pin))
+        deck_pin = os.environ.get("SMARTAMP_DECK_FIRMWARE_PIN")
+        if deck_pin is not None:
+            sensor = TextSensor(next(keys), "stream_deck_firmware", "Stream Deck firmware", "mdi:chip")
+            firmware.append((sensor, [str(DECK_FIRMWARE_READER)], deck_pin))
+        self.entities.extend(sensor for sensor, _, _ in firmware)
+
+        self._sampler = Sampler(services, firmware)
+
+    def _set_voice_volume(self, percent: float) -> None:
+        self._audio.set_voice_volume(percent)
+
+    def attach(self, server: VoiceSatelliteProtocol, state: ServerState) -> None:
+        """Hand the entities to a newly built protocol, once per connection."""
+        for entity in self.entities:
+            entity.server = server
+            if entity not in state.entities:
+                state.entities.append(entity)
+        if not self._started:
+            self._started = True
+            self._audio.start()
+            self._sampler.start()
+
+
+def install_ha_device_adapter() -> None:
+    try:
+        device = Device()
+    except Exception:  # pylint: disable=broad-exception-caught
+        _LOGGER.warning("Smart Amp device entities are unavailable", exc_info=True)
+        return
+
+    original_init = VoiceSatelliteProtocol.__init__
+
+    def init(self: VoiceSatelliteProtocol, state: ServerState) -> None:
+        original_init(self, state)
+        device.attach(self, state)
+
+    VoiceSatelliteProtocol.__init__ = init  # type: ignore[method-assign]
+
+    original_handle_message = VoiceSatelliteProtocol.handle_message
+
+    def handle_message(self: VoiceSatelliteProtocol, msg: message.Message) -> Iterable[message.Message]:
+        yield from original_handle_message(self, msg)
+        # Upstream has no buttons, so its router never passes a press on.
+        if isinstance(msg, ButtonCommandRequest):
+            for entity in device.entities:
+                yield from entity.handle_message(msg)
+
+    VoiceSatelliteProtocol.handle_message = handle_message  # type: ignore[method-assign]

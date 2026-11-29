@@ -97,6 +97,14 @@ starts at "now" and misses startup.
 The other units are `smartamp-audio-manager`, `smartamp-voice-assistant`,
 `smartamp-sendspin`, `smartamp-audio-inputs`, and `smartamp-usb-audio-gadget`.
 
+From a browser, the amp's device page in Home Assistant shows each service's
+state and restart count, the commit last provisioned, and the firmware both
+USB devices report ([configuration](configuration.md#the-amps-home-assistant-device)).
+A service with restarts is the one whose journal to read; a firmware shown with
+a pin beside it is [the firmware warning](#the-doctor-or-a-provision-warns-about-firmware).
+The whole device going unavailable means the voice assistant is down, which
+also happens whenever the audio manager is.
+
 Before reading logs, ask the amp what works: `sudo smartamp-doctor` reports
 what is present, and `sudo smartamp-selftest` (or `make e2e LIMIT=<unit>` from
 the control computer) drives every feature and names the first thing that does

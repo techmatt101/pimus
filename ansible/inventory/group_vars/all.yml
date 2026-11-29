@@ -414,6 +414,12 @@ voice_assistant_vad_version: "2.1.0"
 voice_assistant_port: 6053
 voice_assistant_peripheral_port: 6055
 voice_assistant_debug: false
+# The satellite's Home Assistant device page also carries a few Smart Amp
+# entities: the voice level, each service's state, what is deployed, and the
+# firmware the microphone array and deck report. This adds a Restart button
+# there that reboots the Pi, and the polkit rule that lets the voice assistant
+# do it; anyone who can press buttons in Home Assistant can then reboot the amp.
+voice_assistant_restart_button_enabled: true
 
 # Whether this unit drives the ReSpeaker LED ring, and how bright it runs in
 # this room. Which appearance each voice state shows is compiled into the

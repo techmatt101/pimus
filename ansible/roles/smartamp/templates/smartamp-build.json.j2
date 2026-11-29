@@ -1,0 +1,5 @@
+{
+  "commit": {{ smartamp_build_commit | string | to_json }},
+  "voice_assistant": {{ voice_assistant_version | string | to_json }},
+  "sendspin": {{ (sendspin_version | string if sendspin_enabled | bool else none) | to_json }}
+}

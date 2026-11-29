@@ -539,6 +539,34 @@ than silently recording a different output. The channel is `0`, `1`, or `null`; 
 preflight refuses anything else by name. Both drop-ins are PipeWire 1.x and WirePlumber 0.5 configuration, so voice
 needs Trixie, as Sendspin already does.
 
+### The amp's Home Assistant device
+
+The satellite's device page in Home Assistant (Settings → Devices & services →
+ESPHome → the amp) carries a few Smart Amp entities beside LVA's own, added by
+the launcher adapter (`files/smartamp_ha_device.py`):
+
+- **Voice level**: the audio manager's voice-bus level, the same one `SYSTEM`'s
+  second dial moves (see [controls](controls.md#levels)). It is not LVA's
+  media-player volume, which is mpv's own and is best left at 100%.
+- **Service states** (diagnostic): each Smart Amp unit the amp runs — the
+  audio manager, the audio inputs, Sendspin, and the controller — as
+  `running`, `failed`, `activating (auto-restart)` and so on, with how often
+  it has restarted. Read once a minute.
+- **Versions** (diagnostic): the repository commit the last provision ran
+  from (`-dirty` when it carried uncommitted changes), the pinned voice
+  assistant and Sendspin releases, and the firmware the microphone array and
+  the deck report, with the pin beside it when they differ. The firmware is
+  read every ten minutes and reads `not connected` while a sleeping amp's USB
+  power is off.
+- **Restart** (diagnostic): reboots the Pi, as an ESPHome device's Restart
+  button does. `voice_assistant_restart_button_enabled` (default `true`)
+  controls it and the polkit rule that lets the voice assistant reboot;
+  anyone who can press buttons in Home Assistant can then reboot the amp.
+
+Every value is sent only when it changes. New entities appear once Home
+Assistant reconnects to the satellite, which follows any restart of the voice
+assistant; reload the ESPHome entry if they do not.
+
 ## ReSpeaker effects
 
 Inventory carries only `respeaker_led_enabled` and `respeaker_led_brightness`.

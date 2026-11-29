@@ -1,15 +1,4 @@
 ---
-# Voice ducking consumes the same LVA event stream as the physical feedback
-# devices, so it also needs the controller when both USB surfaces are disabled.
-- name: Determine whether the local controller is needed
-  ansible.builtin.set_fact:
-    smartamp_controller_enabled: >-
-      {{
-        (streamdeck_enabled | bool)
-        or (respeaker_led_enabled | bool)
-        or ((voice_assistant_enabled | bool) and (smartamp_voice_ducking_enabled | bool))
-      }}
-
 # The Node usb library sends the array's vendor-control transfers directly (LED
 # frames and DSP readouts). Grant only the service account's plugdev group
 # instead of running the app as root. The ids are the configured array's, from

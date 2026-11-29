@@ -125,7 +125,9 @@
 # This wrapper leaves the pinned checkout clean while adding the pause/idle
 # peripheral events needed for a reliable physical play/pause control, the
 # pipeline abort the upstream stop_pipeline command only half performs, and the
-# local decision that the speaker has finished talking.
+# local decision that the speaker has finished talking. smartamp_ha_device.py
+# adds the voice level, service states, versions, and a Restart button to the
+# satellite's Home Assistant device page.
 - name: Install Smart Amp voice adapters
   ansible.builtin.copy:
     src: "{{ item }}"
@@ -136,7 +138,49 @@
   loop:
     - smartamp_lva.py
     - smartamp_audio_recovery.py
+    - smartamp_ha_device.py
   notify: Restart voice assistant
+
+# What the Home Assistant device page reports as deployed: the repository
+# commit this provision ran from, and the pinned releases. It carries no
+# timestamp, so a re-run from the same commit changes nothing.
+- name: Record what this provision deployed
+  ansible.builtin.template:
+    src: smartamp-build.json.j2
+    dest: "{{ smartamp_config_dir }}/build.json"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    smartamp_build_commit: "{{ lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' describe --always --dirty 2>/dev/null || echo unknown') }}"
+  notify: Restart voice assistant
+
+# The device page's Restart button reboots the Pi. The voice unit sets
+# NoNewPrivileges, so `systemctl reboot` asks logind over D-Bus and polkit
+# decides; the service account is granted the reboot actions and nothing else.
+# The multiple-sessions variant is the one logind checks when somebody else is
+# logged in, an SSH session included. polkitd re-reads this directory itself.
+- name: Allow the service account to reboot from Home Assistant
+  ansible.builtin.copy:
+    dest: /etc/polkit-1/rules.d/51-smartamp-ha-restart.rules
+    content: |
+      polkit.addRule(function (action, subject) {
+          if (subject.user === "{{ smartamp_service_user }}" &&
+              (action.id === "org.freedesktop.login1.reboot" ||
+               action.id === "org.freedesktop.login1.reboot-multiple-sessions")) {
+              return polkit.Result.YES;
+          }
+      });
+    owner: root
+    group: root
+    mode: "0644"
+  when: voice_assistant_restart_button_enabled | bool
+
+- name: Remove the Home Assistant reboot permission when the button is disabled
+  ansible.builtin.file:
+    path: /etc/polkit-1/rules.d/51-smartamp-ha-restart.rules
+    state: absent
+  when: not (voice_assistant_restart_button_enabled | bool)
 
 # The assistant records PipeWire's default source, and what that source is
 # comes from PipeWire's own configuration rather than the audio manager: a
