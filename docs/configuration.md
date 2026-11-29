@@ -433,9 +433,18 @@ NetworkManager brings up. The WiFi profile itself is untouched either way. `smar
 under **Network** and warns when it disagrees with the flag, or when the scan is on and the signal is low enough to
 set it off.
 
-HDMI is deliberately not a flag. On a modern headless Pi the HDMI PHY is already powered down when no display is
-attached, so forcing it off in boot configuration measures at roughly nothing and would only cost the option of
-plugging in a monitor to debug a dead board. (The old ~25mA `tvservice -o` saving belongs to earlier firmware.) For
+`smartamp_hdmi_enabled` is whether the kernel's display stack loads at all. The stock image names
+`dtoverlay=vc4-kms-v3d` in `config.txt`, which on every boot brings up the vc4 and DRM modules, an HDMI sound card
+PipeWire lists beside the HiFiBerry, and a contiguous-memory reservation sized for a desktop: 256MB, measured on
+`bedroom-amp`, a Pi Zero 2 W with 512MB. `false` comments that line out behind a `# SMART AMP HDMI OFF` marker
+(`ansible/roles/smartamp/tasks/display.yml`) and `true` restores it, each at the reboot provisioning schedules. It is
+`true` in `all.yml` and `false` on `office-amp` and `bedroom-amp`. Nothing in this stack draws through it: the Stream
+Deck is painted on the CPU and sent over USB. A unit with the flag off has no display driver, so to debug a board
+with a monitor, turn the flag back on, or uncomment the line on the card from another computer.
+
+It is not a power setting. On a modern headless Pi the HDMI PHY is already powered down when no display is attached,
+so taking it out of the boot configuration measures at roughly nothing at the wall. (The old ~25mA `tvservice -o`
+saving belongs to earlier firmware.) For
 scale, the remaining floor is the board itself: a Pi 5 idles at about 2.5–3W, a Pi 4B rather less, and the AAmp60 adds
 its ~2W quiescent
 draw — the idle graph teardown, deck sleep, and the halt behaviour above are the levers for those.

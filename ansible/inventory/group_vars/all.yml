@@ -63,6 +63,15 @@ smartamp_bluetooth_enabled: false
 # there is nothing to roam to. Set it true on a network of several, where the
 # scan is how an amp finds the nearer one.
 smartamp_wifi_background_scan: false
+# The kernel's display stack, which the stock image loads on every boot
+# (dtoverlay=vc4-kms-v3d): the HDMI driver, an HDMI sound card nothing here
+# plays to, and a 256MB contiguous-memory reservation. False comments that
+# line out of config.txt at the next reboot, and true puts it back. Left on
+# here so a unit that has not said keeps a console to plug a monitor into; a
+# unit that is never debugged that way turns it off in its host_vars. Not a
+# power setting: HDMI with no display attached already draws nothing that
+# shows at the wall.
+smartamp_hdmi_enabled: true
 
 # SD-card endurance. True keeps systemd logs for the current boot in RAM only;
 # false persists them (capped at 64M) so crashes leave evidence. A unit being

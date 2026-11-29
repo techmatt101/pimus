@@ -79,6 +79,9 @@
     - name: Configure the on-board radios
       ansible.builtin.import_tasks: radios.yml
 
+    - name: Configure the display driver
+      ansible.builtin.import_tasks: display.yml
+
     - *smartamp_provisioning_heartbeat
 
     - name: Configure audio hardware and PipeWire

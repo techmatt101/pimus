@@ -1,0 +1,27 @@
+---
+# Raspberry Pi OS ships dtoverlay=vc4-kms-v3d in the stock part of config.txt,
+# which loads the kernel's display stack on every boot: the vc4 and DRM
+# modules, an HDMI sound card PipeWire then lists beside the HiFiBerry, and a
+# contiguous-memory reservation sized for a desktop (256MB of a Pi Zero 2 W's
+# 512MB). An amp with no monitor uses none of it.
+#
+# config.txt has no directive that unloads an overlay named earlier in the
+# file, so the stock line itself is commented out, behind a marker that says
+# who did it and lets the flag put it back. A line someone has already removed
+# or commented by hand matches neither task and is left alone. Both directions
+# take effect at the reboot the notify schedules.
+- name: Take the display driver out of the boot configuration
+  ansible.builtin.replace:
+    path: /boot/firmware/config.txt
+    regexp: '^(dtoverlay=vc4-kms-v3d.*)$'
+    replace: '# SMART AMP HDMI OFF \1'
+  notify: Reboot Smart Amp
+  when: not (smartamp_hdmi_enabled | bool)
+
+- name: Put the display driver back in the boot configuration
+  ansible.builtin.replace:
+    path: /boot/firmware/config.txt
+    regexp: '^# SMART AMP HDMI OFF (dtoverlay=vc4-kms-v3d.*)$'
+    replace: '\1'
+  notify: Reboot Smart Amp
+  when: smartamp_hdmi_enabled | bool

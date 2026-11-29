@@ -23,6 +23,10 @@ voice_assistant_name: "Bedroom Amp Voice"
 # fills; smartamp-doctor reports what is left.
 smartamp_zram_percent: 100
 
+# No monitor is ever plugged into this amp, so the display driver and the
+# 256MB it reserves for contiguous buffers are left out of its 512MB.
+smartamp_hdmi_enabled: false
+
 # The Home Assistant WebSocket client exists for deck keys, and there are none
 # here, so this unit carries no HOME_ASSISTANT_TOKEN and needs no secrets file.
 # Assist still reaches Home Assistant: the voice satellite connects on its own.
