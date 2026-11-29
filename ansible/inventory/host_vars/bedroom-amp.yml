@@ -15,6 +15,12 @@
 # never written.
 hifiberry_board: amp100
 
+# Mute the amplifier while the playback device is closed, which the idle
+# teardown makes most of the day. Measured here on 2026-11-29 with the mute
+# line driven by hand and nothing playing: 4.5W at the wall live, 3.3W muted,
+# and no click from these speakers in either direction.
+hifiberry_auto_mute: true
+
 sendspin_name: "Bedroom Amp"
 voice_assistant_name: "Bedroom Amp Voice"
 

@@ -124,9 +124,12 @@ hifiberry_card_name: sndrpihifiberry
 # Mute the amplifier whenever the audio device is closed, through the board's
 # hardware mute line (the overlay's auto_mute). It unmutes as the stream opens,
 # so nothing is clipped off the front of playback, and it silences the
-# amplifier's idle hiss during the quiet the idle teardown already creates. Off
-# by default because muting and unmuting an amplifier can be audible as a click
-# on some speakers; turn it on if the amp hisses into an empty room. Requires a
+# amplifier's idle hiss during the quiet the idle teardown already creates. It
+# is also the Amp100's one power lever: an idle bedroom-amp fell from 4.5W to
+# 3.3W at the wall with the line held (November 2026). Off by default because
+# muting and unmuting an amplifier can be audible as a click on some speakers,
+# which is a thing to listen for on each unit's own; bedroom-amp's do not, and
+# it has this on. Requires a
 # board whose amplifier the Pi can mute (amp100): provisioning refuses it on a
 # DAC2 ADC Pro, whose AAmp60 has no control line.
 hifiberry_auto_mute: false

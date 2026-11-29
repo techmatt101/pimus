@@ -18,6 +18,7 @@ import {UsbPower} from '../usb-power.mjs'
 import {AutoBrightness} from './auto-brightness.mjs'
 import {runDeckLoop} from './deck.mjs'
 import {createLayout, createProvisioningLayout} from './layout.mjs'
+import {PanelReport} from './panel-report.mjs'
 import {DeckRenderer} from './renderer.mjs'
 import {SleepController} from './sleep.mjs'
 
@@ -96,6 +97,8 @@ export function createControlSurface({
 
     const renderer = new DeckRenderer({layout, model})
 
+    const panelReport = new PanelReport({model, lva})
+
     const cutsUsbPower = sleepConfig?.usb_power_off === true
     const usbPower = new UsbPower({enabled: cutsUsbPower, ports: sleepConfig?.usb_ports ?? []})
 
@@ -122,8 +125,10 @@ export function createControlSurface({
                 usbPower.set(panel !== 'off')
                 if (lastPanel === 'off' && panel !== 'off') reattachRespeaker()
                 lastPanel = panel
+                panelReport.update()
             })
             usbPower.set(model.state.panel !== 'off')
+            panelReport.update()
             new PowerButton({onPress: () => sleep.pressPowerButton()}).start()
             return runDeckLoop({layout, renderer, onActivity: () => sleep.touch(), powered: deckPowered})
         },

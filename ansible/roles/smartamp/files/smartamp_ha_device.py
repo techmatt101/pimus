@@ -9,6 +9,9 @@ second device:
 - the voice level, which is the audio manager's voice bus, the same level the
   deck's voice control moves;
 - the state of each Smart Amp service and how often it has restarted;
+- whether the audio output is active or has been released as idle, and on a
+  unit with a deck whether its panel is lit, dimmed or asleep, so the history
+  says when the amp went quiet and when it woke;
 - what is deployed: the repository commit, the pinned releases, and the
   firmware the microphone array and the deck report;
 - a Restart button that reboots the Pi, as an ESPHome device's does.
@@ -52,6 +55,7 @@ from google.protobuf import message
 
 from linux_voice_assistant.entity import ESPHomeEntity
 from linux_voice_assistant.models import ServerState
+from linux_voice_assistant.peripheral_api import PeripheralAPIServer
 from linux_voice_assistant.satellite import VoiceSatelliteProtocol
 
 _LOGGER = logging.getLogger("smartamp.ha_device")
@@ -68,6 +72,13 @@ SERVICE_INTERVAL_SECONDS = 60
 FIRMWARE_INTERVAL_SECONDS = 600
 AUDIO_RECONNECT_SECONDS = 5
 COMMAND_TIMEOUT_SECONDS = 15
+
+# What the controller sends over the peripheral socket to say what its panel
+# is doing, and the three things it can say (PanelState in the controller's
+# types.mts). It is ours, not upstream's, so it is taken off the socket here
+# and never reaches upstream's own dispatcher.
+PANEL_COMMAND = "smartamp_panel"
+PANEL_STATES = frozenset({"lit", "dim", "off"})
 
 # The deployed readers sit beside this module in the app directory.
 APP_DIR = Path(__file__).resolve().parent
@@ -216,9 +227,10 @@ class AudioLink:
     own, so the loop never waits on the socket.
     """
 
-    def __init__(self, path: str, voice_level: Slider) -> None:
+    def __init__(self, path: str, voice_level: Slider, audio_output: TextSensor) -> None:
         self._path = path
         self._voice_level = voice_level
+        self._audio_output = audio_output
         self._outbox: queue.Queue[dict[str, Any]] = queue.Queue()
         self._socket: socket.socket | None = None
 
@@ -254,6 +266,7 @@ class AudioLink:
             finally:
                 self._socket = None
                 self._voice_level.set(None)
+                self._audio_output.set(None)
             time.sleep(AUDIO_RECONNECT_SECONDS)
 
     def _listen(self, connection: socket.socket) -> None:
@@ -272,6 +285,33 @@ class AudioLink:
         if not isinstance(event, dict) or event.get("event") != "state":
             return
         self._voice_level.set(voice_bus_volume(event))
+        self._audio_output.set(describe_audio_output(event))
+
+
+def describe_audio_output(state: dict[str, Any]) -> str | None:
+    """Whether the manager holds the output path open, from a state event.
+
+    Idle is the manager's own word: nothing has played for the idle teardown,
+    so it has unloaded its bridges and the HiFiBerry device is closed, which
+    on an Amp100 with auto_mute is also the amplifier muted.
+    """
+    idle = state.get("idle")
+    if not isinstance(idle, bool):
+        return None
+    return "idle" if idle else "active"
+
+
+def panel_report(raw: str) -> str | None:
+    """The panel state a peripheral message reports, or None if it is not one."""
+    try:
+        msg = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(msg, dict) or msg.get("command") != PANEL_COMMAND:
+        return None
+    data = msg.get("data")
+    state = data.get("state") if isinstance(data, dict) else None
+    return state if state in PANEL_STATES else None
 
 
 def voice_bus_volume(state: dict[str, Any]) -> float | None:
@@ -424,8 +464,9 @@ class Device:
         self._started = False
 
         voice_level = Slider(next(keys), "voice_level", "Voice level", "mdi:account-voice", self._set_voice_volume)
-        self.entities.append(voice_level)
-        self._audio = AudioLink(os.environ["SMARTAMP_AUDIO_SOCKET"], voice_level)
+        audio_output = TextSensor(next(keys), "audio_output", "Audio output", "mdi:speaker")
+        self.entities.extend([voice_level, audio_output])
+        self._audio = AudioLink(os.environ["SMARTAMP_AUDIO_SOCKET"], voice_level, audio_output)
 
         if os.environ.get("SMARTAMP_RESTART_ENABLED") == "true":
             self.entities.append(Button(next(keys), "restart", "Restart", "restart", reboot))
@@ -455,16 +496,25 @@ class Device:
             sensor = TextSensor(next(keys), "respeaker_firmware", "ReSpeaker firmware", "mdi:chip")
             pin = os.environ.get("SMARTAMP_RESPEAKER_FIRMWARE_PIN", "")
             firmware.append((sensor, [str(USB_FIRMWARE_READER), *usb_id], pin))
+        # The deck's firmware pin is in the environment only on a unit with a
+        # deck, which is also the only unit with a panel to report.
+        self._panel: TextSensor | None = None
         deck_pin = os.environ.get("SMARTAMP_DECK_FIRMWARE_PIN")
         if deck_pin is not None:
             sensor = TextSensor(next(keys), "stream_deck_firmware", "Stream Deck firmware", "mdi:chip")
             firmware.append((sensor, [str(DECK_FIRMWARE_READER)], deck_pin))
+            self._panel = TextSensor(next(keys), "panel", "Panel", "mdi:sleep")
+            self.entities.append(self._panel)
         self.entities.extend(sensor for sensor, _, _ in firmware)
 
         self._sampler = Sampler(services, firmware)
 
     def _set_voice_volume(self, percent: float) -> None:
         self._audio.set_voice_volume(percent)
+
+    def set_panel(self, state: str) -> None:
+        if self._panel is not None:
+            self._panel.set(state)
 
     def attach(self, server: VoiceSatelliteProtocol, state: ServerState) -> None:
         """Hand the entities to a newly built protocol, once per connection."""
@@ -503,3 +553,14 @@ def install_ha_device_adapter() -> None:
                 yield from entity.handle_message(msg)
 
     VoiceSatelliteProtocol.handle_message = handle_message  # type: ignore[method-assign]
+
+    original_dispatch = PeripheralAPIServer._dispatch_command  # pylint: disable=protected-access
+
+    async def dispatch(self: PeripheralAPIServer, raw: str) -> None:
+        state = panel_report(raw)
+        if state is None:
+            await original_dispatch(self, raw)
+        else:
+            device.set_panel(state)
+
+    PeripheralAPIServer._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access

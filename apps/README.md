@@ -51,7 +51,9 @@ own:
   animation rates), `surface.mts` (the canvas and its drawing helpers),
   `color.mts` (colour arithmetic), `strip.mts` (the touch strip), `sleep.mts`
   and `auto-brightness.mts` (presence and illuminance policy, whose numbers are
-  `panel-policy.mts`), `bindings.mts` (what a key or dial runs, and the
+  `panel-policy.mts`), `panel-report.mts` (tells the assistant what the panel
+  is doing, for the amp's Home Assistant device page), `bindings.mts` (what a
+  key or dial runs, and the
   catalog indicator a key lights up with), `favourite-playlists.mts` (the
   MUSIC folder's playlist slots), the
   `Tile`, `Dial`, and `Screen` interfaces in `tile.mts`, `dial.mts`, and

@@ -99,7 +99,12 @@ sent no inputs app. See [controls](controls.md#audio-routes--type-audio-with-a-s
 `hifiberry_auto_mute` (Amp100 only) ties the board's hardware mute line to the audio device opening and closing, so the
 amplifier is muted whenever nothing is playing and unmuted before the first sample arrives. It is the answer to an
 amplifier hissing into a quiet room, and it pairs with `smartamp_idle_teardown_seconds` below, which is what creates
-that silence in the first place. Off by default: muting an amplifier can be audible as a click on some speakers.
+that silence in the first place. It is also the one power lever the Amp100 has that the AAmp60 does not: on
+`bedroom-amp` in November 2026, idle with the playback device closed, holding the mute line took the draw at the wall
+from 4.5W to 3.3W, and releasing it put it back. Off by default, because muting an amplifier can be audible as a click
+on some speakers; `bedroom-amp` has it on, its speakers having made no sound either way. To try a unit before
+committing it to a reboot, drive the line by hand with nothing playing and listen: `sudo pinctrl set 4 dh` mutes,
+`sudo pinctrl set 4 dl` unmutes.
 
 `hifiberry_aux_gain_db` is the analogue ADC input gain. Start at `0`; line-level sources can clip if this is raised too
 far. `hifiberry_output_volume_percent` is the DAC's hardware output ceiling at boot, not the playing loudness — its
@@ -561,6 +566,18 @@ the launcher adapter (`files/smartamp_ha_device.py`):
   audio manager, the audio inputs, Sendspin, and the controller — as
   `running`, `failed`, `activating (auto-restart)` and so on, with how often
   it has restarted. Read once a minute.
+- **Audio output** (diagnostic): `active` while the audio manager holds the
+  output path open, `idle` once nothing has played for
+  `smartamp_idle_teardown_seconds` and it has released it. Idle is when the
+  HiFiBerry device is closed, so on an Amp100 with `hifiberry_auto_mute` it is
+  also when the amplifier is muted and the amp is at its lowest draw. A unit
+  whose teardown is `0` never leaves `active`.
+- **Panel** (diagnostic, a unit with a deck): `lit`, `dim`, or `off`, the
+  controller's own word for what room sleep is doing. `off` is the amp asleep,
+  which with `smartamp_sleep_usb_power_off` is also its USB sockets unpowered.
+  The controller reports each change over the socket it already holds to the
+  assistant. Both are there to be read back later: their history beside a
+  smart plug's power graph says what the amp was doing when the draw changed.
 - **Versions** (diagnostic): the repository commit the last provision ran
   from (`-dirty` when it carried uncommitted changes), the pinned voice
   assistant and Sendspin releases, and the firmware the microphone array and

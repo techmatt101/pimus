@@ -116,6 +116,13 @@ smartamp_boards:
     # Nothing to switch. The OTG port's VBUS comes straight off the 5V rail with
     # no switch in the path, and the devices are on a self-powered hub anyway -
     # disabling the root port would drop them off the bus without saving a watt.
+    # Measured on bedroom-amp in November 2026, with the array plugged straight
+    # into the Pi: writing the root port's disable attribute took 0.3W off the
+    # draw at the wall (the array suspending, still powered) and could not be
+    # undone. This board's dwc_otg driver accepts the write that should power
+    # the port again and ignores it, rebinding the root hub fails, and
+    # rebinding the driver crashes it, so the array stayed off the bus until a
+    # reboot. Do not list that port here.
     usb_port_disables: []
     # Moot: there is no bootloader EEPROM here to hold either key.
     wake_on_gpio_defeats_halt: false
@@ -156,8 +163,9 @@ smartamp_hifiberry_boards:
     aux_input: false
     # The overlay drives a mute GPIO, and its auto_mute parameter ties that to
     # the PCM stream opening and closing - so the amplifier is muted whenever
-    # nothing is playing, which is what silences its idle hiss. Turned on by
-    # hifiberry_auto_mute in inventory.
+    # nothing is playing, which is what silences its idle hiss and takes about
+    # 1.2W off its idle draw at the wall. Turned on by hifiberry_auto_mute in
+    # inventory.
     amplifier_mute: true
 
 # The third axis: which ReSpeaker microphone array is plugged in, named by

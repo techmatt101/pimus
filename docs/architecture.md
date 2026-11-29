@@ -419,7 +419,13 @@ level, each Smart Amp unit's state, what is deployed, and a Restart button that
 reboots the Pi. The voice level is a second client of the audio manager's
 socket: it sends `set-voice-volume` and follows the `state` events the manager
 broadcasts on every change, which is also how a move made in Home Assistant
-reaches the deck and the other way round. The service states come from one
+reaches the deck and the other way round. The same events carry whether the
+manager has released its idle bridges, which the page shows as the audio
+output being `active` or `idle`. A unit with a deck also shows its panel's
+`lit`, `dim` or `off`: `streamdeck/panel-report.mts` sends each change to the
+assistant as a `smartamp_panel` message on the peripheral socket, and the
+adapter takes it off there before upstream's dispatcher sees a command it
+does not know. The service states come from one
 `systemctl show` a minute, the firmware from the doctor's own readers every ten
 minutes, and the commit and releases from `/etc/smartamp/build.json`, written
 by provisioning. A value is sent only when it changes, and none of it can stop
