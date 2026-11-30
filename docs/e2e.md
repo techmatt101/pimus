@@ -162,10 +162,12 @@ make tune LIMIT=office-amp TUNE_ARGS="--apply"          # keep the recommended r
 ```
 
 It is not a tier of the self-test and not a pass or a fail. It takes about
-five minutes, a minute and a half of which is white noise from the amp's own
+six minutes, a minute and a half of which is white noise and forty seconds a
+pulsing music-like programme from the amp's own
 speaker at 60% by default, loud enough to be unpleasant in the room; it stops
 `smartamp-controller` and `smartamp-voice-assistant` for the run and reboots
-the array's DSP once. So it refuses to run without `LIMIT` naming exactly one
+the array's DSP once (a ReSpeaker Lite's run is two minutes, the programme
+alone, and reboots nothing). So it refuses to run without `LIMIT` naming exactly one
 unit, and on the Pi it refuses while something is playing. On the Pi it is
 `sudo smartamp-selftest tune`, which needs numpy (`python3-numpy`, installed
 by `make provision`).
@@ -177,7 +179,20 @@ by `make provision`).
 | levels | A microphone and the reference both after their gains (3 and 12), and their peaks extrapolated to the worst case: the bus at 100% and full-scale programme. |
 | recommendation | The arithmetic below. |
 | verify | Trials a new headroom at run time if one is recommended, reboots the DSP so the canceller starts as it would after a power cycle, waits for `smartamp-xvf3800-tuning` to write inventory's values, writes the recommendation over them, waits the same 45 s of silence, and measures the lag again and the cancellation over a 20 s burst. |
-| teardown | Always, whatever failed: the mux back; the registers back (or left at the recommendation with `--apply`); a headroom trial undone by restarting the service account's session; the stopped services started; every level restored; the default source checked. |
+| reference | On either array. Twenty seconds of a music-like programme (pink noise pulsing twice a second, as loud as the noise) played twice and recorded off the processed output: once as deployed, then with the reference withheld. An XVF3800 records its ASR output with the reference tap beside it (mux 7 and 5); a Lite records `smartamp_voice_capture`, what the assistant hears. |
+| teardown | Always, whatever failed: the reference given back if it was being withheld; the mux back; the registers back (or left at the recommendation with `--apply`); a headroom trial undone by restarting the service account's session; the stopped services started; every level restored; the default source checked. |
+
+The reference is withheld by muting the reference sink's own node with
+`pw-cli`, the mute `pactl` shows nothing of
+([troubleshooting](troubleshooting.md#no-sound-at-all-and-everything-reads-unmuted)).
+The audio manager pins that sink unmuted as `pactl` sees it, so it leaves this
+one alone, and the loopback keeps running: the reference's timing is where it
+settled when the mute comes off. The tool reads the mute back at the end of
+the second take and fails the phase if it did not last, and an XVF3800's
+reference tap has to fall silent as well; a take that proves neither is not a
+result. A run killed between the two takes leaves the canceller without its
+reference until the array next enumerates, and the last command in that
+troubleshooting section, on the array's sink, clears it.
 
 Each burst is five seconds of silence, the noise, and more silence: the
 leading silence is what lets the manager rebuild the bridges and the
@@ -200,6 +215,8 @@ by more than eight samples is noted, not used, and taken once more.
 | `--skip-verify` | Measure and recommend without rebooting the DSP or measuring the result. |
 | `--apply` | Leave the recommended registers in the array until it next enumerates (a reboot, or the controller cutting USB power in sleep). The headroom is never left: it needs `host_vars` and a provision. |
 | `--force` | Tune even while something is playing. |
+| `--headrooms 480,3840` | Repeat the reference check at each of these output headrooms (48 kHz frames, up to 9600), tried in the running graph: about two minutes and forty loud seconds each. More headroom holds the echo back, so the reference arrives earlier against it. The deployed value, if named, is the run's own check and is not played again. The teardown restarts the service account's session to put the rule's value back, which stops whatever was playing. |
+| `--working-copy` | Run this checkout's `selftest` package on the Pi in place of the deployed one, as `make listen` can, to try a change to the Pi half without a provision. |
 
 The report prints on this computer and is saved as JSON and text in
 `tools/e2e/reports/<unit>-tune-<time>.*`.
@@ -239,6 +256,34 @@ samples, and the tool aims the earliest microphone at +32.
   near −65 dBFS with 10 to 16 dB of suppression; from a fresh DSP it can take
   20 to 30 s of noise to get there. `AEC_AECCONVERGED` is printed and, as
   everywhere, only supporting evidence.
+- **Reference.** The processed output's floor, its level over the
+  programme's second half and its peak, as deployed and with the reference
+  withheld, as medians of half-second frames; what the reference takes off
+  the echo (the second level less the first), and how far the echo stood
+  over the quiet without it, which is all the room the comparison has. Then
+  the same five seconds at a time, and per octave. Everything else the array
+  does to its output is in both takes alike - beamforming, noise suppression,
+  gain control - but the gain control turns up whatever is left, so the
+  figure understates the canceller, and on an array whose gain moves on
+  its own it means nothing: the Lite's output level changes by ten decibels
+  between identical takes, and this check has read 0 dB and 16 dB the wrong
+  way on a Lite whose canceller `make listen` shows working
+  ([respeaker-lite](respeaker-lite.md#measured-on-office-amp-29-and-30-november-2026)).
+  Trust it on an XVF3800, whose reference tap also proves each take. It is not the verify phase's
+  suppression, which sets the ASR output against a raw microphone; it is what
+  the canceller does *with its reference*, so a reference that is late,
+  silent, or ignored reads near 0 here whatever else looks right. Under 3 dB
+  the notes say the canceller is not using it; an echo under 10 dB over the
+  quiet leaves too little to remove, and a higher `--level` gives a firmer
+  figure.
+- **Headrooms.** One row per headroom asked for: what the output node read
+  back, the output PCM's queue with it in place (the proof it took), the two
+  levels, what the reference removed, and the same per octave. A negative
+  figure is an output that was *louder* with the reference. Not for a
+  ReSpeaker Lite: its levels move by ten decibels between identical takes,
+  and it fixes its delay once a power-up, so a headroom changed while it
+  runs is not a timing it ever adapts to
+  ([respeaker-lite](respeaker-lite.md#measured-on-office-amp-29-and-30-november-2026)).
 - **Restore** names each thing put back and fails the run if one was not.
 - **Notes** collect every anomaly: a loud room, a tap that never carried the
   noise, a weak correlation, drift, clipping, a reference loopback that was
@@ -252,11 +297,13 @@ to measure) is the deployed one. Keep only the lines that differ from
 WirePlumber rules and the registers the tuning service's environment, so both
 need the provision, and `make tune` again confirms them.
 
-A ReSpeaker Lite has no control interface, so it has no mux and no registers:
-the delay and level phases skip themselves by name, and the verify phase
-reads the suppression straight off the device's own two channels (1 a raw
-microphone, 0 the processed output). Its headroom could only be swept
-acoustically, which the tool does not yet do.
+A ReSpeaker Lite has no control interface, so it has no mux and no registers,
+and no raw microphone either: both its capture channels carry the same
+processed output ([respeaker-lite](respeaker-lite.md#what-the-pi-sees)). The
+delay, level and verify phases skip themselves by name, and the reference
+check is the whole of its run: about two minutes, 45 s of it silence, with
+nothing written to the array and nothing rebooted. Its headroom could only be
+swept acoustically, which the tool does not yet do.
 
 ## Listening over music
 

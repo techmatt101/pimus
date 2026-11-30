@@ -217,8 +217,8 @@ smartamp_aec_reference_match: "{{ smartamp_respeaker_caps.match }}"
 # The array's USB capture is a set of DSP outputs, not a stereo pair. On the
 # XVF3800 channel 0 carries its Conference stream (post-processed for human
 # listeners) and channel 1 its ASR stream (tuned for wake-word and speech
-# recognition); on the Lite channel 0 is the processed output and channel 1 a
-# raw microphone. A PipeWire loopback (pipewire.conf.d/60-smartamp-voice-
+# recognition); on the Lite both channels carry the same processed output, and
+# channel 0 is the one taken. A PipeWire loopback (pipewire.conf.d/60-smartamp-voice-
 # capture.conf) lifts exactly this one channel into a mono source and makes
 # that the default, so the voice assistant hears the right stream - capturing
 # the device in mono would instead downmix the channels together. 0 or 1; set

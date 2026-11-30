@@ -2,11 +2,12 @@
 array and recommend the values that place and scale its reference.
 
 It is not a tier. It stops the controller and the voice assistant, writes the
-array's DSP registers, plays about two minutes of loud noise through the
-speaker, and reboots the DSP once; what it produces is a recommendation for
-the unit's host_vars, not a pass or a fail. Each phase records what it found
-and what went wrong, and the teardown always runs: the mux and the registers
-go back (the registers stay at the recommendation with --apply), a runtime
+array's DSP registers, plays about three minutes of loud noise and programme
+through the speaker, and reboots the DSP once; what it produces is a
+recommendation for the unit's host_vars, not a pass or a fail. Each phase
+records what it found and what went wrong, and the teardown always runs: the
+mux and the registers go back (the registers stay at the recommendation with
+--apply), the reference is given back if it was being withheld, a runtime
 trial of the output buffer is undone, the services it stopped are started
 again, and every level is restored.
 
@@ -23,18 +24,34 @@ recordings whose own capture latency the DSP does not see.
    extrapolated to the loudest the amp can play.
 4. Verify: the recommendation written to a freshly rebooted DSP, the lag
    measured again, and the canceller's suppression over a long burst.
-5. Teardown, whatever happened before it.
+5. Reference: a music-like programme recorded twice off the processed output,
+   once as deployed and once with the reference withheld. The difference is
+   what the canceller does with its reference, and it needs nothing of the
+   array but its output.
+6. Teardown, whatever happened before it.
+
+With --headrooms the reference check is made again at each of the output
+headrooms named, tried in the running graph: more headroom holds the echo
+back and so moves the reference earlier against it, which is the one lever
+there is on an array with no delay register.
+
+An array with no control interface (the ReSpeaker Lite) has no mux and no
+registers, and no raw microphone on its USB capture either: both channels
+carry the same processed output. Phases 2 to 4 skip themselves there, and the
+reference check is the one measurement of its canceller there is.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import socket
 import tempfile
 import threading
 import time
+import wave
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -51,6 +68,7 @@ from .analysis import (
     DelayRecommendation,
     GainRecommendation,
     OctaveBand,
+    ReferenceComparison,
     SettlingWindow,
     Signal,
     cancellation,
@@ -63,10 +81,13 @@ from .analysis import (
     peak_db,
     recommend_delay,
     recommend_gains,
+    reference_comparison,
     rms_db,
     settling,
+    stereo_programme,
     worst_case_offset_db,
 )
+from .audio import RATE as PLAYBACK_RATE
 from .audio import Player, record, write_noise
 from .config import TuningConfig
 from .control import section
@@ -80,6 +101,9 @@ AUDIO_MANAGER = "smartamp-audio-manager"
 
 DEFAULT_LEVEL = 60
 DEFAULT_AMPLITUDE = 0.3
+# The most output headroom a sweep may try: a fifth of a second of latency
+# on everything the amp plays, which is already far past anything deployable.
+MAX_HEADROOM_FRAMES = 9600
 MICS = (0, 1, 2, 3)
 
 # The array's USB capture: two mux taps at the DSP's own rate.
@@ -107,6 +131,9 @@ TRACK_SECONDS = 1.0
 QUIET = (-2.5, -0.5)
 SETTLING_SPANS = [(0.0, 5.0), (5.0, 10.0), (10.0, 15.0), (15.0, 19.5)]
 OCTAVE_WINDOW = (LONG_SECONDS - 3.5, LONG_SECONDS - 0.5)
+# The reference check is read from the programme's second half, which leaves
+# a canceller that started cold ten seconds to converge.
+REFERENCE_WINDOW = (10.0, LONG_SECONDS - 0.5)
 
 # Output mux categories, XMOS's Output Selection table. Categories 3 and 5
 # measure alignment, 3 and 12 headroom; 11 sits before MIC_GAIN, some 38 dB
@@ -121,6 +148,10 @@ AUTO_SELECTED_BEAM = 3
 # Seeed's start-up mux, which is also what the assistant needs: Conference on
 # channel 0, the auto-selected beam's ASR output on channel 1.
 SEEED_MUX = ((8, 0), (ASR, AUTO_SELECTED_BEAM))
+# The reference check's two taps: what the assistant hears, and beside it the
+# reference as the canceller is handed it, which is the proof that a withheld
+# reference never reached the chip.
+REFERENCE_TAPS = ((ASR, AUTO_SELECTED_BEAM), (FAR_END_DELAYED, 0))
 
 OP_L = "AUDIO_MGR_OP_L"
 OP_R = "AUDIO_MGR_OP_R"
@@ -149,6 +180,15 @@ MAX_MIC_SPREAD = 10
 # A tap that rose less than this over its own quiet carried no stimulus.
 MIN_RISE_DB = 10.0
 NOISY_ROOM_DB = -50.0
+# A canceller that is using its reference takes far more than this off the
+# echo; less is within what two playings of one programme differ by.
+MIN_REMOVED_DB = 3.0
+# With its sink muted the reference tap is digital silence, a hundred
+# decibels down; a tap that fell less than this was still being fed.
+MIN_TAP_DROP_DB = 20.0
+# The room's own noise in the processed output, between the two takes.
+MAX_FLOOR_MOVE_DB = 6.0
+REFERENCE_MUTE_SETTLE_SECONDS = 1.0
 
 # The array's playback buffer overshoots when its stream starts, after an
 # idle teardown or a chip reboot, and the reference rides it: on office-amp
@@ -180,6 +220,8 @@ class TuneOptions:
     skip_verify: bool = False
     apply: bool = False
     force: bool = False
+    # Output headrooms, in 48 kHz frames, to make the reference check at.
+    headrooms: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -284,6 +326,33 @@ class VerifyResult:
     converged: str | None = None
 
 
+@dataclass
+class ReferenceResult:
+    """The reference check: where the processed output was recorded, the
+    mux taps on an array that has them, whether the reference sink's mute
+    was still in place when the second take ended, and the comparison."""
+
+    source: str
+    taps: tuple[tuple[int, int], tuple[int, int]] | None
+    withheld: bool = False
+    comparison: ReferenceComparison | None = None
+
+
+@dataclass(frozen=True)
+class HeadroomTrial:
+    """The reference check at one output headroom: what the node read back,
+    the output PCM's queue with it in place, and what the check found there
+    (or why it could not be made). `deployed` is the run's own reference
+    check, listed with the rest and not played again."""
+
+    frames: int
+    applied: int | None
+    output_delay_frames: int | None
+    deployed: bool
+    reference: ReferenceResult | None
+    error: str = ""
+
+
 @dataclass(frozen=True)
 class Step:
     name: str
@@ -304,6 +373,8 @@ class TuneReport:
     levels: PairReading | None = None
     recommendation: Recommendation | None = None
     verify: VerifyResult | None = None
+    reference: ReferenceResult | None = None
+    headrooms: list[HeadroomTrial] = field(default_factory=lambda: [])
     restore: list[Step] = field(default_factory=lambda: [])
     skipped: dict[str, str] = field(default_factory=lambda: {})
     notes: list[str] = field(default_factory=lambda: [])
@@ -372,6 +443,8 @@ class Tuner:
         self.reference_node: NodeInfo | None = None
         self.headroom_changed = False
         self.touched_array = False
+        self.reference_settled = False
+        self.reference_withheld = False
         self.workdir: Path | None = None
         self.stimuli: dict[str, Path] = {}
 
@@ -396,7 +469,11 @@ class Tuner:
                     reason = "no control interface; headroom can only be swept acoustically"
                     self.report.skipped["delay"] = reason
                     self.report.skipped["levels"] = reason
-                    self._phase("verify", self._verify_without_control)
+                    self.report.skipped["verify"] = ("no raw microphone on the device to read the "
+                                                     "suppression against; see the reference check")
+                self._phase("reference", self._reference_check)
+                if self.options.headrooms:
+                    self._phase("headrooms", self._headroom_sweep)
         finally:
             self._teardown()
         return self.report
@@ -411,7 +488,7 @@ class Tuner:
             return "the echo reference is switched off on this unit"
         if not self.options.force and self.session.playing():
             return "something is playing; pass --force to tune anyway"
-        if self.host_control and not self._array_awake():
+        if not self._array_awake():
             return ("the microphone array does not answer, and the controller would not wake it: it cuts the "
                     "array's USB power five minutes after the room empties, so someone has to be in the room")
         return ""
@@ -422,14 +499,20 @@ class Tuner:
         was asked for stays on until the run starts it again."""
         runtime = self.runtime
         asked = bool(self.config.controller) and runtime.hold_awake(CONTROLLER)
-        if runtime.xvf_host("VERSION") is not None:
+        if self._array_answers():
             return True
-        if not asked or not self.session.wait_until(
-                lambda: runtime.xvf_host("VERSION") is not None, REBOOT_TIMEOUT_SECONDS):
+        if not asked or not self.session.wait_until(self._array_answers, REBOOT_TIMEOUT_SECONDS):
             return False
         self.session.wait_until(lambda: self.config.voice.input_name in runtime.source_names(), NODE_TIMEOUT_SECONDS)
         time.sleep(REBOOT_SETTLE_SECONDS + 5.0)
         return True
+
+    def _array_answers(self) -> bool:
+        """Over its control interface where it has one; an array without
+        one is there when PipeWire has its capture node."""
+        if self.host_control:
+            return self.runtime.xvf_host("VERSION") is not None
+        return self.config.voice.input_name in self.runtime.source_names()
 
     def _phase(self, name: str, action: Callable[[], None]) -> bool:
         try:
@@ -636,13 +719,149 @@ class Tuner:
                 self.report.note(f"{name} read {' '.join(now)} after the verification, not the "
                                  f"{written} written before it; something re-wrote it")
 
-    def _verify_without_control(self) -> None:
-        """The ReSpeaker Lite: no mux and no registers, but channel 1 is a raw
-        microphone and channel 0 the processed output, so the suppression can
-        still be read straight off the device."""
-        verify = VerifyResult()
-        self.report.verify = verify
-        self._measure_cancellation(verify, None, None, mic_channel=1)
+    # 5. Reference.
+
+    def _reference_check(self) -> None:
+        """The processed output with the reference and with it withheld. The
+        take as deployed comes first, so the canceller is heard as it has
+        converged; the reference is withheld by muting its sink's own node,
+        which leaves the loopback running and its timing where it settled."""
+        self.report.reference = self._measure_reference("reference")
+
+    def _measure_reference(self, label: str) -> ReferenceResult:
+        config = self.config
+        if self._reference_sink() is None:
+            raise TuneError("the array's playback sink is not in the graph, so the reference cannot be withheld")
+        taps = REFERENCE_TAPS if self.host_control else None
+        # Without a mux the tool takes what the assistant takes; with one,
+        # the array's own node, whose two channels the mux fills.
+        source = config.voice.input_name if taps else (config.voice.capture_name or config.voice.input_name)
+        result = ReferenceResult(source=source, taps=taps)
+        if not self.reference_settled:
+            self._settle_reference()
+        # Looked up after the settling: a rebuilt graph renumbers its nodes.
+        sink = self._reference_sink()
+        if sink is None:
+            raise TuneError("the array's playback sink left the graph while the reference settled")
+        programme = self._programme()
+        with_take = self._take_reference(programme, taps, source)
+        self._withhold_reference(sink)
+        try:
+            time.sleep(REFERENCE_MUTE_SETTLE_SECONDS)
+            without_take = self._take_reference(programme, taps, source)
+            # Read at the end: a mute something lifted part-way through the
+            # take would otherwise pass for a canceller that does nothing.
+            result.withheld = self.runtime.pw_cli_node_muted(sink.id) is True
+        finally:
+            self._release_reference()
+        if not result.withheld:
+            raise TuneError("the reference sink's mute did not last the take, so the two takes are the same")
+        comparison = reference_comparison(
+            with_take[:, 0], without_take[:, 0], RATE, ONSET, REFERENCE_WINDOW, SETTLING_SPANS,
+            with_tap=with_take[:, 1] if taps else None,
+            without_tap=without_take[:, 1] if taps else None,
+        )
+        if self._judge_reference(label, comparison):
+            result.comparison = comparison
+        return result
+
+    def _headroom_sweep(self) -> None:
+        """The reference check at other output headrooms, each tried in the
+        running graph and left to settle as the first was. The teardown's
+        session restart puts the rule's value back."""
+        report = self.report
+        deployed = self._current_headroom()
+        for frames in self.options.headrooms:
+            if frames == deployed:
+                report.headrooms.append(HeadroomTrial(frames, deployed, None, True, report.reference))
+                continue
+            applied: int | None = None
+            delay: int | None = None
+            try:
+                applied = _integer(self._trial_headroom(frames).get("reads"))
+                self._settle_reference()
+                delay = self._output_delay()
+                reference = self._measure_reference(f"headroom {frames}")
+            except TuneError as error:
+                report.headrooms.append(HeadroomTrial(frames, applied, delay, False, None, str(error)))
+                report.error(f"headroom {frames}", str(error))
+                continue
+            report.headrooms.append(HeadroomTrial(frames, applied, delay, False, reference))
+
+    def _output_delay(self) -> int | None:
+        """The output PCM's queue, which is where the headroom shows; read
+        straight after the settling, while the graph is still running."""
+        status = self.runtime.pcm_status(self.output_card) if self.output_card is not None else None
+        return _integer(status.get("delay")) if status else None
+
+    def _take_reference(self, programme: Path, taps: tuple[tuple[int, int], tuple[int, int]] | None,
+                        source: str) -> Signal:
+        if taps is not None:
+            self._set_mux(*taps)
+        try:
+            data = self._record_while_playing(programme, LEAD_SECONDS + LONG_SECONDS + LONG_TAIL_SECONDS,
+                                              source=source)
+        finally:
+            if taps is not None:
+                self._restore_mux()
+        return self._pair(data, ONSET + LONG_SECONDS, "reference")
+
+    def _reference_sink(self) -> NodeInfo | None:
+        """The array's playback sink as it is now: a chip reboot re-creates
+        the node, so the one the baseline found may be gone."""
+        array = self.config.respeaker
+        if array is None or not array.match:
+            return None
+        runtime = self.runtime
+        return _node(runtime.pw_dump(), graph.find_node(runtime.pactl_list("sinks"), array.match))
+
+    def _withhold_reference(self, sink: NodeInfo) -> None:
+        self.reference_withheld = True
+        runtime = self.runtime
+        if not runtime.pw_cli_set_node_mute(sink.id, True) or runtime.pw_cli_node_muted(sink.id) is not True:
+            raise TuneError(f"could not mute the reference sink's node ({sink.name})")
+
+    def _release_reference(self) -> bool:
+        """Give the reference back, wherever its sink's node is by now.
+        Never raises: the teardown reads it back and fails the run if it is
+        still withheld."""
+        sink = self._reference_sink()
+        if sink is None:
+            return False
+        runtime = self.runtime
+        return runtime.pw_cli_set_node_mute(sink.id, False) and runtime.pw_cli_node_muted(sink.id) is False
+
+    def _judge_reference(self, label: str, comparison: ReferenceComparison) -> bool:
+        """Notes what the comparison shows, and answers whether it stands:
+        one whose reference was never withheld is an error, not a result."""
+        report = self.report
+        with_take, without_take = comparison.with_reference, comparison.without_reference
+        if without_take.tap_db is not None and with_take.tap_db is not None:
+            if with_take.tap_db - (with_take.tap_floor_db or SILENCE_DB) < MIN_RISE_DB:
+                report.note(f"{label}: the DSP's reference tap barely rose with the programme, as deployed")
+            drop = with_take.tap_db - without_take.tap_db
+            if drop < MIN_TAP_DROP_DB:
+                report.error(label, f"the DSP's reference tap fell only {drop:.1f} dB with its sink "
+                                    "muted: the reference was not withheld, and the comparison means nothing")
+                return False
+        if not comparison.onset_found:
+            report.note(f"{label}: the processed output never rose with the programme, even with the "
+                        "reference withheld; onset assumed")
+        if abs(with_take.floor_db - without_take.floor_db) > MAX_FLOOR_MOVE_DB:
+            report.note(f"{label}: the room's own noise moved {without_take.floor_db - with_take.floor_db:+.1f} dB "
+                        "between the two takes")
+        if comparison.rise_db < MIN_RISE_DB:
+            report.note(f"{label}: with the reference withheld the processed output rose only "
+                        f"{comparison.rise_db:.1f} dB over its quiet, so there was little echo to remove; "
+                        "a higher --level gives a firmer figure")
+        elif comparison.removed_db <= -MIN_REMOVED_DB:
+            report.note(f"{label}: the processed output was {-comparison.removed_db:.1f} dB louder with the "
+                        "reference than without it: the canceller is adding to the echo, as one working "
+                        "against a misplaced reference does, or the array's gain moved between the takes")
+        elif comparison.removed_db < MIN_REMOVED_DB:
+            report.note(f"{label}: having the reference took only {comparison.removed_db:.1f} dB off the "
+                        "echo: the canceller is not making use of it")
+        return True
 
     def _trial_headroom(self, frames: int) -> dict[str, Any]:
         """The campaign's runtime trial: the output node's headroom set over
@@ -652,6 +871,7 @@ class Tuner:
         if node is None:
             raise TuneError("the output node is not in the graph, so its headroom cannot be trialled")
         self.headroom_changed = True
+        self.reference_settled = False
         if not self.runtime.pw_cli_set_props(node.id, {HEADROOM: frames}):
             raise TuneError(f"pw-cli could not set {HEADROOM} on node {node.id}")
         self.runtime.suspend_sink(node.name, True)
@@ -672,6 +892,7 @@ class Tuner:
         runtime = self.runtime
         since = f"@{int(time.time())}"
         self.touched_array = True
+        self.reference_settled = False
         # Its own exit status means nothing: the device leaves mid-answer.
         runtime.xvf_host_write("REBOOT", "1")
         verify.rebooted = True
@@ -725,6 +946,7 @@ class Tuner:
         with Player(self.runtime, self.config.music_sink, silence):
             self._await_reference()
             time.sleep(REFERENCE_SETTLE_SECONDS)
+        self.reference_settled = True
 
     def _measure_pair(self, tap: str, left: tuple[int, int], right: tuple[int, int],
                       stimulus: Path, *, sample_queues: bool = False) -> PairReading:
@@ -747,18 +969,16 @@ class Tuner:
         self._judge(reading)
         return reading
 
-    def _measure_cancellation(self, verify: VerifyResult, left: tuple[int, int] | None,
-                              right: tuple[int, int] | None, *, mic_channel: int = 0) -> None:
+    def _measure_cancellation(self, verify: VerifyResult, left: tuple[int, int],
+                              right: tuple[int, int]) -> None:
         stimulus = self._stimulus("long.wav", LONG_SECONDS, LONG_TAIL_SECONDS)
-        if left is not None and right is not None:
-            self._set_mux(left, right)
+        self._set_mux(left, right)
         try:
             data = self._record_while_playing(stimulus, LEAD_SECONDS + LONG_SECONDS + LONG_TAIL_SECONDS)
         finally:
-            if left is not None:
-                self._restore_mux()
+            self._restore_mux()
         pair = self._pair(data, ONSET + LONG_SECONDS, "cancellation")
-        mic, asr = pair[:, mic_channel], pair[:, 1 - mic_channel]
+        mic, asr = pair[:, 0], pair[:, 1]
         found = onset(mic, RATE, ONSET - 0.5, ONSET + 1.5)
         if not found.found:
             self.report.note("cancellation: the microphone never rose with the stimulus; onset assumed")
@@ -778,11 +998,11 @@ class Tuner:
         return pair
 
     def _record_while_playing(self, stimulus: Path, stimulus_seconds: float, *,
-                              sample_queues: bool = False) -> bytes:
+                              sample_queues: bool = False, source: str | None = None) -> bytes:
         seconds = PRE_ROLL_SECONDS + stimulus_seconds + RECORD_SLACK_SECONDS
         captured: list[bytes] = []
         failures: list[BaseException] = []
-        source = self.config.voice.input_name
+        source = source or self.config.voice.input_name
 
         def capture() -> None:
             try:
@@ -870,17 +1090,31 @@ class Tuner:
     def _stimulus(self, name: str, noise_seconds: float, tail_seconds: float, *,
                   amplitude: float | None = None) -> Path:
         """A stimulus file the service account can read, written once."""
-        if name in self.stimuli:
-            return self.stimuli[name]
+        if name not in self.stimuli:
+            path = write_noise(self._workdir() / name, noise_seconds,
+                               amplitude=self.options.amplitude if amplitude is None else amplitude,
+                               lead_seconds=LEAD_SECONDS, tail_seconds=tail_seconds)
+            path.chmod(0o644)
+            self.stimuli[name] = path
+        return self.stimuli[name]
+
+    def _programme(self) -> Path:
+        """The reference check's stimulus, as loud as the noise: steady noise
+        is what a noise suppressor takes out on its own, reference or none,
+        so the comparison is made on something that moves as music does."""
+        name = "programme.wav"
+        if name not in self.stimuli:
+            path = write_programme(self._workdir() / name, LONG_SECONDS, amplitude=self.options.amplitude,
+                                   lead_seconds=LEAD_SECONDS, tail_seconds=LONG_TAIL_SECONDS)
+            path.chmod(0o644)
+            self.stimuli[name] = path
+        return self.stimuli[name]
+
+    def _workdir(self) -> Path:
         if self.workdir is None:
             self.workdir = Path(tempfile.mkdtemp(prefix="smartamp-tune-"))
             self.workdir.chmod(0o755)
-        path = write_noise(self.workdir / name, noise_seconds,
-                           amplitude=self.options.amplitude if amplitude is None else amplitude,
-                           lead_seconds=LEAD_SECONDS, tail_seconds=tail_seconds)
-        path.chmod(0o644)
-        self.stimuli[name] = path
-        return path
+        return self.workdir
 
     # The array.
 
@@ -913,10 +1147,12 @@ class Tuner:
             return value
         return self.config.tuning.output_headroom_frames if self.config.tuning else 0
 
-    # 5. Teardown.
+    # 6. Teardown.
 
     def _teardown(self) -> None:
         steps: list[tuple[str, Callable[[], str]]] = []
+        if self.reference_withheld:
+            steps.append(("reference", self._teardown_reference))
         if self.host_control and self.touched_array:
             steps.append(("mux", self._teardown_mux))
             steps.append(("registers", self._teardown_registers))
@@ -933,6 +1169,14 @@ class Tuner:
                 self.report.restore.append(Step(name, False, f"{type(error).__name__}: {error}"))
         if self.workdir is not None:
             shutil.rmtree(self.workdir, ignore_errors=True)
+
+    def _teardown_reference(self) -> str:
+        """A reference left withheld is an echo canceller with nothing to
+        cancel, and nothing pactl lists would show it."""
+        if not self._release_reference():
+            raise TuneError("the reference sink's node may still be muted; unplug the array and plug it back "
+                            "in, or see \"No sound at all, and everything reads unmuted\" in docs/troubleshooting.md")
+        return "the reference sink's node reads unmuted"
 
     def _teardown_mux(self) -> str:
         if self.baseline_mux is None:
@@ -1083,6 +1327,23 @@ def analyse_pair(tap: str, left: tuple[int, int], right: tuple[int, int], pair: 
         mic_clips=clip_count(mic_window),
         ref_clips=clip_count(ref_window),
     )
+
+
+def write_programme(path: Path, seconds: float, *, amplitude: float,
+                    lead_seconds: float, tail_seconds: float) -> Path:
+    """The music-like programme (analysis.stereo_programme), the same on both
+    channels, at the loudness uniform noise of `amplitude` has, between
+    `lead_seconds` and `tail_seconds` of digital silence."""
+    level_db = 20.0 * math.log10(max(amplitude, 1e-6) / math.sqrt(3.0))
+    programme = stereo_programme(seconds, PLAYBACK_RATE, 0.0, level_db=level_db)
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(2)
+        handle.setsampwidth(2)
+        handle.setframerate(PLAYBACK_RATE)
+        handle.writeframes(bytes(int(lead_seconds * PLAYBACK_RATE) * 4))
+        handle.writeframes((programme * 32767.0).astype("<i2").tobytes())
+        handle.writeframes(bytes(int(tail_seconds * PLAYBACK_RATE) * 4))
+    return path
 
 
 def xvf_values(command: str, output: str | None) -> list[str] | None:
@@ -1244,6 +1505,8 @@ def render_text(report: TuneReport) -> str:
                   _PAIR_HEADER, _render_pair(report.levels)]
     lines += _render_recommendation(report)
     lines += _render_verify(report.verify)
+    lines += _render_reference(report.reference)
+    lines += _render_headrooms(report.headrooms)
     if report.skipped:
         lines += ["", "== skipped =="] + [f"{phase}: {reason}" for phase, reason in report.skipped.items()]
     if report.restore:
@@ -1365,6 +1628,64 @@ def _render_verify(verify: VerifyResult | None) -> list[str]:
     if verify.converged is not None:
         lines.append(f"{CONVERGED} {verify.converged} (latched; supporting evidence only)")
     return lines
+
+
+def _render_reference(reference: ReferenceResult | None) -> list[str]:
+    if reference is None:
+        return []
+    lines = ["", "== reference == (the processed output while the programme plays, as deployed and "
+                 "with the reference withheld)"]
+    taps = reference.taps
+    lines.append(f"recorded from {reference.source}"
+                 + (f", mux ({taps[0][0]},{taps[0][1]}) / ({taps[1][0]},{taps[1][1]})" if taps else "")
+                 + "; withheld by muting the reference sink's node, "
+                 + ("which held" if reference.withheld else "which did NOT hold"))
+    comparison = reference.comparison
+    if comparison is None:
+        return lines
+    span = f"{comparison.window[0]:g}-{comparison.window[1]:g} s"
+    tapped = comparison.with_reference.tap_db is not None
+    lines.append(f"  {'':<18} {'floor':>7} {span:>10} {'peak':>7}" + (f" {'ref tap':>8}" if tapped else ""))
+    for label, take in (("with reference", comparison.with_reference),
+                        ("reference withheld", comparison.without_reference)):
+        lines.append(f"  {label:<18} {take.floor_db:>7.1f} {take.level_db:>10.1f} {take.peak_db:>7.1f}"
+                     + (f" {take.tap_db:>8.1f}" if take.tap_db is not None else ""))
+    worth = (f"takes {comparison.removed_db:.1f} dB off" if comparison.removed_db >= 0
+             else f"adds {-comparison.removed_db:.1f} dB to")
+    lines.append(f"  the reference {worth} the echo, which stood "
+                 f"{comparison.rise_db:.1f} dB over the quiet without it")
+    for window in comparison.windows:
+        span = f"{window.start_s:g}-{window.end_s:g} s"
+        lines.append(f"  {span:<10} with {window.with_db:6.1f}  withheld {window.without_db:6.1f}  "
+                     f"removed {window.removed_db:5.1f}")
+    if comparison.octaves:
+        lines.append("  removed per octave (Hz): " + "  ".join(
+            f"{band.low_hz}: {band.removed_db:.1f}" for band in comparison.octaves))
+    return lines
+
+
+def _render_headrooms(trials: list[HeadroomTrial]) -> list[str]:
+    if not trials:
+        return []
+    lines = ["", "== headrooms == (the reference check at other output headrooms, 48 kHz frames; "
+                 "more headroom moves the reference earlier against the echo)",
+             f"  {'headroom':>8} {'reads':>6} {'pcm delay':>9} {'with':>7} {'withheld':>8} {'removed':>7}  "
+             "removed per octave (Hz)"]
+    for trial in trials:
+        comparison = trial.reference.comparison if trial.reference else None
+        head = (f"  {trial.frames:>8} {_shown(trial.applied):>6} {_shown(trial.output_delay_frames):>9}")
+        if comparison is None:
+            lines.append(f"{head} {trial.error or 'no comparison'}")
+            continue
+        octaves = "  ".join(f"{band.low_hz}: {band.removed_db:.1f}" for band in comparison.octaves)
+        lines.append(f"{head} {comparison.with_reference.level_db:>7.1f} "
+                     f"{comparison.without_reference.level_db:>8.1f} {comparison.removed_db:>7.1f}  {octaves}"
+                     + ("  (deployed)" if trial.deployed else ""))
+    return lines
+
+
+def _shown(value: int | None) -> str:
+    return "-" if value is None else str(value)
 
 
 def render_snippet(report: TuneReport) -> str:

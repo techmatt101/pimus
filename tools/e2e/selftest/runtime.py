@@ -118,6 +118,21 @@ class Runtime:
         result = self.user_run("pw-cli", "s", str(node_id), "Props", f"{{ params = [ {pairs} ] }}")
         return result.returncode == 0
 
+    def pw_cli_set_node_mute(self, node_id: int, muted: bool) -> bool:
+        """A sink's own mute, beside the one on its card's port that pactl
+        reads and writes: silence that nothing pactl lists shows, so the
+        audio manager, which pins the reference sink unmuted, leaves it be
+        (docs/troubleshooting.md, "No sound at all, and everything reads
+        unmuted"). Gone with the node, like every run-time parameter."""
+        value = "true" if muted else "false"
+        result = self.user_run("pw-cli", "set-param", str(node_id), "Props", f"{{ mute: {value} }}")
+        # pw-cli exits 0 whether or not the node took the object.
+        return result.returncode == 0 and "Error:" not in f"{result.stdout}\n{result.stderr}"
+
+    def pw_cli_node_muted(self, node_id: int) -> bool | None:
+        result = self.user_run("pw-cli", "enum-params", str(node_id), "Props")
+        return node_mute(result.stdout) if result.returncode == 0 else None
+
     # Files the daemons publish.
 
     def read_json(self, path: Path) -> dict[str, Any] | None:
@@ -255,6 +270,18 @@ class Runtime:
             except ValueError:
                 continue
         return min(levels) if levels else None
+
+
+def node_mute(listing: str) -> bool | None:
+    """The mute in `pw-cli enum-params <id> Props`: the line after the key
+    ending `Props:mute` reads `Bool true` or `Bool false`."""
+    lines = listing.splitlines()
+    for index, line in enumerate(lines[:-1]):
+        if re.search(r"Props:mute\b", line):
+            words = lines[index + 1].split()
+            if len(words) >= 2 and words[0] == "Bool":
+                return words[1] == "true"
+    return None
 
 
 def _key_values(text: str, separator: str) -> dict[str, str]:

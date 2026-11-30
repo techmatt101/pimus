@@ -30,6 +30,8 @@ if TYPE_CHECKING or NUMPY:
 
 OUTPUT_SINK = "alsa_output.platform-soc_sound.stereo-fallback"
 REFERENCE_SINK = "alsa_output.usb-Seeed_Studio_reSpeaker_XVF3800_4-Mic_Array-00.analog-stereo"
+LITE_SINK = "alsa_output.usb-Seeed_Studio_ReSpeaker_Lite_0000000001-00.analog-stereo"
+REFERENCE_NODE = 70
 
 OFFICE: dict[str, Any] = {
     "service_user": "smartamp",
@@ -99,6 +101,16 @@ class FakeArray(Runtime):
         self.rebooted = False
         # How many recordings from now catch the reference still moving.
         self.unsettled = 0
+        array = config.respeaker
+        self.host_control = bool(array and array.host_control)
+        self.reference_sink = REFERENCE_SINK if self.host_control else LITE_SINK
+        # The reference sink's own node mute, which pactl shows nothing of.
+        self.node_muted = False
+        self.mute_holds = True
+        # Whether the canceller makes any use of the reference it is sent,
+        # and the least output headroom it arrives early enough at.
+        self.cancels = True
+        self.cancels_from = 0
 
     def unit_active(self, unit: str) -> bool:
         return self.active.get(unit, False)
@@ -169,9 +181,19 @@ class FakeArray(Runtime):
     def pw_dump(self) -> list[dict[str, Any]]:
         return [
             {"id": 55, "info": {"props": {"node.name": OUTPUT_SINK, "api.alsa.headroom": self.headroom}}},
-            {"id": 70, "info": {"props": {"node.name": REFERENCE_SINK, "api.alsa.period-size": 64,
-                                          "api.alsa.headroom": 0}}},
+            {"id": REFERENCE_NODE, "info": {"props": {"node.name": self.reference_sink,
+                                                      "api.alsa.period-size": 64, "api.alsa.headroom": 0}}},
         ]
+
+    def pw_cli_set_node_mute(self, node_id: int, muted: bool) -> bool:
+        self.log.append(("node-mute", str(node_id), str(muted)))
+        if node_id != REFERENCE_NODE:
+            return False
+        self.node_muted = muted and self.mute_holds
+        return True
+
+    def pw_cli_node_muted(self, node_id: int) -> bool | None:
+        return self.node_muted if node_id == REFERENCE_NODE else None
 
     def pw_cli_set_props(self, node_id: int, params: dict[str, int]) -> bool:
         self.log.append(("pw-cli", str(node_id), json.dumps(params)))
@@ -185,8 +207,9 @@ class FakeArray(Runtime):
         listings: dict[str, list[dict[str, Any]]] = {
             "sinks": [
                 {"index": 1, "name": OUTPUT_SINK, "properties": {"api.alsa.card.name": "snd_rpi_hifiberry_dacplus"}},
-                {"index": 2, "name": REFERENCE_SINK,
-                 "properties": {"device.product.name": "reSpeaker XVF3800 4-Mic Array"}},
+                {"index": 2, "name": self.reference_sink,
+                 "properties": {"device.product.name": "reSpeaker XVF3800 4-Mic Array"
+                                if self.host_control else "ReSpeaker Lite"}},
             ],
             "sink-inputs": [{"index": 9, "sink": 2, "properties": {"media.name": "SmartAmp.aec"}}],
             "sources": [{"name": "smartamp_voice_input"}, {"name": "smartamp_voice_capture"}],
@@ -211,7 +234,16 @@ class FakeArray(Runtime):
         room = generator.normal(0.0, 1.0, total)
         left, right = self.mux["AUDIO_MGR_OP_L"], self.mux["AUDIO_MGR_OP_R"]
         shift = int(self.registers["AUDIO_MGR_SYS_DELAY"]) - 184 - (self.headroom - 1920) // 3
-        if left[0] == tune.ASR or right[0] == tune.ASR:
+        if not self.host_control or (left, right) == tune.REFERENCE_TAPS:
+            # The reference check: what the assistant hears, 17 dB quieter
+            # for a reference the canceller uses, and on an array with a mux
+            # the reference itself beside it. A Lite sends the processed
+            # output on both channels.
+            cancelled = self.cancels and not self.node_muted and self.headroom >= self.cancels_from
+            processed = reference * counts(-62.0 if cancelled else -45.0) + room * counts(-75.0)
+            tap = reference * (0.0 if self.node_muted else counts(-29.0))
+            channels = (processed, tap if self.host_control else processed)
+        elif left[0] == tune.ASR or right[0] == tune.ASR:
             mic = reference * counts(-41.0) + room * counts(-75.0)
             residual = np.where(np.arange(total) >= start + rate, 0.0, 1.0) * reference * counts(-50.0)
             channels = (mic, residual + room * counts(-82.0))
@@ -275,6 +307,7 @@ class Harness:
                 mock.patch.object(tune, "record", side_effect=recorder), \
                 mock.patch.object(tune, "Player", FakePlayer), \
                 mock.patch.object(tune, "write_noise", side_effect=fake_noise), \
+                mock.patch.object(tune, "write_programme", side_effect=fake_noise), \
                 mock.patch.object(session.control, "command", side_effect=self.command), \
                 mock.patch.object(session.control, "wait_for", return_value={"event": "state"}), \
                 mock.patch.object(session.control, "connect"), \
@@ -313,6 +346,47 @@ class LagTests(unittest.TestCase):
         found = analysis.onset(signal, 16000, 5.5, 7.5)
         self.assertTrue(found.found)
         self.assertAlmostEqual(found.index / 16000, 6.0, delta=0.05)
+
+
+@needs_numpy
+class ReferenceComparisonTests(unittest.TestCase):
+    def take(self, echo_db: float, seed: int) -> Any:
+        rate = 16000
+        generator = np.random.default_rng(seed)
+        total = rate * 28
+        signal = generator.normal(0.0, counts(-90.0), total)
+        start = rate * 6
+        beat = np.where((np.arange(rate * 20) % (rate // 2)) < rate // 4, 1.0, 0.4)
+        signal[start:start + rate * 20] += generator.uniform(-1.0, 1.0, rate * 20) * beat * counts(echo_db)
+        return signal
+
+    def test_the_difference_between_the_takes_is_what_the_reference_removes(self) -> None:
+        found = analysis.reference_comparison(
+            self.take(-60.0, 1), self.take(-42.0, 2), 16000, 6.0, (10.0, 19.5), [(0.0, 5.0), (15.0, 19.5)])
+        self.assertTrue(found.onset_found)
+        self.assertAlmostEqual(found.onset_s, 6.0, delta=0.1)
+        self.assertAlmostEqual(found.removed_db, 18.0, delta=1.0)
+        self.assertGreater(found.rise_db, 20.0)
+        self.assertAlmostEqual(found.with_reference.floor_db, found.without_reference.floor_db, delta=1.0)
+        self.assertEqual(len(found.windows), 2)
+        self.assertAlmostEqual(found.windows[1].removed_db, 18.0, delta=1.0)
+        for band in found.octaves[2:]:
+            self.assertAlmostEqual(band.removed_db, 18.0, delta=2.5)
+        self.assertIsNone(found.with_reference.tap_db)
+
+    def test_node_mute_is_read_from_pw_cli(self) -> None:
+        from selftest.runtime import node_mute
+
+        listing = ("  Object: size 600, type Spa:Pod:Object:Param:Props (262146), id Spa:Enum:ParamId:Props (2)\n"
+                   "    Prop: key Spa:Pod:Object:Param:Props:volume (65539), flags 00000000\n"
+                   "      Float 1.000000\n"
+                   "    Prop: key Spa:Pod:Object:Param:Props:mute (65540), flags 00000000\n"
+                   "      Bool {}\n"
+                   "    Prop: key Spa:Pod:Object:Param:Props:softMute (65551), flags 00000000\n"
+                   "      Bool false\n")
+        self.assertIs(node_mute(listing.format("true")), True)
+        self.assertIs(node_mute(listing.format("false")), False)
+        self.assertIsNone(node_mute("Error: \"enum-params <object-id> <param-id>\""))
 
 
 @needs_numpy
@@ -428,7 +502,8 @@ class TuningRunTests(unittest.TestCase):
         assert report.recommendation is not None and report.recommendation.delay is not None
         self.assertTrue(report.recommendation.delay.kept)
         delay_takes = [entry for entry in harness.array.log
-                       if entry[0] == "record" and entry[2] == str((tune.FAR_END_DELAYED, 0))]
+                       if entry[0] == "record" and entry[1].startswith(f"({tune.MIC_AMPLIFIED},")
+                       and entry[2] == str((tune.FAR_END_DELAYED, 0))]
         self.assertEqual(len(delay_takes), len(tune.MICS) + 1)
 
     def test_a_reference_that_never_settles_recommends_nothing_from_it(self) -> None:
@@ -467,7 +542,9 @@ class TuningRunTests(unittest.TestCase):
         harness.run()
         log = harness.array.log
         recordings = [index for index, entry in enumerate(log) if entry[0] == "record"]
-        self.assertEqual(len(recordings), 8)
+        # Four microphones, the pre-delay pair, the levels, the verify's lag
+        # and cancellation, and the reference check's two takes.
+        self.assertEqual(len(recordings), 10)
         for index in recordings:
             following = [entry for entry in log[index + 1:] if entry[0] == "write"][:2]
             self.assertEqual(following, [("write", "AUDIO_MGR_OP_L", "8", "0"),
@@ -511,12 +588,105 @@ class TuningRunTests(unittest.TestCase):
     def test_a_lite_measures_only_what_it_can(self) -> None:
         harness = Harness(LITE)
         report = harness.run()
+        self.assertEqual(report.errors, [])
         self.assertFalse(any(entry[0] == "write" for entry in harness.array.log))
         self.assertIn("no control interface", report.skipped["delay"])
-        self.assertIsNotNone(report.verify and report.verify.cancellation)
+        # Both its channels are the processed output, so there is no
+        # suppression to read off the device; the reference check stands in.
+        self.assertIn("no raw microphone", report.skipped["verify"])
+        self.assertIsNone(report.verify)
+        reference = report.reference
+        assert reference is not None and reference.comparison is not None
+        self.assertEqual(reference.source, "smartamp_voice_capture")
+        self.assertIsNone(reference.taps)
+        self.assertAlmostEqual(reference.comparison.removed_db, 17.0, delta=1.0)
+        self.assertIsNone(reference.comparison.with_reference.tap_db)
         snippet = tune.render_snippet(report)
         self.assertNotIn("respeaker_sys_delay_samples", snippet)
         self.assertIn("smartamp_output_headroom_frames: 1920", snippet)
+
+    def test_the_reference_is_withheld_for_one_take_and_given_back(self) -> None:
+        harness = Harness(OFFICE)
+        report = harness.run()
+        self.assertEqual(report.errors, [])
+        reference = report.reference
+        assert reference is not None and reference.comparison is not None
+        comparison = reference.comparison
+        self.assertTrue(reference.withheld)
+        self.assertEqual(reference.taps, tune.REFERENCE_TAPS)
+        self.assertEqual(reference.source, "smartamp_voice_input")
+        self.assertAlmostEqual(comparison.removed_db, 17.0, delta=1.0)
+        self.assertGreater(comparison.rise_db, 25.0)
+        # The chip's own tap shows the reference there, then gone.
+        assert comparison.with_reference.tap_db is not None and comparison.without_reference.tap_db is not None
+        self.assertGreater(comparison.with_reference.tap_db - comparison.without_reference.tap_db, 60.0)
+        mutes = [entry for entry in harness.array.log if entry[0] == "node-mute"]
+        self.assertEqual([entry[2] for entry in mutes][:2], ["True", "False"])
+        self.assertFalse(harness.array.node_muted)
+        self.assertEqual(harness.array.mux, BASELINE_MUX)
+        self.assertIn(tune.Step("reference", True, "the reference sink's node reads unmuted"), report.restore)
+        text = report.render_text()
+        self.assertIn("== reference ==", text)
+        self.assertRegex(text, r"the reference takes 1[67]\.\d dB off the echo")
+        json.dumps(report.to_json())
+
+    def test_a_canceller_that_ignores_its_reference_is_named(self) -> None:
+        harness = Harness(LITE)
+        harness.array.cancels = False
+        report = harness.run()
+        reference = report.reference
+        assert reference is not None and reference.comparison is not None
+        self.assertAlmostEqual(reference.comparison.removed_db, 0.0, delta=1.0)
+        self.assertTrue(any("not making use of it" in note for note in report.notes))
+
+    def test_a_reference_that_makes_the_output_louder_is_named(self) -> None:
+        harness = Harness(LITE)
+        report = harness.run()
+        reference = report.reference
+        assert reference is not None and reference.comparison is not None
+        comparison = reference.comparison
+        swapped = tune.replace(comparison, removed_db=-comparison.removed_db)
+        tuner = tune.Tuner(harness.session, harness.options)
+        self.assertTrue(tuner._judge_reference("reference", swapped))  # pyright: ignore[reportPrivateUsage]
+        self.assertTrue(any("louder with the reference" in note for note in tuner.report.notes))
+        text = "\n".join(tune._render_reference(  # pyright: ignore[reportPrivateUsage]
+            tune.ReferenceResult(reference.source, None, True, swapped)))
+        self.assertRegex(text, r"the reference adds 1[67]\.\d dB to the echo")
+
+    def test_the_reference_check_is_repeated_at_each_headroom_and_the_rule_put_back(self) -> None:
+        harness = Harness(LITE, tune.TuneOptions(headrooms=(480, 1920, 3840)))
+        harness.array.cancels_from = 3840
+        report = harness.run()
+        self.assertEqual(report.errors, [])
+        removed = {trial.frames: trial.reference.comparison.removed_db
+                   for trial in report.headrooms if trial.reference and trial.reference.comparison}
+        self.assertEqual(sorted(removed), [480, 1920, 3840])
+        self.assertAlmostEqual(removed[480], 0.0, delta=1.0)
+        self.assertAlmostEqual(removed[1920], 0.0, delta=1.0)
+        self.assertAlmostEqual(removed[3840], 17.0, delta=1.0)
+        deployed = [trial for trial in report.headrooms if trial.deployed]
+        self.assertEqual([trial.frames for trial in deployed], [1920])
+        self.assertIs(deployed[0].reference, report.reference)
+        self.assertEqual([trial.applied for trial in report.headrooms], [480, 1920, 3840])
+        # Two trials, so four more takes than the deployed check's two.
+        self.assertEqual(len([entry for entry in harness.array.log if entry[0] == "record"]), 6)
+        self.assertIn(("systemctl", "restart", "user@1001.service"), harness.array.log)
+        self.assertEqual(harness.array.headroom, 1920)
+        self.assertFalse(harness.array.node_muted)
+        text = report.render_text()
+        self.assertIn("== headrooms ==", text)
+        self.assertIn("(deployed)", text)
+        self.assertTrue(any("headroom 480: having the reference took only" in note for note in report.notes))
+        json.dumps(report.to_json())
+
+    def test_a_mute_that_does_not_hold_is_an_error_not_a_result(self) -> None:
+        harness = Harness(LITE)
+        harness.array.mute_holds = False
+        report = harness.run()
+        self.assertTrue(any(step.name == "reference" for step in report.errors))
+        self.assertIsNone(report.reference)
+        self.assertNotIn("== reference ==", report.render_text())
+        self.assertFalse(harness.array.node_muted)
 
     def test_a_unit_without_an_array_is_refused_untouched(self) -> None:
         harness = Harness({**OFFICE, "respeaker": None})

@@ -202,9 +202,11 @@ smartamp_respeaker_boards:
     usb_vendor_id: "2886"
     usb_product_id: "0019"
     match: "ReSpeaker.?Lite|2886.*0019"
-    # The USB firmware's channel 0 is the processed output (echo cancellation,
-    # interference cancellation, noise suppression, gain control); channel 1 is
-    # one raw microphone. See docs/respeaker-lite.md.
+    # The USB firmware puts the same processed output (echo cancellation,
+    # interference cancellation, noise suppression, gain control) on both
+    # capture channels, so either would do; there is no raw microphone, whatever
+    # Seeed's forum says (recorded on office-amp, v2.0.7). See
+    # docs/respeaker-lite.md.
     asr_channel: 0
     # One WS2812 LED that the USB firmware releases at boot (v2.0.6 and later)
     # and no vendor-control interface over USB, so nothing on the Pi can drive

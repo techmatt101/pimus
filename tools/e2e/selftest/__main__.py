@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
                       help="leave the recommended registers in place until the array next enumerates")
     tune.add_argument("--force", dest="tune_force", action="store_true",
                       help="tune even while something is playing")
+    tune.add_argument("--headrooms", default=None,
+                      help="comma-separated output headrooms, in 48 kHz frames, to repeat the reference check at")
     listen = subparsers.add_parser(
         "listen", help="measure speech from a second loudspeaker over the amp's music (as loud as its plan)")
     listen.add_argument("--plan", type=Path, required=True,
@@ -110,10 +112,18 @@ def _names(value: str) -> set[str]:
     return {name.strip() for name in value.split(",") if name.strip()}
 
 
+def _names_in_order(value: str) -> list[str]:
+    names: list[str] = []
+    for name in value.split(","):
+        if name.strip() and name.strip() not in names:
+            names.append(name.strip())
+    return names
+
+
 def _tune_options(parser: argparse.ArgumentParser, args: argparse.Namespace,
                   force: bool) -> TuneOptions:
     # Tuning is the one mode that needs numpy, so the tiers never import it.
-    from .tune import DEFAULT_AMPLITUDE, DEFAULT_LEVEL, MICS, TuneOptions
+    from .tune import DEFAULT_AMPLITUDE, DEFAULT_LEVEL, MAX_HEADROOM_FRAMES, MICS, TuneOptions
 
     level = DEFAULT_LEVEL if args.tune_level is None else int(args.tune_level)
     amplitude = DEFAULT_AMPLITUDE if args.amplitude is None else float(args.amplitude)
@@ -129,8 +139,17 @@ def _tune_options(parser: argparse.ArgumentParser, args: argparse.Namespace,
             parser.error(f"--mics takes microphone numbers, not {args.mics!r}")
     if not mics or any(mic not in MICS for mic in mics):
         parser.error(f"--mics takes some of {','.join(str(mic) for mic in MICS)}")
+    headrooms: tuple[int, ...] = ()
+    if args.headrooms is not None:
+        try:
+            headrooms = tuple(int(frames) for frames in _names_in_order(str(args.headrooms)))
+        except ValueError:
+            parser.error(f"--headrooms takes frame counts, not {args.headrooms!r}")
+        if not headrooms or any(not 0 <= frames <= MAX_HEADROOM_FRAMES for frames in headrooms):
+            parser.error(f"--headrooms takes frame counts from 0 to {MAX_HEADROOM_FRAMES}")
     return TuneOptions(level=level, amplitude=amplitude, mics=mics,
-                       skip_verify=bool(args.skip_verify), apply=bool(args.apply), force=force)
+                       skip_verify=bool(args.skip_verify), apply=bool(args.apply), force=force,
+                       headrooms=headrooms)
 
 
 def _run(session: Session, report: Report, *, as_json: bool) -> int:

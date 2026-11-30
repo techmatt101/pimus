@@ -53,7 +53,7 @@ against every unit unless `LIMIT` names one (`make tune`, `make listen` and
 `make firmware` refuse to run without exactly one). Do not run them unless the
 user asks for remote deployment or verification; provisioning can reboot a Pi,
 `make e2e` moves levels, plays sound, and with `--restart` or `--reboot`
-restarts daemons or the Pi, and `make tune` plays bursts of loud noise over five minutes, stops
+restarts daemons or the Pi, and `make tune` plays bursts of loud noise over six minutes, stops
 the controller and the voice assistant, and reboots the microphone array's
 DSP. `make listen` plays music from the amp and speech from a loudspeaker on
 this computer for about six minutes, and wakes the assistant on purpose.
@@ -828,14 +828,18 @@ the audio manager sends the reference to whichever sink matches, and the
 controller opens whichever USB ids it is given.
 
 - **ReSpeaker Lite** (`respeaker_board: lite`, `docs/respeaker-lite.md`): two
-  microphones, capture channel 0 processed and channel 1 raw, a stereo
+  microphones, the same processed output on both capture channels (no raw
+  microphone, so nothing on the device to measure its canceller against), a stereo
   playback endpoint that is the echo reference, 16 kHz, no host control over
   USB, and a WS2812 the USB firmware releases at boot. A Lite unit's
   `respeaker_led_enabled` is off, following its row — preflight refuses it
   on — and it gets no
   `xvf_host`, no ring, and no listening ripples. Do not add a Lite LED driver
   or DSP reader; there is no interface to build one on. Its firmware is
-  pinned, checked, and flashed like the XVF3800's, with no tuning to follow.
+  pinned, checked, and flashed like the XVF3800's, with no tuning to follow:
+  `make tune` on a Lite is only the reference check, the processed output
+  with the reference and with it withheld, which is the one way its canceller
+  can be measured from the Pi.
 - **ReSpeaker XVF3800** (`respeaker_board: xvf3800`):
   `docs/xvf3800.md` is the guide — the pipeline, what the Pi sees, which module
   owns each part, the AEC health check, the measurement traps, the wake-word

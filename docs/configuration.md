@@ -552,8 +552,8 @@ can drive and off on a Lite, which has none, and preflight refuses a unit that t
 [respeaker-lite](respeaker-lite.md).
 
 Either array's USB capture channels are separate DSP outputs, not a stereo pair. On the XVF3800 channel 0 is the
-Conference stream (tuned for human listeners) and channel 1 the ASR stream (tuned for recognition); on the Lite channel
-0 is the processed output and channel 1 a raw microphone. `smartamp_voice_capture_channel` (defaulting to the array's
+Conference stream (tuned for human listeners) and channel 1 the ASR stream (tuned for recognition); on the Lite both
+channels carry the same processed output, and channel 0 is the one taken. `smartamp_voice_capture_channel` (defaulting to the array's
 ASR channel) names the channel a PipeWire loopback drop-in lifts into the mono `smartamp_voice_capture_name` source
 that becomes the default; set it to `null` to capture the device unmapped (a genuinely mono microphone), in which case
 the array's own node, renamed to `smartamp_voice_input_name`, is the default instead. The voice assistant's capture is

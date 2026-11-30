@@ -3,8 +3,8 @@
 #
 # The array's USB capture is a set of DSP outputs, not a stereo pair - on the
 # XVF3800 channel 0 is the Conference stream and channel 1 the ASR stream the
-# wake word must hear; on the ReSpeaker Lite channel 0 is the processed output
-# and channel 1 a raw microphone. Recording the device in mono would downmix
+# wake word must hear; on the ReSpeaker Lite both channels carry the same
+# processed output. Recording the device in mono would downmix
 # them, so this loopback captures exactly one channel and publishes it as a
 # mono source that outranks every other for the default the assistant resolves.
 #

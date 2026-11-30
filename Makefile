@@ -145,9 +145,10 @@ e2e: ## Run the hardware self-test on the Pi and the checks driven from here
 
 # Measures the echo canceller inside one amp's microphone array and prints the
 # host_vars values that place and scale its reference: the DSP's delay and
-# gain registers and the amplifier's output headroom (docs/e2e.md). It plays
-# bursts of loud noise over about five minutes and reboots the array's DSP,
-# so it refuses to run without LIMIT naming one unit. Extra flags go in TUNE_ARGS, e.g.
+# gain registers and the amplifier's output headroom (docs/e2e.md), then what
+# the canceller does with its reference, which is all a ReSpeaker Lite's run
+# is. It plays bursts of loud noise over about six minutes and reboots the
+# array's DSP, so it refuses to run without LIMIT naming one unit. Extra flags go in TUNE_ARGS, e.g.
 # TUNE_ARGS="--skip-verify" or TUNE_ARGS="--apply".
 TUNE_ARGS ?=
 tune: ## Measure one amp's echo canceller and recommend its tuning (loud; LIMIT=<unit> required)

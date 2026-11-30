@@ -2,7 +2,8 @@
 
 The tool records two of the array's internal signals at once by pointing its
 output mux at them - a microphone and the reference, or a microphone and the
-ASR output - and everything it concludes is worked out here, with no I/O, so
+ASR output - and, on any array, the processed output with the reference and
+with it withheld. Everything it concludes is worked out here, with no I/O, so
 it can be checked against synthetic signals. These are the routines the
 October 2026 campaign on office-amp settled the inventory values with,
 translated as they were: samples stay in 16-bit counts, as the campaign's
@@ -326,6 +327,124 @@ def octave_suppression(mic: Signal, residual: Signal, rate: int, onset_index: in
                       for power in (loud_mic, loud_residual, quiet_mic, quiet_residual))
         bands.append(OctaveBand(low, 2 * low, a, b, a - c, b - d, (a - c) - (b - d)))
     return bands
+
+
+# The reference check reads the programme a beat at a time: it pulses twice a
+# second, so a half-second frame holds one whole pulse wherever it starts.
+REFERENCE_FRAME_SECONDS = 0.5
+
+
+@dataclass(frozen=True)
+class ReferenceTake:
+    """The processed output over one playing of the programme: the floor
+    before it, and its level and peak over the window the comparison is read
+    from, as medians of half-second frames. `tap_*` are the DSP's own
+    reference tap over the same two spans, on an array that has one."""
+
+    floor_db: float
+    level_db: float
+    peak_db: float
+    tap_floor_db: float | None
+    tap_db: float | None
+
+
+@dataclass(frozen=True)
+class ReferenceWindow:
+    start_s: float
+    end_s: float
+    with_db: float
+    without_db: float
+    removed_db: float
+
+
+@dataclass(frozen=True)
+class ReferenceBand:
+    low_hz: int
+    high_hz: int
+    with_db: float
+    without_db: float
+    removed_db: float
+
+
+@dataclass(frozen=True)
+class ReferenceComparison:
+    """The same programme recorded twice off the processed output, once with
+    the far-end reference reaching the canceller and once with it withheld.
+    `rise_db` is how far the echo stood over the quiet with nothing
+    cancelling it, which is all the room the comparison has; `removed_db` is
+    what having the reference took off it."""
+
+    onset_s: float
+    onset_found: bool
+    window: tuple[float, float]
+    with_reference: ReferenceTake
+    without_reference: ReferenceTake
+    rise_db: float
+    removed_db: float
+    windows: list[ReferenceWindow]
+    octaves: list[ReferenceBand]
+
+
+def reference_comparison(with_reference: Signal, without_reference: Signal, rate: int,
+                         expected_onset_s: float, window: tuple[float, float],
+                         spans: list[tuple[float, float]], *,
+                         with_tap: Signal | None = None,
+                         without_tap: Signal | None = None) -> ReferenceComparison:
+    """What the reference is worth to the canceller. Both takes follow the
+    same timed procedure, so one onset serves both: the one found where the
+    echo is plainest, in the take with nothing cancelling it. Everything else
+    the array does to its output - beamforming, noise suppression, gain
+    control - is in both takes alike; the gain control turns up whatever is
+    left, so the difference understates the canceller, and a gain control
+    that levels its output can hide it altogether. The octaves still show
+    whether the two takes differ."""
+    found = onset(without_reference, rate, expected_onset_s - 0.5, expected_onset_s + 1.5)
+    at = found.index / rate
+
+    def level(signal: Signal, start_s: float, end_s: float) -> float:
+        return median_db(frame_rms_db(_window(signal, rate, start_s, end_s), rate, REFERENCE_FRAME_SECONDS))
+
+    def take(processed: Signal, tap: Signal | None) -> ReferenceTake:
+        loud = (at + window[0], at + window[1])
+        quiet = (1.0, at - 0.5)
+        return ReferenceTake(
+            floor_db=level(processed, *quiet),
+            level_db=level(processed, *loud),
+            peak_db=peak_db(_window(processed, rate, *loud)),
+            tap_floor_db=level(tap, *quiet) if tap is not None else None,
+            tap_db=level(tap, *loud) if tap is not None else None,
+        )
+
+    with_take, without_take = take(with_reference, with_tap), take(without_reference, without_tap)
+    windows: list[ReferenceWindow] = []
+    for start, end in spans:
+        with_db = level(with_reference, at + start, at + end)
+        without_db = level(without_reference, at + start, at + end)
+        windows.append(ReferenceWindow(start, end, with_db, without_db, without_db - with_db))
+
+    frequencies = np.fft.rfftfreq(PSD_SIZE, 1.0 / rate)
+    with_power = _psd(_window(with_reference, rate, at + window[0], at + window[1]))
+    without_power = _psd(_window(without_reference, rate, at + window[0], at + window[1]))
+    # Counts squared through a Hann window, as octave_suppression leaves
+    # them: only the difference between the two takes means anything.
+    octaves: list[ReferenceBand] = []
+    for low in OCTAVES_HZ:
+        mask = (frequencies >= low) & (frequencies < 2 * low)
+        with_db, without_db = (10.0 * math.log10(float(np.sum(power[mask])) + 1e-12)
+                               for power in (with_power, without_power))
+        octaves.append(ReferenceBand(low, 2 * low, with_db, without_db, without_db - with_db))
+
+    return ReferenceComparison(
+        onset_s=at,
+        onset_found=found.found,
+        window=window,
+        with_reference=with_take,
+        without_reference=without_take,
+        rise_db=without_take.level_db - without_take.floor_db,
+        removed_db=without_take.level_db - with_take.level_db,
+        windows=windows,
+        octaves=octaves,
+    )
 
 
 @dataclass(frozen=True)
