@@ -319,6 +319,7 @@ node tools/e2e/src/listen.mjs --list-speakers                      # this comput
 make listen LIMIT=office-amp SPEAKER="External Headphones" LISTEN_ARGS="--only quiet"   # set the loudspeaker's volume
 make listen LIMIT=office-amp SPEAKER="External Headphones"         # the whole run
 make listen LIMIT=office-amp SPEAKER=3 LISTEN_ARGS="--levels 40,60,80 --music ~/Music/track.flac"
+make listen LIMIT=office-amp SPEAKER="External Headphones" LISTEN_ARGS="--ladder --tts elevenlabs"   # where waking stops
 ```
 
 Like `make tune` it is neither a tier nor a pass or a fail, and it takes one
@@ -334,10 +335,84 @@ tune` does the same before it stops the controller. On the Pi it is
 `sudo smartamp-selftest listen --plan <file>`, which needs numpy as `tune`
 does and refuses while something is playing.
 
+### The wake ladder
+
+`--ladder` is the run that answers "how loud can the music be before this amp
+stops hearing its name": the wake phrase six times in a quiet room, then over
+mono music and over stereo music at 20, 30, 40, 50 and 60% (`--levels` names
+other steps), eleven scenes over about twenty minutes. Read it as a table of
+wakes by level; the level at which a row drops from six of six is the amp's
+limit, and the decibels printed beside each phrase say how far it stood over
+what was left of the music where the assistant listens. Six phrases a scene is
+a small sample: a row of two or four of six is "about half", and two runs of
+it should agree before a difference between two rows is believed.
+
+```sh
+make listen LIMIT=office-amp SPEAKER="External Headphones" LISTEN_ARGS="--ladder --tts elevenlabs"
+make listen LIMIT=office-amp SPEAKER="External Headphones" LISTEN_ARGS="--scenes wake-quiet,wake-music --levels 40,50,60 --withhold-reference"
+```
+
+The second line is the same steps with the echo reference withheld
+(`--withhold-reference`): the reference sink's own node is muted for the run,
+as `make tune`'s reference check does it, so the canceller has nothing to
+cancel with while everything else the array does goes on. Set beside a run
+with the reference, it is what the canceller is worth in wakes and in
+decibels of speech over music, and it is the only such measure on a ReSpeaker
+Lite, whose levels cannot be trusted and which has no microphone before its
+canceller to compare with. The mute is read back around every scene, a scene
+it did not last through is marked, an array that re-enumerates is muted
+again before the next one, and the teardown gives the reference back and
+checks. On office-amp in November 2026 a Lite went from six of six to three
+of six at 40% without its reference
+([respeaker-lite](respeaker-lite.md#measured-on-office-amp-29-and-30-november-2026)).
+
+Before a ladder: the loudspeaker where a person would stand and awake, this
+computer's output volume where it was for the run it will be compared with
+(88 on office-amp's runs; the tool does not set it), and nothing else playing
+in the room.
+
+### Cold starts
+
+A scene over music measures the amp as it is a minute into playing, not as
+it is in the first seconds, and the two are different amps:
+
+- **The reference path settles.** When the graph has been idle the audio
+  manager has let the echo reference go, and the first music brings it back
+  on a buffer that overshoots: about 50 s to rest on office-amp, with the
+  reference *behind* the echo for the first eight
+  ([xvf3800](xvf3800.md#after-a-wake)).
+- **A ReSpeaker Lite fixes its delay on the first sound it is sent.** Its
+  firmware estimates the delay between reference and echo once after it is
+  powered and holds it until it is powered again
+  ([respeaker-lite](respeaker-lite.md#measured-on-office-amp-29-and-30-november-2026)),
+  and an amp that sleeps cuts the array's power, so the first music after a
+  wake is that estimate being made.
+- **The loudspeaker here sleeps too.** A powered loudspeaker left silent for
+  a few minutes swallows the first words that wake it. Each run plays it six
+  seconds of soft noise first, and a quiet scene reports a phrase that never
+  reached the microphone as not played; over music nothing can tell, so check
+  the loudspeaker's light before a long run and do not leave minutes between
+  runs.
+
+So the run checks before each scene with music whether the echo path is cold
+- the reference not flowing yet, or the array powered within the last two
+minutes - and if it is, plays the scene's music for 45 s before the usual
+fifteen and the recording. The report's first lines say how it found the path
+(`the array was powered 4 min ago; the echo reference was not flowing`), and
+the scenes list says which scene was warmed up. Nothing needs doing by hand.
+
+To measure the cold start itself, pass `--no-warm-up`: a cold scene is then
+recorded as it is, marked `COLD START` in the scenes list and noted, so its
+numbers are never mistaken for the amp's. Put the scene to be caught cold
+first among those with music, and let the amp go idle (three minutes with
+nothing playing) or to sleep and back before the run.
+
 **How it measures.** For the run the array's left capture channel, which
 nothing on the amp listens to, is pointed at microphone 0 before the echo
 canceller (mux category 3); the right stays the ASR output the assistant
-hears. Each scene is one recording of both. This computer renders six Harvard
+hears (a ReSpeaker Lite has no mux and no microphone before its canceller:
+both its channels are the processed output, the report says so, and its `mic`
+columns only repeat the `ASR` ones). Each scene is one recording of both. This computer renders six Harvard
 sentences in four voices onto one track, every utterance at the same level,
 and plays that same track in every scene. The Pi starts recording, prints
 `READY`, and this computer plays; the Pi then finds the track in the quiet
@@ -396,14 +471,22 @@ With a quiet wake scene in the run, each phrase over music is also compared
 with the quiet take of itself, and printed with how far it stood over what
 was left of the music where the assistant listens.
 
-**The voices** are macOS's by default. `--tts elevenlabs` uses ElevenLabs'
-instead, which sound like people and come in more accents: it picks up to
-eight of the account's English voices, British first and one each of the
-other accents it finds, or the ones `--voices` names (`--list-voices` shows
-what there is). It needs an API key in `ELEVENLABS_API_KEY` or
-`~/.elevenlabs-key`, never in this repository, and sends ElevenLabs the test
-phrases and nothing else. Every clip is kept in `tools/e2e/.cache/`, so a
-phrase is paid for once and is the same recording in every run.
+**The voices** are macOS's by default, rendered afresh by `say` each run.
+`--tts elevenlabs` uses ElevenLabs' instead, which sound like people and come
+in more accents, and whose clips are part of this repository
+(`tools/e2e/speech/elevenlabs/<voice>/<phrase>.mp3`): "Okay Nabu" and "Never
+mind." in eight premade voices, six of them British, one Irish and one
+Australian. A run that needs only those speaks with the same recordings on
+any computer and needs no account, which is what makes one ladder comparable
+with the next; prefer it for anything that will be compared later. A phrase
+or a voice the folder lacks is synthesised once and saved beside the others
+(commit it), which needs an API key in `ELEVENLABS_API_KEY` or
+`~/.elevenlabs-key`, never in this repository, and sends ElevenLabs that
+phrase and nothing else. With a key that may list voices it picks up to eight
+of the account's English ones, British first and one each of the other
+accents it finds, or the ones `--voices` names (`--list-voices` shows what
+there is). macOS's voices are not kept here: Apple licenses them for personal
+use on the computer that has them, not for publishing recordings of them.
 
 | Flag | Does |
 | --- | --- |
@@ -412,7 +495,10 @@ phrase is paid for once and is the same recording in every run.
 | `--width 0.5` | The synthetic stereo programme's side level against its mid, 0 to 1. |
 | `--music <file>` | A real track in place of the synthetic stereo programme. |
 | `--only quiet\|speech\|wake\|wake-music` | One quiet scene (to set the loudspeaker's volume), the speech scenes, the wake scenes, or only the wake scenes over music. |
-| `--scenes quiet,stereo,wake-quiet,wake-music` | The scenes to run, in order, from `quiet`, `quiet-again`, `mono`, `stereo`, `wake-quiet` and `wake-music`; the ones with music once per level. |
+| `--scenes quiet,stereo,wake-quiet,wake-music` | The scenes to run, in order, from `quiet`, `quiet-again`, `mono`, `stereo`, `wake-quiet`, `wake-mono` and `wake-music`; the ones with music once per level. |
+| `--ladder` | The wake ladder above: `wake-quiet`, then `wake-mono` and `wake-music` at 20, 30, 40, 50 and 60%, or at `--levels`. |
+| `--withhold-reference` | Hold the echo reference back from the array for the whole run, and give it back at the end. |
+| `--no-warm-up` | Record a scene whose music starts a cold echo path as it is, marked cold, where the run would otherwise play 45 s of the music first. |
 | `--voices Daniel,Karen` | The `say` voices to rotate through; four of the usual English ones by default. |
 | `--wake "Okay Nabu"`, `--wakes 6` | The phrase, and how many times. |
 | `--follow "Never mind."` | What is said after each wake phrase. Keep it to something that changes nothing in the house. |

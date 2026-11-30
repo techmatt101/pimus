@@ -9,7 +9,9 @@
 //
 //   node tools/e2e/src/listen.mjs --limit office-amp --speaker "External Headphones"
 //     [--levels 40,60] [--width 0.5] [--music song.flac]
-//     [--only quiet|speech|wake|wake-music] [--scenes quiet,stereo,wake-music]
+//     [--ladder] [--only quiet|speech|wake|wake-music]
+//     [--scenes quiet,stereo,wake-quiet,wake-mono,wake-music]
+//     [--withhold-reference] [--no-warm-up]
 //     [--voices Daniel,Samantha] [--wake "Okay Nabu"] [--wakes 6] [--follow "Never mind."]
 //     [--tts elevenlabs] [--list-voices]
 //     [--left 7,2] [--right 7,2] [--set AEC_ASROUTONOFF=0] [--working-copy]
@@ -18,12 +20,13 @@
 // Needs macOS (say, and ffmpeg for playing to a chosen output: brew install
 // ffmpeg), ssh as the inventory's ansible_user with passwordless sudo, and a
 // unit provisioned since the tool was added. --tts elevenlabs speaks with
-// ElevenLabs' voices instead of macOS's, which needs an API key in
-// ELEVENLABS_API_KEY or ~/.elevenlabs-key and sends them the test phrases
-// and nothing else. Nothing here is deployed; see docs/e2e.md.
+// ElevenLabs' voices instead of macOS's: the clips this repository carries
+// (tools/e2e/speech/) need nothing, and a phrase or a voice it lacks needs an
+// API key in ELEVENLABS_API_KEY or ~/.elevenlabs-key, sends ElevenLabs that
+// phrase and nothing else, and is kept beside the others. Nothing here is
+// deployed; see docs/e2e.md.
 
 import {execFile, spawn} from 'node:child_process'
-import {createHash} from 'node:crypto'
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -56,10 +59,14 @@ const VOICE_COUNT = 4
 // of English accents, the listed ones first and British more than once.
 // Every clip is kept, so a phrase is paid for once and is the same recording
 // in every run, which is what lets one run's quiet take serve another's.
+// Without a key the voices are the premade ones below, whose clips for the
+// wake phrase and its follow-up are the ones kept here.
 const ELEVEN_API = 'https://api.elevenlabs.io'
 const ELEVEN_MODEL = 'eleven_multilingual_v2'
 const ELEVEN_KEY_FILE = path.join(os.homedir(), '.elevenlabs-key')
-const ELEVEN_CACHE = path.join(REPO, 'tools/e2e/.cache/elevenlabs')
+// The clips are part of this repository, so a run speaks with the same
+// recordings on any computer and needs no key for a phrase it already has.
+const ELEVEN_CLIPS = path.join(REPO, 'tools/e2e/speech/elevenlabs')
 const ELEVEN_ACCENTS = ['british', 'scottish', 'irish', 'welsh', 'australian', 'american', 'canadian', 'indian']
 const ELEVEN_VOICE_COUNT = 8
 const ELEVEN_PER_ACCENT = {british: 3}
@@ -100,15 +107,25 @@ const SPEAKER_WAKE_LEVEL = 0.05
 const SCENE_OVERHEAD_SECONDS = 6
 const MUSIC_LEAD_SECONDS = 16
 
+// What the Pi adds once, to the first scene whose music starts a cold echo
+// path (selftest/listen.py).
+const WARM_UP_SECONDS = 45
+
 // The scenes a run can be made of, for --scenes. The music ones are made
 // once per level.
-const SCENE_KINDS = ['quiet', 'quiet-again', 'mono', 'stereo', 'wake-quiet', 'wake-music']
+const SCENE_KINDS = ['quiet', 'quiet-again', 'mono', 'stereo', 'wake-quiet', 'wake-mono', 'wake-music']
+// --ladder: the wake phrase in a quiet room, then over mono and over stereo
+// music at each of these levels unless --levels names others. The steps are
+// where an amp goes from waking every time to not at all.
+const LADDER_LEVELS = [20, 30, 40, 50, 60]
+const LADDER_SCENES = ['wake-quiet', 'wake-mono', 'wake-music']
 
 function parseArguments(argv) {
     const options = {
-        limit: [], speaker: '', levels: [60], width: 0.5, music: '', only: '', voices: [],
+        limit: [], speaker: '', levels: null, width: 0.5, music: '', only: '', voices: [],
         wake: '', wakes: 6, follow: FOLLOW_UP, recordings: true, force: false, dryRun: false, listSpeakers: false,
         left: null, right: null, writes: {}, workingCopy: false, scenes: [], tts: 'say', listVoices: false,
+        ladder: false, withholdReference: false, warmUp: true,
     }
     const tap = (text) => {
         const pair = text.split(',').map(Number)
@@ -129,6 +146,9 @@ function parseArguments(argv) {
             case '--music': options.music = value(); break
             case '--only': options.only = value(); break
             case '--scenes': options.scenes = names(); break
+            case '--ladder': options.ladder = true; break
+            case '--withhold-reference': options.withholdReference = true; break
+            case '--no-warm-up': options.warmUp = false; break
             case '--voices': options.voices = names(); break
             case '--wake': options.wake = value(); break
             case '--wakes': options.wakes = Number(value()); break
@@ -151,6 +171,11 @@ function parseArguments(argv) {
             default: throw new Error(`unknown argument ${argument}`)
         }
     }
+    if (options.ladder) {
+        if (options.scenes.length || options.only) throw new Error('--ladder is its own list of scenes: leave out --scenes and --only')
+        options.scenes = LADDER_SCENES
+    }
+    options.levels ??= options.ladder ? LADDER_LEVELS : [60]
     if (!options.levels.length || options.levels.some((level) => !Number.isInteger(level) || level < 1 || level > 100)) {
         throw new Error('--levels takes music levels in percent, 1 to 100')
     }
@@ -228,9 +253,11 @@ async function chooseVoices(wanted) {
     return voices.map(voice)
 }
 
+const elevenKeyOrNone = () => process.env.ELEVENLABS_API_KEY?.trim()
+    || (existsSync(ELEVEN_KEY_FILE) ? readFileSync(ELEVEN_KEY_FILE, 'utf8').trim() : '')
+
 function elevenKey() {
-    const key = process.env.ELEVENLABS_API_KEY?.trim()
-        || (existsSync(ELEVEN_KEY_FILE) ? readFileSync(ELEVEN_KEY_FILE, 'utf8').trim() : '')
+    const key = elevenKeyOrNone()
     if (!key) throw new Error(`--tts elevenlabs needs an API key in ELEVENLABS_API_KEY or ${ELEVEN_KEY_FILE}`)
     return key
 }
@@ -249,6 +276,7 @@ async function elevenFetch(pathname, init = {}) {
 
 // The account's English voices, or null when the key may not list them.
 async function elevenVoices() {
+    if (!elevenKeyOrNone()) return null
     const voices = []
     let token = ''
     do {
@@ -305,17 +333,28 @@ async function chooseElevenVoices(wanted) {
     return chosen.slice(0, ELEVEN_VOICE_COUNT)
 }
 
+const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+// One folder a voice, named for it and the start of its id, and one file a
+// phrase, named for its words.
+const elevenClipFile = (text, voice) =>
+    path.join(ELEVEN_CLIPS, `${slug(voice.label)}-${voice.eleven.slice(0, 6).toLowerCase()}`, `${slug(text)}.mp3`)
+
 async function elevenClip(text, voice) {
-    const name = createHash('sha1').update(`${voice.eleven}|${ELEVEN_MODEL}|${text}`).digest('hex')
-    const file = path.join(ELEVEN_CACHE, `${name}.mp3`)
+    const file = elevenClipFile(text, voice)
     if (!existsSync(file)) {
+        if (!elevenKeyOrNone()) {
+            throw new Error(`no clip of ${voice.label} saying "${text}" in ${path.relative(REPO, ELEVEN_CLIPS)}, `
+                + `and no API key to make one (ELEVENLABS_API_KEY or ${ELEVEN_KEY_FILE})`)
+        }
         const response = await elevenFetch(`/v1/text-to-speech/${voice.eleven}?output_format=mp3_44100_128`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({text, model_id: ELEVEN_MODEL}),
         })
-        mkdirSync(ELEVEN_CACHE, {recursive: true})
+        mkdirSync(path.dirname(file), {recursive: true})
         writeFileSync(file, Buffer.from(await response.arrayBuffer()))
+        console.log(`  new clip: ${path.relative(REPO, file)} (commit it to keep it)`)
     }
     return file
 }
@@ -434,7 +473,7 @@ function scenes(options, music) {
     const wake = options.only === '' || options.only.startsWith('wake')
     const over = (level) => music
         ? {label: `music ${level}%`, music: {kind: 'file', file: music, level}}
-        : {label: `stereo ${level}%`, music: {kind: 'synthetic', width: options.width, level}}
+        : {label: `${options.width > 0 ? 'stereo' : 'mono'} ${level}%`, music: {kind: 'synthetic', width: options.width, level}}
     if (options.scenes.length) {
         const each = (make) => options.levels.map(make)
         const made = {
@@ -443,6 +482,7 @@ function scenes(options, music) {
             'mono': () => each((level) => ({name: `mono ${level}%`, track: 'speech', music: {kind: 'synthetic', width: 0, level}})),
             'stereo': () => each((level) => ({name: over(level).label, track: 'speech', music: over(level).music})),
             'wake-quiet': () => [{name: 'wake quiet', track: 'wake', music: null}],
+            'wake-mono': () => each((level) => ({name: `wake mono ${level}%`, track: 'wake', music: {kind: 'synthetic', width: 0, level}})),
             'wake-music': () => each((level) => ({name: `wake ${over(level).label}`, track: 'wake', music: over(level).music})),
         }
         return options.scenes.flatMap((kind) => made[kind]())
@@ -529,11 +569,13 @@ async function main() {
         }
         const longest = Math.max(...draft.map((scene) => sceneSeconds(scene, tracks)))
         const files = Object.values(tracks).map((track) => track.known)
-        if (options.music) files.push(await convertMusic(options.music, longest + 20, directory))
+        if (options.music) files.push(await convertMusic(options.music, longest + 20 + WARM_UP_SECONDS, directory))
         const plan = {
             tracks: Object.fromEntries(Object.values(tracks).map((track) =>
                 [track.name, {file: path.basename(track.known), seconds: track.seconds, cues: track.cues}])),
             scenes: draft,
+            warm_up: options.warmUp,
+            withhold_reference: options.withholdReference,
         }
         if (options.left || options.right || Object.keys(options.writes).length) {
             plan.array = {left: options.left, right: options.right, writes: options.writes}
@@ -542,7 +584,10 @@ async function main() {
         writeFileSync(planFile, JSON.stringify(plan, null, 2))
         files.push(planFile)
         const total = draft.reduce((sum, scene) => sum + sceneSeconds(scene, tracks), 0)
+            + (options.warmUp && draft.some((scene) => scene.music) ? WARM_UP_SECONDS : 0)
         console.log(`${draft.length} scenes, about ${Math.ceil(total / 60)} minutes: ${draft.map((scene) => scene.name).join(', ')}`)
+        if (options.withholdReference) console.log('The echo reference is withheld from the array for this run.')
+        if (!options.warmUp) console.log('No warm-up: a scene whose music starts a cold echo path is recorded cold, and marked.')
         if (options.dryRun) {
             console.log(`dry run: the tracks and the plan are in ${directory}`)
             return

@@ -11,6 +11,15 @@ what it left, and what it did to the speech fall out of the comparison. Wake
 phrases are counted by watching the music duck, which is the controller
 answering the assistant's wake.
 
+A scene over music is only worth reading once the echo path has settled:
+the reference takes most of a minute to come to rest after its stream starts,
+and a ReSpeaker Lite fixes its delay on the first sound it is sent after it
+is powered. So a scene whose music starts a cold path is given a warm-up
+first, and the report says which scenes were; a plan can switch that off to
+measure the cold start itself, and the scenes are then marked as cold. A plan
+can also withhold the reference for the run, by muting its sink's own node as
+`tune` does, which is how the canceller's worth is read off the wakes.
+
 It is not a tier: it is as loud as the music level it is asked to test, it
 needs a second loudspeaker and someone to place it, and it reports numbers
 rather than passing or failing. The scenes come from a plan the control
@@ -37,6 +46,7 @@ from pathlib import Path
 from typing import Any, Callable, cast
 
 import numpy as np
+from smartamp_audio import graph
 
 from .analysis import (
     Alignment,
@@ -83,6 +93,14 @@ TAIL_SECONDS = 4.0
 # Music plays this long before a scene is recorded, so the canceller is
 # measured adapted to it, as it is for anyone speaking over a playing amp.
 CONVERGE_SECONDS = 15.0
+# A scene whose music starts the echo path cold plays this much longer first:
+# the reference's buffer overshoots when its stream starts and was within two
+# samples of its resting place only after fifty seconds (office-amp, November
+# 2026), and a ReSpeaker Lite estimates its one delay on what it hears first.
+WARM_UP_SECONDS = 45.0
+# An array powered this recently has not had its first sound long enough
+# ago to count as settled, whatever the graph looks like.
+COLD_ARRAY_SECONDS = 120.0
 # The computer's player starts within a few hundred milliseconds of being
 # told to; a take is looked for this far either side of the quiet take.
 TAKE_SHIFT_SECONDS = 1.0
@@ -193,6 +211,10 @@ class Plan:
     tracks: dict[str, Track]
     scenes: tuple[Scene, ...]
     array: ArraySetup = ArraySetup()
+    # Warm a cold echo path up before a scene over music is recorded.
+    warm_up: bool = True
+    # Hold the far-end reference back from the array for the whole run.
+    withhold_reference: bool = False
 
     @classmethod
     def load(cls, path: Path) -> Plan:
@@ -230,7 +252,9 @@ class Plan:
             scenes.append(scene)
         if not scenes:
             raise ValueError(f"{path} lists no scenes")
-        return cls(tracks=tracks, scenes=tuple(scenes), array=_array_setup(data.get("array")))
+        return cls(tracks=tracks, scenes=tuple(scenes), array=_array_setup(data.get("array")),
+                   warm_up=bool(data.get("warm_up", True)),
+                   withhold_reference=bool(data.get("withhold_reference", False)))
 
 
 @dataclass
@@ -308,6 +332,13 @@ class SceneResult:
     cues: list[CueResult] = field(default_factory=lambda: [])
     recording: str | None = None
     error: str | None = None
+    # A scene over music whose echo path was cold when the music started:
+    # how long it was warmed up for, or `cold` when the plan said not to.
+    warm_up_s: float = 0.0
+    cold: bool = False
+    # In a run that withholds the reference: whether it stayed withheld from
+    # before this scene's music to after its recording.
+    reference_withheld: bool | None = None
 
 
 @dataclass
@@ -324,6 +355,13 @@ class ListenReport:
     started: str
     registers: dict[str, str] = field(default_factory=lambda: {})
     mux: str = ""
+    # Whether the `mic` columns are a microphone before the canceller. On an
+    # array with no mux they are the processed output over again.
+    raw_microphone: bool = True
+    # How the run found the echo path: the array's time on the bus, and
+    # whether the reference was already flowing.
+    conditions: str = ""
+    reference_withheld: bool = False
     wake_observable: bool = False
     scenes: list[SceneResult] = field(default_factory=lambda: [])
     restore: list[Step] = field(default_factory=lambda: [])
@@ -386,9 +424,11 @@ class Listener:
             started=datetime.now().isoformat(timespec="seconds"),
         )
         self.host_control = bool(array and array.host_control)
-        # The XVF3800's left channel is pointed at a microphone for the run;
-        # a Lite has no mux, and carries a raw microphone on channel 1 anyway.
+        # The XVF3800's left channel is pointed at a microphone for the run.
+        # A Lite has no mux and no raw microphone: both its channels are the
+        # processed output, so its `mic` columns only repeat the ASR ones.
         self.mic_channel = 0 if self.host_control else 1
+        self.withheld = False
         self.baseline_left: tuple[int, int] | None = None
         self.baseline_right: tuple[int, int] | None = None
         self.baseline_writes: dict[str, list[str]] = {}
@@ -430,9 +470,11 @@ class Listener:
             return "no microphone array on this unit"
         if not config.voice.enabled:
             return "the voice capture is not configured on this unit"
-        if self.host_control and not self._array_awake():
+        if not self._array_awake():
             return ("the microphone array does not answer, and the controller would not wake it: it cuts the "
                     "array's USB power five minutes after the room empties, so someone has to be in the room")
+        if self.options.plan.withhold_reference and not config.aec_reference:
+            return "the plan withholds the echo reference, and this unit sends none"
         if not self.options.force and self.session.playing():
             return "something is playing; pass --force to test anyway"
         missing = [str(track.path) for track in self.options.plan.tracks.values() if not track.path.is_file()]
@@ -443,17 +485,24 @@ class Listener:
     def _array_awake(self) -> bool:
         """Whether the array answers, waking a sleeping amp to find out."""
         runtime = self.runtime
-        if runtime.xvf_host("VERSION") is not None:
+        if self._array_answers():
             self._hold_awake()
             return True
         if not self._hold_awake():
             return False
-        if not self.session.wait_until(lambda: runtime.xvf_host("VERSION") is not None, ARRAY_WAKE_SECONDS):
+        if not self.session.wait_until(self._array_answers, ARRAY_WAKE_SECONDS):
             return False
         self.session.wait_until(lambda: self.config.voice.input_name in runtime.source_names(), ARRAY_WAKE_SECONDS)
         time.sleep(ARRAY_SETTLE_SECONDS)
         self.report.note("the amp was asleep: the controller was asked to hold it awake for the run")
         return True
+
+    def _array_answers(self) -> bool:
+        """Over its control interface where it has one; an array without
+        one is there when PipeWire has its capture node."""
+        if self.host_control:
+            return self.runtime.xvf_host("VERSION") is not None
+        return self.config.voice.input_name in self.runtime.source_names()
 
     def _hold_awake(self) -> bool:
         """Asked again before every scene; one request lasts ten minutes."""
@@ -492,8 +541,14 @@ class Listener:
                 + (f", right {setup.right} for the run (deployed: {right})" if setup.right
                    else f", right {right} as deployed"))
         else:
-            report.mux = "no mux: channel 1 is a raw microphone, channel 0 the processed output"
+            report.raw_microphone = False
+            report.mux = ("no mux: both capture channels carry the processed output, so there is no microphone "
+                          "before the canceller and the mic columns repeat the ASR ones")
         config = self.config
+        report.conditions = self._conditions()
+        if self.options.plan.withhold_reference:
+            self._withhold_reference()
+            report.reference_withheld = True
         report.wake_observable = bool(
             config.voice.ducking and config.controller
             and runtime.unit_active(CONTROLLER) and runtime.unit_active(VOICE_ASSISTANT))
@@ -506,6 +561,57 @@ class Listener:
         control.command("set-music-mute", muted=False)
         for name in config.sources:
             control.command("set-source-trim", name=name, percent=100)
+
+    # The echo path: how settled it is, and holding its reference back.
+
+    def _conditions(self) -> str:
+        config = self.config
+        array = config.respeaker
+        powered = self.runtime.usb_powered_seconds(array.usb_id) if array else None
+        age = "for an unknown time" if powered is None else f"{_duration(powered)} ago"
+        if not config.aec_reference:
+            return f"the array was powered {age}; this unit sends it no echo reference"
+        flowing = self.session.bridge_present("aec")
+        return (f"the array was powered {age}; the echo reference was "
+                + ("already flowing" if flowing else "not flowing (the graph was idle)"))
+
+    def _cold(self) -> bool:
+        """Whether music started now would start the echo path cold: the
+        reference not flowing yet, or an array that has only just been
+        powered and may not have heard anything to fix its delay on."""
+        config = self.config
+        if not config.aec_reference:
+            return False
+        if not self.session.bridge_present("aec"):
+            return True
+        array = config.respeaker
+        powered = self.runtime.usb_powered_seconds(array.usb_id) if array else None
+        return powered is not None and powered < COLD_ARRAY_SECONDS
+
+    def _reference_node(self) -> int | None:
+        """The reference sink's node as it is now: an array that
+        re-enumerates comes back as a new one."""
+        array = self.config.respeaker
+        if array is None or not array.match:
+            return None
+        sink = graph.find_node(self.runtime.pactl_list("sinks"), array.match)
+        return graph.object_id(sink) if sink else None
+
+    def _withhold_reference(self) -> None:
+        """Mute the reference sink's own node, the mute pactl shows nothing
+        of, so the audio manager's pin leaves it alone and the loopback's
+        timing stays where it settled (tune.py does the same)."""
+        self.withheld = True
+        node = self._reference_node()
+        runtime = self.runtime
+        if node is None:
+            raise ListenError("the array's playback sink is not in the graph, so the reference cannot be withheld")
+        if not runtime.pw_cli_set_node_mute(node, True) or runtime.pw_cli_node_muted(node) is not True:
+            raise ListenError("could not mute the reference sink's node")
+
+    def _reference_is_withheld(self) -> bool:
+        node = self._reference_node()
+        return node is not None and self.runtime.pw_cli_node_muted(node) is True
 
     def _read_mux(self, command: str) -> tuple[int, int] | None:
         """The controller shares the control endpoint, so a read can come
@@ -532,20 +638,42 @@ class Listener:
         track = self.options.plan.tracks[scene.track]
         seconds = PRE_ROLL_SECONDS + track.seconds + TAIL_SECONDS
         self._hold_awake()
+        plan = self.options.plan
+        withheld_before: bool | None = None
+        if plan.withhold_reference:
+            # An array that re-enumerated since the last scene came back
+            # with its reference: take it away again before the music.
+            if not self._reference_is_withheld():
+                self._withhold_reference()
+            withheld_before = True
         player: Player | None = None
+        cold = False
         if scene.music is not None:
+            cold = self._cold()
             self.session.control.command("set-music-volume", percent=scene.music.level)
             player = Player(self.runtime, self.config.music_sink, self._music(scene.music))
             player.start()
         try:
             if scene.music is not None:
                 self._await_reference()
+                if cold and plan.warm_up:
+                    time.sleep(WARM_UP_SECONDS)
+                    result.warm_up_s = WARM_UP_SECONDS
+                elif cold:
+                    result.cold = True
+                    self.report.note(f"{scene.name}: recorded from a cold start, as the plan asked: the echo "
+                                     "path had only just started, so this scene is the cold start's, not the amp's")
                 time.sleep(CONVERGE_SECONDS)
             began = time.time()
             data, ducks = self._record(track, seconds)
         finally:
             if player is not None:
                 player.stop()
+        if withheld_before is not None:
+            result.reference_withheld = self._reference_is_withheld()
+            if not result.reference_withheld:
+                self.report.note(f"{scene.name}: the reference did not stay withheld (the array re-enumerated "
+                                 "during the scene), so this is not a scene without it")
         self._await_release()
         heard = self._transcripts(began) if any(cue.kind == "wake" for cue in track.cues) else []
         if len(data) < int((PRE_ROLL_SECONDS + track.seconds) * RATE) * CHANNELS * 2:
@@ -625,7 +753,8 @@ class Listener:
             # the first, it ran out under the last wake phrases of a longer
             # scene, which were then counted as woken over music.
             plan = self.options.plan
-            seconds = (CONVERGE_SECONDS + PRE_ROLL_SECONDS + TAIL_SECONDS + PROGRAMME_SLACK_SECONDS
+            seconds = (WARM_UP_SECONDS + CONVERGE_SECONDS + PRE_ROLL_SECONDS + TAIL_SECONDS
+                       + PROGRAMME_SLACK_SECONDS
                        + max(plan.tracks[scene.track].seconds for scene in plan.scenes if scene.music is not None))
             if self.workdir is None:
                 self.workdir = Path(tempfile.mkdtemp(prefix="smartamp-listen-"))
@@ -831,6 +960,8 @@ class Listener:
 
     def _teardown(self) -> None:
         steps: list[tuple[str, Callable[[], str]]] = []
+        if self.withheld:
+            steps.append(("reference", self._teardown_reference))
         if self.host_control and self.touched_array:
             steps.append(("mux", self._teardown_mux))
         steps.append(("levels", self._teardown_levels))
@@ -841,6 +972,18 @@ class Listener:
                 self.report.restore.append(Step(name, False, f"{type(error).__name__}: {error}"))
         if self.workdir is not None:
             shutil.rmtree(self.workdir, ignore_errors=True)
+
+    def _teardown_reference(self) -> str:
+        """A reference left withheld is an echo canceller with nothing to
+        cancel, and nothing pactl lists would show it."""
+        node = self._reference_node()
+        runtime = self.runtime
+        if node is None:
+            return "the reference sink is not in the graph; a new one starts unmuted"
+        if not runtime.pw_cli_set_node_mute(node, False) or runtime.pw_cli_node_muted(node) is not False:
+            raise ListenError("the reference sink's node may still be muted; unplug the array and plug it back "
+                              "in, or see \"No sound at all, and everything reads unmuted\" in docs/troubleshooting.md")
+        return "the reference sink's node reads unmuted"
 
     def _teardown_mux(self) -> str:
         if self.baseline_left is None or self.baseline_right is None:
@@ -871,6 +1014,14 @@ class Listener:
 def _say(line: str) -> None:
     """The line the control computer is waiting on, past any buffering."""
     print(line, flush=True)
+
+
+def _duration(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    if seconds < 5400:
+        return f"{seconds / 60:.0f} min"
+    return f"{seconds / 3600:.1f} h"
 
 
 def _words(text: str) -> list[str]:
@@ -962,8 +1113,14 @@ def render_text(report: ListenReport) -> str:
     if report.registers:
         lines.append("  ".join(f"{name.removeprefix('AUDIO_MGR_')} {value}" for name, value in report.registers.items()))
     lines.append(report.mux)
-    lines.append("levels are dBFS in the speech band (200-4000 Hz); mic is a microphone before the canceller, "
-                 "ASR is what the assistant hears")
+    if report.conditions:
+        lines.append(report.conditions)
+    if report.reference_withheld:
+        lines.append("THE ECHO REFERENCE WAS WITHHELD for this run: the canceller had nothing to cancel with")
+    lines.append("levels are dBFS in the speech band (200-4000 Hz); "
+                 + ("mic is a microphone before the canceller, " if report.raw_microphone
+                    else "mic repeats ASR on this array, ")
+                 + "ASR is what the assistant hears")
 
     spoken = [scene for scene in report.scenes if any(cue.kind == "speech" for cue in scene.cues) or scene.error]
     if spoken:
@@ -984,7 +1141,7 @@ def render_text(report: ListenReport) -> str:
                 f"{_cell(scene.mic_snr_db)} {_cell(scene.asr_snr_db)} "
                 f"{_cell(scene.mic_sdr_db)} {_cell(scene.asr_sdr_db)} "
                 f"{_cell(scene.asr_kept_db)} {_cell(scene.asr_similarity, 6, 2)}")
-        for scene in spoken:
+        for scene in spoken if report.raw_microphone else []:
             if scene.music != "none" and scene.mic_snr_db is not None and scene.asr_snr_db is not None:
                 gained = scene.asr_snr_db - scene.mic_snr_db
                 detail = f"{scene.name}: the canceller is worth {gained:+.1f} dB of speech over music"
@@ -1037,7 +1194,12 @@ def render_text(report: ListenReport) -> str:
                  else f"track NOT found (sharpness {scene.sharpness})")
         clips = f", clipped samples mic {scene.mic_clips} ASR {scene.asr_clips}" if scene.mic_clips or scene.asr_clips else ""
         saved = f", saved as {scene.recording}" if scene.recording else ""
-        lines.append(f"{scene.name:<22} music: {scene.music}; {found}{clips}{saved}")
+        start = (f"; warmed up {scene.warm_up_s:g} s from a cold start" if scene.warm_up_s
+                 else "; COLD START, not warmed up" if scene.cold else "")
+        withheld = ("" if scene.reference_withheld is None or scene.music == "none"
+                    else "; reference withheld" if scene.reference_withheld
+                    else "; REFERENCE NOT WITHHELD THROUGHOUT")
+        lines.append(f"{scene.name:<22} music: {scene.music}{start}{withheld}; {found}{clips}{saved}")
 
     lines += ["", "== restore =="]
     lines += [f"{'OK  ' if step.ok else 'FAIL'} {step.name}: {step.detail}" for step in report.restore]

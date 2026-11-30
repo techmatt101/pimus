@@ -101,8 +101,11 @@ capture channel 0 reaches the assistant through `smartamp_voice_capture`.
 ### Measured on office-amp, 29 and 30 November 2026
 
 Firmware v2.0.7. `make listen` with a second loudspeaker speaking "Okay Nabu"
-six times a scene, the same loudspeaker, placement and volume the XVF3800 was
-measured with two days earlier, and the amp playing the synthetic programme.
+six times a scene in macOS's voices, the same loudspeaker, placement and
+volume the XVF3800 was measured with two days earlier, and the amp playing
+the synthetic programme: the wake ladder of
+[e2e](e2e.md#the-wake-ladder), run as `--scenes wake-quiet,wake-music` with
+`--width 0` for the mono column before `--ladder` existed.
 
 **It wakes over music up to a music level of 40%, about half the time at
 50%, and hardly at all at 60%.** Every wake's follow-up was understood.
@@ -116,9 +119,10 @@ measured with two days earlier, and the amp playing the synthetic programme.
 | 50% | 2 of 6 | 4 of 6 | 4 of 6 | 1 of 6 |
 | 60% | 0 of 6 | 1 of 6 | 1 of 6 | 1 of 6 |
 
-The XVF3800 woke 11 of 15 over stereo music at 60% in the same room, with the
-phrase 5 to 7 dB over the music where the assistant listens; the Lite's
-phrases sat level with the music there.
+The XVF3800 woke 11 of 15 over stereo music at 60% in the same room in
+ElevenLabs' voices, and 7 of 8 in macOS's, with the phrase 5 to 7 dB over the
+music where the assistant listens; the Lite's phrases sat level with the
+music there.
 
 **The canceller works, and is worth 6 to 9 dB while it does.** With the
 reference withheld (its sink's node muted for the run, as `make tune` does

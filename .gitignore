@@ -12,5 +12,6 @@ __pycache__/
 tools/e2e/reports/
 # The e2e tools' Python environment, built from tools/e2e/requirements.txt.
 tools/e2e/.venv/
-# Speech the listening test had synthesised, kept so a phrase is paid for once.
+# Where the listening test kept synthesised speech before its clips became
+# part of the repository (tools/e2e/speech/).
 tools/e2e/.cache/

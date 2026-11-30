@@ -56,7 +56,7 @@ user asks for remote deployment or verification; provisioning can reboot a Pi,
 restarts daemons or the Pi, and `make tune` plays bursts of loud noise over six minutes, stops
 the controller and the voice assistant, and reboots the microphone array's
 DSP. `make listen` plays music from the amp and speech from a loudspeaker on
-this computer for about six minutes, and wakes the assistant on purpose.
+this computer for about six minutes (twenty for `--ladder`), and wakes the assistant on purpose.
 `make firmware` rewrites the microphone array's firmware, and leaves the
 unit's echo-canceller values measured on a firmware it no longer runs until
 `make tune` has been run again. Stopping `smartamp-audio-manager` on a Pi
@@ -529,7 +529,11 @@ runtime validation, and relevant documentation together.
   writes the array's registers and recommends inventory values rather than
   passing or failing. `listen` is another: it measures speech from a second
   loudspeaker over the amp's music, to a plan the control computer writes,
-  and touches only the array's unused left mux channel. The two are the only
+  and touches only the array's unused left mux channel, and, when the plan
+  asks, the reference sink's node mute, which it gives back and checks. It
+  warms a cold echo path up before a scene over music and marks a scene it
+  was told to record cold; keep both, because a scene taken in the first
+  minute of playing measures the start-up and not the amp. The two are the only
   parts that need numpy (`analysis.py`, pure functions of recordings, the
   tuning half translated from the October 2026 campaign). Import them only
   on their own paths, so the tiers never need numpy. `daemon.py`

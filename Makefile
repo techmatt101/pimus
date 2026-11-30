@@ -163,6 +163,10 @@ tune: ## Measure one amp's echo canceller and recommend its tuning (loud; LIMIT=
 # About six minutes, as loud as the music level it tests, and macOS only (say,
 # ffmpeg). Extra flags go in LISTEN_ARGS, e.g. LISTEN_ARGS="--levels 40,60" or
 # LISTEN_ARGS="--only quiet" to set the loudspeaker's volume first.
+# LISTEN_ARGS="--ladder --tts elevenlabs" is the wake phrase over mono and
+# stereo music at rising levels, twenty minutes, with the clips this
+# repository carries; --withhold-reference repeats a run without the echo
+# reference, which is what the canceller is worth.
 LISTEN_ARGS ?=
 SPEAKER ?=
 listen: ## Measure how one amp hears speech over its music (audible; LIMIT=<unit> SPEAKER=<output> required)

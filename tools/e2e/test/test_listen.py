@@ -152,6 +152,17 @@ class FakeRoom(Runtime):
         # Per scene: what the assistant's speech to text returned, and when
         # in seconds from the recording's start.
         self.transcripts: dict[int, list[tuple[float, str]]] = {}
+        # The echo path: whether the reference loopback is up (it comes up
+        # with the first music), how long the array has been powered, and
+        # the reference sink's own node mute, which pactl shows nothing of.
+        self.reference_flowing = True
+        self.array_powered = 3600.0
+        self.reference_node = 70
+        self.node_muted = False
+        # After this many recordings the array re-enumerates: a new node,
+        # unmuted, as a sleeping amp's wake leaves it.
+        self.re_enumerates_after: int | None = None
+        self.warm_ups: list[float] = []
 
     def unit_active(self, unit: str) -> bool:
         return True
@@ -194,8 +205,27 @@ class FakeRoom(Runtime):
 
     def pactl_list(self, kind: str) -> list[dict[str, Any]]:
         if kind == "sink-inputs":
-            return [{"index": 9, "sink": 2, "properties": {"media.name": "SmartAmp.aec"}}]
+            flowing = self.reference_flowing or self.music
+            return [{"index": 9, "sink": 2, "properties": {"media.name": "SmartAmp.aec"}}] if flowing else []
+        if kind == "sinks":
+            array = self.config.respeaker
+            product = "reSpeaker XVF3800 4-Mic Array" if array and array.host_control else "ReSpeaker Lite"
+            return [{"index": 2, "name": "alsa_output.usb-array",
+                     "properties": {"device.product.name": product, "object.id": str(self.reference_node)}}]
         return []
+
+    def usb_powered_seconds(self, usb_id: str) -> float | None:
+        return self.array_powered
+
+    def pw_cli_set_node_mute(self, node_id: int, muted: bool) -> bool:
+        self.log.append(("node-mute", str(node_id), str(muted)))
+        if node_id != self.reference_node:
+            return False
+        self.node_muted = muted
+        return True
+
+    def pw_cli_node_muted(self, node_id: int) -> bool | None:
+        return self.node_muted if node_id == self.reference_node else None
 
     def ducked(self) -> bool:
         at = self.clock.now - self.scene_started
@@ -207,6 +237,9 @@ class FakeRoom(Runtime):
         self.log.append(("record", str(self.mux["AUDIO_MGR_OP_L"]), "music" if self.music else "quiet"))
         self.heard_through.append((self.mux["AUDIO_MGR_OP_R"], self.registers["AEC_ASROUTONOFF"]))
         self.clock.capture(seconds)
+        if self.re_enumerates_after is not None and self.scene + 1 == self.re_enumerates_after:
+            self.reference_node += 1
+            self.node_muted = False
         if self.fail_scene == self.scene:
             raise OSError("the capture device went away")
         total = int(seconds * RATE)
@@ -225,13 +258,14 @@ class FakeRoom(Runtime):
         mic = speech * counts(SPEECH_DB) + music * counts(MUSIC_DB) + generator.normal(size=total) * counts(FLOOR_DB)
         asr = (speech * counts(SPEECH_DB) * kept + music * counts(RESIDUAL_DB)
                + generator.normal(size=total) * counts(FLOOR_DB))
-        channels = (mic, asr) if self.config.respeaker and self.config.respeaker.host_control else (asr, mic)
+        # A Lite sends its processed output on both channels.
+        channels = (mic, asr) if self.config.respeaker and self.config.respeaker.host_control else (asr, asr)
         return np.stack(channels, axis=1).clip(-32768, 32767).astype("<i2").tobytes()
 
 
 class Harness:
     def __init__(self, data: dict[str, Any], scenes: list[dict[str, Any]],
-                 array: dict[str, Any] | None = None) -> None:
+                 array: dict[str, Any] | None = None, **plan: Any) -> None:
         self.directory = tempfile.TemporaryDirectory()
         base = Path(self.directory.name)
         signals = {"speech": spoken(11.5, SPEECH_CUES, 1), "wake": spoken(55.0, WAKE_CUES, 2)}
@@ -249,6 +283,7 @@ class Harness:
                        for name, signal in signals.items()},
             "scenes": scenes,
             **({"array": array} if array else {}),
+            **plan,
         }))
         self.config = SelftestConfig.from_mapping(data)
         self.room = FakeRoom(self.config, signals)
@@ -283,6 +318,8 @@ class Harness:
 
             def start(self) -> None:
                 room.music = True
+                # The manager keeps the reference up for minutes after music stops.
+                room.reference_flowing = True
 
             def stop(self) -> None:
                 room.music = False
@@ -569,15 +606,99 @@ class ListenTests(unittest.TestCase):
         self.assertIn({"command": "set-music-volume", "percent": 30}, harness.commands)
         self.assertTrue(report.scenes[0].aligned)
 
-    def test_a_lite_is_measured_on_its_own_two_channels(self) -> None:
+    def test_a_lite_has_no_microphone_before_its_canceller(self) -> None:
         harness = Harness(LITE, [QUIET, STEREO])
         report = harness.run()
         self.assertEqual([entry for entry in harness.room.log if entry[0] == "write"], [])
         stereo = report.scenes[1]
         assert stereo.mic_snr_db is not None and stereo.asr_snr_db is not None
-        self.assertAlmostEqual(stereo.mic_snr_db, SPEECH_DB - MUSIC_DB, delta=1.0)
+        # Both its channels are the processed output, so the two columns
+        # are one measurement and say nothing of what the canceller is worth.
         self.assertAlmostEqual(stereo.asr_snr_db, SPEECH_DB - RESIDUAL_DB + 20 * np.log10(SPEECH_KEPT), delta=1.0)
+        self.assertEqual(stereo.mic_noise_db, stereo.asr_noise_db)
+        self.assertFalse(report.raw_microphone)
+        text = report.render_text()
+        self.assertIn("mic repeats ASR on this array", text)
+        self.assertNotIn("the canceller is worth", text)
         self.assertEqual([step.name for step in report.restore], ["levels"])
+
+    def test_a_sleeping_lite_is_woken_too(self) -> None:
+        harness = Harness(LITE, [QUIET])
+        names = ["smartamp_voice_capture"]
+        harness.room.asleep = True
+
+        def hold(controller: str) -> bool:
+            names.append("smartamp_voice_input")
+            return True
+
+        with mock.patch.object(harness.room, "source_names", side_effect=lambda: list(names)), \
+                mock.patch.object(harness.room, "hold_awake", side_effect=hold):
+            report = harness.run()
+        self.assertEqual(report.errors, {})
+        self.assertTrue(any("the amp was asleep" in note for note in report.notes))
+
+    def test_music_that_starts_a_cold_echo_path_is_warmed_up_first(self) -> None:
+        harness = Harness(OFFICE, [QUIET, STEREO, WAKE])
+        harness.room.reference_flowing = False
+        report = harness.run()
+        self.assertEqual(report.errors, {})
+        self.assertIn("not flowing", report.conditions)
+        quiet, stereo, wake = report.scenes
+        self.assertEqual((quiet.warm_up_s, stereo.warm_up_s), (0.0, listen.WARM_UP_SECONDS))
+        # The first scene's music brought the reference up, so the next is warm.
+        self.assertEqual(wake.warm_up_s, 0.0)
+        self.assertFalse(stereo.cold or wake.cold)
+        self.assertIn("warmed up 45 s from a cold start", report.render_text())
+        # The programme has to outlast the warm-up as well as the scene.
+        self.assertGreater(harness.programmes[0], listen.WARM_UP_SECONDS + listen.CONVERGE_SECONDS + 11.5)
+
+    def test_an_array_only_just_powered_is_cold_whatever_the_graph_says(self) -> None:
+        harness = Harness(LITE, [QUIET, STEREO])
+        harness.room.array_powered = 20.0
+        report = harness.run()
+        self.assertIn("the array was powered 20 s ago", report.conditions)
+        self.assertEqual(report.scenes[1].warm_up_s, listen.WARM_UP_SECONDS)
+
+    def test_a_cold_start_can_be_measured_on_purpose_and_is_marked(self) -> None:
+        harness = Harness(OFFICE, [QUIET, STEREO], warm_up=False)
+        harness.room.reference_flowing = False
+        report = harness.run()
+        stereo = report.scenes[1]
+        self.assertTrue(stereo.cold)
+        self.assertEqual(stereo.warm_up_s, 0.0)
+        self.assertTrue(any("recorded from a cold start" in note for note in report.notes))
+        self.assertIn("COLD START, not warmed up", report.render_text())
+
+    def test_the_reference_is_withheld_for_the_run_and_given_back(self) -> None:
+        harness = Harness(LITE, [QUIET, STEREO], withhold_reference=True)
+        report = harness.run()
+        self.assertEqual(report.errors, {})
+        self.assertTrue(report.reference_withheld)
+        self.assertEqual([scene.reference_withheld for scene in report.scenes], [True, True])
+        mutes = [entry[2] for entry in harness.room.log if entry[0] == "node-mute"]
+        self.assertEqual(mutes, ["True", "False"])
+        self.assertFalse(harness.room.node_muted)
+        self.assertEqual([step.name for step in report.restore], ["reference", "levels"])
+        text = report.render_text()
+        self.assertIn("THE ECHO REFERENCE WAS WITHHELD", text)
+        self.assertIn("; reference withheld;", text)
+
+    def test_an_array_that_re_enumerates_loses_the_mute_and_the_scene_says_so(self) -> None:
+        harness = Harness(LITE, [QUIET, STEREO, WAKE], withhold_reference=True)
+        harness.room.re_enumerates_after = 2
+        report = harness.run()
+        quiet, stereo, wake = report.scenes
+        self.assertEqual((quiet.reference_withheld, stereo.reference_withheld, wake.reference_withheld),
+                         (True, False, True))
+        self.assertTrue(any("did not stay withheld" in note for note in report.notes))
+        self.assertIn("REFERENCE NOT WITHHELD THROUGHOUT", report.render_text())
+        self.assertFalse(harness.room.node_muted)
+
+    def test_withholding_is_refused_on_a_unit_that_sends_no_reference(self) -> None:
+        harness = Harness({**LITE, "aec_reference": False}, [QUIET], withhold_reference=True)
+        report = harness.run()
+        self.assertIn("sends none", report.errors["guard"])
+        self.assertEqual(harness.room.log, [])
 
     def test_it_refuses_while_someone_is_listening(self) -> None:
         harness = Harness(OFFICE, [QUIET])

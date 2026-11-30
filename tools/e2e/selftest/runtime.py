@@ -195,6 +195,28 @@ class Runtime:
         result = self.run("lsusb")
         return result.returncode == 0 and usb_id.lower() in result.stdout.lower()
 
+    def usb_powered_seconds(self, usb_id: str) -> float | None:
+        """How long ago a USB device enumerated, from the instant udev
+        records for it; None when it is not on the bus or udev cannot say.
+        An amp that sleeps cuts its array's power, so this is how long the
+        array's DSP has been running."""
+        vendor, _, product = usb_id.lower().partition(":")
+        for device in sorted(Path("/sys/bus/usb/devices").glob("*")):
+            try:
+                if ((device / "idVendor").read_text().strip() != vendor
+                        or (device / "idProduct").read_text().strip() != product):
+                    continue
+                uptime = float(Path("/proc/uptime").read_text().split()[0])
+            except (OSError, ValueError, IndexError):
+                continue
+            result = self.run("udevadm", "info", "--query=property", f"--path={device}")
+            fields = _key_values(result.stdout, "=") if result.returncode == 0 else {}
+            try:
+                return max(0.0, uptime - int(fields["USEC_INITIALIZED"]) / 1e6)
+            except (KeyError, ValueError):
+                return None
+        return None
+
     def alsa_playback_cards(self) -> str:
         return self.run("aplay", "-l").stdout
 
