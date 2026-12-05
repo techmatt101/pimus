@@ -20,10 +20,10 @@ PI_BOTTOM = 8
 PI_TOP = PI_BOTTOM + 1.6
 PI_HOLES = [(x, y) for x in (3.5, 61.5) for y in (3.5, 52.5)]
 DAC_BOTTOM = PI_TOP + 12
-X0, END = -9, 88.4
+X0, END = -4.8, 88.4
 Y0, Y1 = -4.8, 56 + 4.8
 FACE, BACK = -1.0, 0.6
-END_PORTS = ((9, 16.4, 17.6), (27, 16.4, 17.6), (45.75, 17.8, 16.8))
+END_PORTS = ((9, 16.4, 16.0), (27, 16.4, 16.0), (45.75, 17.8, 13.5))
 
 # The AAmp60 height and terminal locations come from the photographed stack.
 AMP_BOTTOM = PI_BOTTOM + 29
@@ -40,7 +40,7 @@ ROOF = 1.6
 TOP = CEILING + ROOF
 LEDGE = 1.4
 
-PANEL_LEFT, PANEL_RIGHT = 0.35, 60.85
+PANEL_LEFT, PANEL_RIGHT = 1.4, 62.85
 PANEL_FOOT, PANEL_TOP = 5.8, 54.0
 CORNER = 2.6
 PIVOT_Y = (FACE + BACK)/2
@@ -52,8 +52,10 @@ TAB_CLEARANCE = 0.18
 # Side view registered against the Pi edge and the 58 mm mounting pitch.
 # The DC housing is centred slightly below the barrel's mating axis.
 DC_X = 12.4
-DC_HOUSING_Z = 45.35
-DC_AXIS_Z = 46.2
+DC_HOUSING_Z = 46.35
+DC_AXIS_Z = 47.2
+RCA_Z = DAC_BOTTOM + 9.69 - 2.0
+RCA_X = (34.29, 51.435)
 PI_AV_X = 54.0
 START_ANGLE = 45
 JOINT = 65.2
@@ -63,10 +65,9 @@ KEY_Y = (5.1, 52.2)
 CLIP_CENTRE = (PANEL_LEFT + PANEL_RIGHT)/2
 CLIP_WIDTH = 12
 CLIP_START = CLIP_CENTRE - CLIP_WIDTH/2
-# Front tangent of the 5 mm corner on the speaker wall.
-CORNER_END_Y = Y0 + 5
-SD_CENTRE_Y = 28.0
-SD_FACE_X = -2.6
+# Tangents of the 5 mm corners on the speaker wall.
+FRONT_CORNER_Y = Y0 + 5
+REAR_CORNER_Y = Y1 - 5
 
 
 def block(x0, x1, y0, y1, z0, z1):
@@ -104,17 +105,16 @@ def aperture_profile(y, gap, foot=PANEL_FOOT, top=PANEL_TOP):
 
 
 def bezel():
-    # The same rounded opening continues through the fixed jambs and lid.
-    # The reveal flares outwards, giving plug shoulders and the tilt path room.
+    # Match the cover perimeter with a small, tapered assembly clearance.
+    # The face stays at the socket plane so wide plugs can still seat.
     front = outline(FLOOR-0.1, CEILING, TERMINAL_FACE).intersect(
         block(X0-1, JOINT, Y0-1, -0.35, 0, TOP)).solids()[0]
-    cutter = loft([aperture_profile(y, gap, PANEL_FOOT-0.65, PANEL_TOP-2.0) for y, gap in
-                   ((Y0-0.5, 2.45), (Y0+0.3, 2.45), (FACE-0.5, 0.8),
-                    (BACK+1, 0.8))], ruled=True)
+    cutter = loft([aperture_profile(y, gap, PANEL_FOOT+0.03, PANEL_TOP-0.5)
+                   for y, gap in ((Y0-0.5, 0.34), (FACE-0.5, 0.22), (BACK+1, 0.22))], ruled=True)
     # Continue the front face around the same radius as the roof. The
     # speaker wall meets this post at its tangent with a sliding clearance.
     corner = outline(FLOOR-0.1, CEILING, TERMINAL_FACE).intersect(
-        block(JOINT-0.2, TERMINAL_FACE+1, Y0-1, CORNER_END_Y, 0, TOP)).solids()[0]
+        block(JOINT-0.2, TERMINAL_FACE+1, Y0-1, FRONT_CORNER_Y, 0, TOP)).solids()[0]
     return (front + corner) - cutter
 
 
@@ -146,42 +146,15 @@ def port_panel():
     panel -= block(10.55, 23.48, -0.25, BACK+1, 21.85, 29.4)
     # The tips of the long RCA barrels cross higher in the apertures as the
     # panel swings in. The taller rounded opening clears their arc.
-    for x in (34.29, 51.435):
-        opening = Pos(x, BACK+1, DAC_BOTTOM+9.69+1.0)*Rot(90,0,0)*SlotOverall(
+    for x in RCA_X:
+        opening = Pos(x, BACK+1, RCA_Z+1.0)*Rot(90,0,0)*SlotOverall(
             11.7, 9.7, rotation=90)
         panel -= extrude(opening, amount=BACK-FACE+2, dir=(0,-1,0))
-        panel -= block(x-5.5, x+5.5, -0.67, BACK+1, 22.8, 36.8)
+        panel -= block(x-5.5, x+5.5, -0.67, BACK+1, 20.8, 36.8)
     panel -= panel_aperture(DC_X, DC_HOUSING_Z, 11.0, 12.0, 1.05)
     for x in TAB_CENTRES:
         panel += block(x-TAB_WIDTH/2,x+TAB_WIDTH/2,FACE,BACK,TAB_BOTTOM,PANEL_FOOT+1)
     return panel
-
-
-def sd_card_recess(body):
-    # Bring the wall towards the board below the vents, with sloping returns
-    # at the sides and above the opening to keep the base printable flat.
-    def wedge(clearance):
-        edge = X0 - 1 + clearance
-        face = SD_FACE_X + clearance
-        ceiling = 10.5 + clearance
-        section = xz(SD_CENTRE_Y - 21, 42,
-                     [(edge, -1), (face, -1), (face, ceiling),
-                      (edge, ceiling + face - edge)])
-        plan = Polygon((edge, SD_CENTRE_Y - 19 - clearance),
-                       (face, SD_CENTRE_Y - 15 - clearance),
-                       (face, SD_CENTRE_Y + 15 + clearance),
-                       (edge, SD_CENTRE_Y + 19 + clearance), align=None)
-        return section.intersect(Pos(0, 0, -2)*extrude(plan, amount=24)).solids()[0]
-
-    pocket = wedge(0)
-    shell = wedge(WALL).intersect(
-        block(X0, SD_FACE_X+WALL+1, 4, 52, 0, 20)).solids()[0]
-    body = (body + shell) - pocket
-    slot = yz(X0-1, 10, [(16, 3.3), (40, 3.3), (40, 8.8),
-                         (37, 11.8), (19, 11.8), (16, 8.8)])
-    scoop = block(X0-3, 2, 18.5, 37.5, -1, 4.1)
-    scoop = fillet(scoop.edges().filter_by(Axis.Z), 2.3)
-    return body.cut(slot, scoop)
 
 
 def base():
@@ -197,22 +170,36 @@ def base():
     lower = outer - outline(FLOOR-1, LOW_BOTTOM, END, inset=WALL)
     upper = outline(LOW_BOTTOM-0.3, CEILING, TERMINAL_FACE)
     upper -= outline(LOW_BOTTOM-1, CEILING+1, TERMINAL_FACE, WALL)
-    # Only the fixed side walls rise above the ledge. The removable riser
-    # clears the Pi USB connectors during vertical installation.
-    upper -= block(JOINT, END+1, Y0-1, Y1+1, FLOOR, TOP+1)
+    # Keep the rounded return on the rear wall. The removable riser fills
+    # the space between that return and the fixed front post.
+    upper -= block(JOINT, END+1, Y0-1, REAR_CORNER_Y, FLOOR, TOP+1)
     walls = lower + upper
     walls -= block(X0-1, JOINT, Y0-1, -0.50, FLOOR-1, TOP+1)
     walls -= block(X0-1, JOINT+0.22, Y0-1, -0.13, BEZEL_SPLIT, TOP+1)
-    # All end-port notches are open to the top for dropping the stack in.
-    for y, width, _ in END_PORTS:
-        walls -= block(84, END+1, y-width/2, y+width/2, PI_TOP-0.8, CEILING+1)
+    # Chamfer the upper corners to shorten the bridges across the port windows.
+    for y, width, height in END_PORTS:
+        lo, hi = y - width / 2, y + width / 2
+        top = PI_TOP + height + 0.8
+        walls -= yz(84, END-83, [(lo, PI_TOP-0.8), (hi, PI_TOP-0.8), (hi, top),
+                                 (hi-1.2, top+1.2), (lo+1.2, top+1.2), (lo, top)])
     walls -= block(84.4, 85.45, -0.4, 56.4, PI_BOTTOM-0.4, CEILING+1)
     body = tray + walls
     # Keep one skin behind the bevel. The bottom shoulders and upper lid
     # locate the panel, so it needs no full-height ribs behind the frame.
     front = bezel() - block(X0-1, TERMINAL_FACE+1, Y0-1, BACK+1, BEZEL_SPLIT, TOP+1)
     front -= outline(FLOOR-0.2, BEZEL_SPLIT+0.1, TERMINAL_FACE, WALL)
+    # Clear the lower corner of a wide USB-C plug beside the shorter end.
+    front -= block(1.12, 2.4, Y0-1, FACE-0.18, 6.12, 8.1)
     body += front
+    # Return the frame to the panel face so the narrow seam stays closed
+    # when viewed from the side. The lower sill hides the tab recesses.
+    jambs = ((PANEL_LEFT-1.52, PANEL_LEFT-0.22),
+             (PANEL_RIGHT+0.22, PANEL_RIGHT+1.52))
+    for lo, hi in jambs:
+        body += block(lo, hi, Y0+WALL-0.24, FACE-0.08, PANEL_FOOT-0.5, BEZEL_SPLIT)
+    body += yz(PANEL_LEFT-0.5, PANEL_RIGHT-PANEL_LEFT+1.0,
+               [(Y0+WALL-0.24, FLOOR+0.45), (FACE-0.18, PANEL_FOOT-0.25),
+                (Y0+WALL-0.24, PANEL_FOOT-0.25)])
 
     half_slot = TAB_WIDTH/2 + TAB_CLEARANCE
     for x in TAB_CENTRES:
@@ -247,9 +234,13 @@ def base():
     # Give chunky overmoulds room at the socket shoulders even when a socket
     # nose sits just behind the new end rim. The window dividers remain.
     body -= block(END-0.8, END+1, -3.2, 58.0, 6, 29)
-    # Clear the Pi edge beside the fixed rounded post.
-    body -= block(JOINT-0.5, TERMINAL_FACE+0.4, -0.2, 0.4, PI_BOTTOM-0.35, PI_TOP+0.35)
-    body = sd_card_recess(body)
+    # Keep both rounded posts clear of the PCB edges as the stack goes in.
+    for lo, hi in ((-0.12, 0.4), (55.6, 56.12)):
+        body -= block(JOINT-0.5, TERMINAL_FACE+0.4, lo, hi, PI_BOTTOM-0.35, CEILING+0.1)
+    # Open the microSD window to the underside so fingers can pinch the card
+    # through the flat wall. Chamfer the top corners to shorten the bridge.
+    body -= yz(X0-1, 1.8-X0+1, [(16, -1), (40, -1), (40, 9.4),
+                                (37.8, 11.6), (18.2, 11.6), (16, 9.4)])
     for y in (5, 12, 19, 26, 33, 40, 47, 54):
         vent = block(X0-1, X0+WALL+1, y-1.6, y+1.6, 19.2, 35.2)
         body -= fillet(vent.edges().filter_by(Axis.X), 1.4)
@@ -266,15 +257,17 @@ def lower_lid():
                                     (Y1-2.6, Y1+1, Y1-2.65, Y1-1.65)):
         shelf -= block(JOINT, END+1, lo, hi, LOW_BOTTOM-1, LEDGE_TOP+1)
         shelf += block(72.3, 81.7, lip_lo, lip_hi, LOW_BOTTOM+0.18, LEDGE_TOP-0.66)
-    # The open-ended notch passes the fixed rounded post as the shelf slides.
-    post_clearance = block(JOINT-1, TERMINAL_FACE+0.25, Y0-1, CORNER_END_Y+0.25, LOW_BOTTOM-1, TOP)
-    shelf -= post_clearance
+    # Open-ended notches clear the fixed rounded returns as the shelf slides.
+    post_clearances = [
+        block(JOINT-1, TERMINAL_FACE+0.25, lo, hi, LOW_BOTTOM-1, TOP)
+        for lo, hi in ((Y0-1, FRONT_CORNER_Y+0.25), (REAR_CORNER_Y-0.25, Y1+1))
+    ]
+    shelf = shelf.cut(*post_clearances)
     ring = outline(LEDGE_TOP-0.1, CEILING-0.25, TERMINAL_FACE)
     ring -= outline(LEDGE_TOP-1, CEILING+1, TERMINAL_FACE, WALL)
     riser = ring.intersect(block(JOINT+0.25, TERMINAL_FACE+1, Y0+2.6, Y1-2.6,
                                  LOW_BOTTOM, CEILING+1)).solids()[0]
-    riser -= post_clearance
-    part = shelf + riser
+    part = shelf + riser.cut(*post_clearances)
     for first, second in (SPEAKER_Y[:2], SPEAKER_Y[2:]):
         cut = block(JOINT-1, TERMINAL_FACE+1, first-3.5, second+3.5, WIRE_Z-4.3, WIRE_Z+4.3)
         part -= fillet(cut.edges().filter_by(Axis.X), 1.8)
@@ -292,17 +285,34 @@ def upper_lid():
     trim = bezel().intersect(block(X0-1, TERMINAL_FACE+1, Y0-1, BACK+1, BEZEL_SPLIT+0.22, TOP)).solids()[0]
     # The continuous bevel itself retains the panel from the outside.
     trim -= block(PANEL_LEFT-0.35, PANEL_RIGHT+0.35, FACE-0.25, BACK+1,
-                  BEZEL_SPLIT, PANEL_TOP+0.3)
+                  BEZEL_SPLIT, CEILING+0.1)
     # Clear the DC plug shoulder where the bevel crosses the socket face.
     trim -= along_y(DC_X, DC_AXIS_Z, 7.7, Y0-1, FACE-0.15)
     roof += trim
     roof += block(PANEL_LEFT+4, PANEL_RIGHT-4, BACK+0.25, BACK+1.6, PANEL_TOP-1.5, CEILING+0.1)
+    for x in (25, 48):
+        roof += block(x-2.5, x+2.5, FACE+0.4, BACK+0.8, PANEL_TOP+0.3, CEILING+0.1)
     for y in KEY_Y:
         roof += block(65.4, 66.8, y-2, y+2, 52.55, CEILING+0.1)
+    # Four guides enter the existing walls before the latch engages. The
+    # two short keys still register the sliding speaker wall.
+    guide_near = X0 + WALL + 0.29
+    guide_far = guide_near + 1.78
+    for y in (7.0, 48.0):
+        roof += xz(y, 5.2, [(guide_near+0.43, 46.6), (guide_far-0.35, 46.6),
+                            (guide_far, 47.5), (guide_far, CEILING+0.1),
+                            (guide_near, CEILING+0.1), (guide_near, 47.5)])
+    for near, far in ((BACK+0.25, BACK+1.85), (57.24, 58.84)):
+        roof += yz(59.8, 4.35, [(near+0.4, 46.6), (far-0.4, 46.6), (far, 47.5),
+                               (far, CEILING+0.1), (near, CEILING+0.1), (near, 47.5)])
+
     rear = Y1-WALL-0.30
-    roof += block(CLIP_START, CLIP_START+CLIP_WIDTH, rear-1.55, rear, 41.3, CEILING+0.1)
-    roof += yz(CLIP_START, CLIP_WIDTH, [(rear-0.1, 41.3), (rear+1.25, 42.9),
-                                        (rear+1.25, 45.6), (rear-0.1, 46.0)])
+    roof += block(CLIP_START, CLIP_START+CLIP_WIDTH, rear-1.4, rear, 41.5, CEILING+0.1)
+    # The rising nose cams the spring inward. A flat upper shoulder bears
+    # against the window edge instead of camming the latch free on lift.
+    roof += yz(CLIP_START, CLIP_WIDTH, [(rear-0.1, 41.5), (rear+1.7, 42.8),
+                                        (rear+1.7, 46.02), (rear+0.72, 46.02),
+                                        (rear-0.1, 46.24)])
     # The driver axes define the pitch and phase of the entire grille.
     rows = [SPEAKER_Y[0]-n*5.1 for n in (4,3,2,1)] + [
         *SPEAKER_Y[:2], (SPEAKER_Y[1]+SPEAKER_Y[2])/2,
@@ -326,7 +336,7 @@ def main():
     for z, length in ((PI_BOTTOM,85), (DAC_BOTTOM,65), (AMP_BOTTOM,65)):
         clearance.append(block(0,length,0,56,z,z+1.6))
     for x in (34.29,51.435):
-        clearance.append(along_y(x,DAC_BOTTOM+9.69,4.15,-9.97,-0.67))
+        clearance.append(along_y(x,RCA_Z,4.15,-9.97,-0.67))
     poses = [(START_ANGLE, lift) for lift in (12,8,6,4,2,1)]
     poses += [(angle, 0) for angle in range(START_ANGLE,-1,-1)]
     for angle, lift in poses:
