@@ -1,0 +1,53 @@
+# Raspberry Pi 4 Model B + HiFiBerry DAC2 ADC Pro + HiFiBerry AAmp60
+
+![Assembled case with rectangular panel, paired speaker windows and vented roof](assembled.png)
+
+The base carries the walls, board mounts and two through-slots for the panel’s bottom tabs. The tabs have 0.18 mm clearance per side across their width, and two small shoulders carry the panel above the open slots. The slots flare on the inside for the installation angle. The rounded rectangular panel sits inside a bevelled frame, about 9 mm in from either end of the upper case. The two lids interlock at the speaker wall and a single rear latch holds the upper lid. The post beside the speaker ledge follows the same 5 mm corner radius as the roof. The assembled envelope is 97.4 × 65.6 × 57.6 mm before feet and connectors. Four M2.5 screws secure the Pi stack. The enclosure closes without screws.
+
+## Print
+
+Open [raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.3mf](raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.3mf) as a project in Bambu Studio or use the four oriented STLs. Print the [base](base.stl) upright, the [rectangular panel](port-panel.stl) outer face down, the [lower top](lower-top.stl) ledge down and the [upper top](upper-top.stl) roof down. The plate uses PETG for the flexible latch. The saved A1 profile uses a 0.4 mm nozzle, 0.20 mm layers, four Arachne wall loops, five top and bottom layers, and 0% sparse infill. The main walls are 1.68 mm, the tray floor and roof are 1.6 mm, and the lower ledge is 1.4 mm. The port panel is 1.6 mm with local connector rebates. The bevelled frame has a single wall with short stops at the two panel tabs. The mounting bosses and clips retain local reinforcement.
+
+## Assemble
+
+1. With cables disconnected, lower the board stack into the open base first. Seat the Pi on its four bosses and secure it from underneath with four low-head M2.5 × 10 mm screws into the threaded spacers. Keep the Pi-to-DAC spacers 12 mm long. If the existing spacers have integral pins, use female-threaded spacers and matching top hardware. Fit four adhesive feet at least 4 mm high.
+2. **Install the panel with the Pi already mounted.** Face the flat side outward and lean the top edge about 45° toward you. Feed the two bottom tabs into their slots along the angle of the panel. With the tabs seated, swing the top edge inward over the sockets until upright. The elongated RCA openings clear the barrel tips during rotation.
+3. Slide the lower top in horizontally **from the USB/Ethernet end toward the amp**. Its narrow side tongues enter the rails above the USB sockets. Push to the stops. Each rounded speaker opening exposes the wire entries of one two-pole terminal block.
+4. Lower the upper top vertically. Its two keys enter the pockets in the speaker wall, and its underside channel captures the rectangular panel. Press above the centre of the wall opposite the port panel until the latch seats. The installed upper top prevents the lower top sliding back out.
+5. To open, disconnect power. Press the centred rear latch inward through its bevelled opening and lift the upper top. Slide the lower top out toward the USB end. To remove just the panel after lifting the upper top, tilt its top edge outward about 45° and lift the tabs out along that angle. The stack stays mounted.
+
+[Angled panel installation](assembly-view.png) · [Rear latch preview](rear-release.png)
+
+## Port panel
+
+The panel uses the annotated photo of the assembled stack, the Pi mechanical drawing and the registered HiFiBerry STEP model. [Pi 4 Model B mechanical drawing](https://pip-assets.raspberrypi.com/categories/559-mechanical/documents/RP-001185-MD-1-Mechanical%20Drawing.pdf) · [HiFiBerry STEP reference](https://www.hifiberry.com/wp-content/uploads/2019/07/hifiberry-dac-plus-adc-1.2.step.zip) The Pi board length and 58 mm mounting pitch set the scale for the photo. The DC housing location is a photo-derived estimate because the AAmp60 has no dimensioned mechanical drawing in the supplied references.
+
+| Marked connector | Cutout in the assembled case |
+| --- | --- |
+| Pi USB-C | 10.5 × 4.8 mm rounded opening |
+| Pi micro-HDMI pair | Two 8.4 × 4.7 mm openings, 13.5 mm apart |
+| Pi analogue jack | 8.2 mm round opening |
+| HiFiBerry 3.5 mm input | 10.2 × 7.3 mm rounded opening with room behind it for the housing |
+| White and red RCA | Two 9.7 × 11.7 mm rounded slots that clear the barrels as the panel swings in |
+| AAmp60 DC jack | 11 × 12 mm opening around the housing, with a relief in the upper lid for a 14 mm plug body |
+| Pi USB-A stack | Faces outward through the end wall beside the other USB-A stack and Ethernet jack |
+
+If your print predates the photo-matched port layout, replace the panel and upper top together to get the revised DC plug clearance. The single-wall base fits the photo-matched panel and both lids.
+
+## End ports
+
+The microSD cutout has a 24 mm-wide entrance and a rounded scoop in the floor for access under the card. The wall around the opening is 2.6 mm from the Pi edge, down from 9 mm. Remove the card with the Pi shut down. [MicroSD access preview](microsd-access.png)
+
+The USB and Ethernet end extends 1 mm farther out. The socket dividers sit in a shallow relief to clear wider plug bodies. If you're updating an earlier print, use the new base and lower top together.
+
+## Speaker access and cooling
+
+With the speaker face pointing toward you, use the **nearest column of 4.3 mm roof holes** for the terminal screws. Counting along that column from the removable port-panel side, holes **5, 6, 8 and 9** align with the four screws. The two speaker windows each measure approximately 12.1 × 8.6 mm. The microSD-end wall has eight rounded intake slots in addition to the rear and bottom vents.
+
+## Verification
+
+The saved four-part plate sliced in Bambu Studio with supports off, zero support and sparse-infill toolpaths and no plate warnings. The A1 estimate was **2 h 44 min and 46.43 g PETG**. Each STL is a single watertight solid. CAD checks covered the registered DAC reference model, tab insertion at 45° and the inward swing in 1° increments with the installed stack, the lower lid slide and upper lid lift, microSD extraction and finger access, USB and LAN plug clearance, and four 4 mm screwdriver paths. The AAmp60 locations still depend on the photographed stack. Snap release force, actual cable fit and temperature need a physical print.
+
+[STEP assembly](raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.step) · [Editable source](case.py)
+
+Regenerate from the repository root with `uv run cad/raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60/case.py`. Reload the STLs in the print project after changing geometry.
