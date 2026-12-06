@@ -2,11 +2,11 @@
 
 ![The stand: a slim black slab with a white dotted face, leaning back in a low black plinth](images/assembled.png)
 
-The stand is a slim slab, 101 × 40 × 14.5 mm, that leans back 20° in a low plinth. The slab is no bigger than the board and the plug's head together. It comes in three parts:
+The stand is a slim slab, 115 × 40 × 14.5 mm, that leans back 20° in a low plinth. The board sits in the middle of the slab, so the two microphones and the light are centred on the face. It comes in three parts:
 
 - The **face** is white and carries the board.
 - The **back** is black. Its rim frames the face on all four sides.
-- The **plinth** is black, 77 × 30 × 11 mm. The slab stands in a slot across it.
+- The **plinth** is black, 91 × 30 × 11 mm. The slab stands in a slot across it.
 
 The plinth is narrower than the slab, so the slab seems to float over its ends.
 
@@ -28,7 +28,7 @@ Open the [Bambu Studio project](models/respeaker-lite.3mf). It has three parts:
 - The [back](models/back.stl), printed on its back.
 - The [plinth](models/plinth.stl), printed standing up.
 
-The saved settings are for **Bambu PLA Matte** on an A1: a 0.4 mm nozzle, 0.20 mm layers, four wall loops, 15% gyroid infill and supports off. The plate sliced in **1 h 22 min and 39.6 g**, with no warnings and no support toolpaths. Print the face in **white** and the back and plinth in **black**, either as separate runs or with each part assigned its own filament on an AMS.
+The saved settings are for **Bambu PLA Matte** on an A1: a 0.4 mm nozzle, 0.20 mm layers, four wall loops, 15% gyroid infill and supports off. The plate sliced in **1 h 32 min and 45.4 g**, with no warnings and no support toolpaths. Print the face in **white** and the back and plinth in **black**, either as separate runs or with each part assigned its own filament on an AMS.
 
 The face's front is its bed side, so it takes on the plate's finish. A smooth plate gives the matte PLA an even satin face; a textured plate grains it. Before printing, check the first layer in the slicer's preview: the smallest dots are 0.85 mm, and every dot should show as a hole. If a profile change closes them up, raise `DOT_SMALL` in `case.py`.
 
@@ -85,7 +85,7 @@ All of that is within the board's height. Measure your cable's head before print
 
 The board's outline, its rounded corners and its two M2 holes come from Seeed's [ReSpeaker Lite v1.1 STEP model](https://files.seeedstudio.com/wiki/respeakerv3/ReSpeakerLitev1.1.step). So do the positions and heights of its microphones, buttons, LEDs, USB-C socket, 3.5 mm jack, speaker connector and chips. `case.py` keeps that model's coordinates, so each part can be checked against it. Seeed's FAQ says to check the revision printed on your board, because the model is for v1.1.
 
-The board sits off centre in the slab, so that the plug's head fits at one end. The grid of dots hides that.
+The plug's head needs room beside one end of the board. The other end is given the same room, so that the board, and with it the microphones and the light, sits in the middle of the slab.
 
 There is no room for a XIAO ESP32-S3. The USB firmware does not use one. The jack and the speaker connector are enclosed, since the Pi plays through the amp and never through the array.
 

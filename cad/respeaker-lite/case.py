@@ -73,11 +73,10 @@ CABLE_RADIUS = 2.25
 CABLE_STRAIGHT = 2.0               # cable below the head before it starts to bend
 BEND = 6.0                         # the bend's radius, to the cable's centre
 
-# The board sits off centre, so that the plug's head fits at one end and the
-# slab is no longer than the board and the head together.
-PCB_HALF = STEP_CENTRE[0] - 40.24
+# The board sits in the middle of the slab, so its microphones and its light
+# are centred on the face. The plug's head needs room at one end, and the
+# other end is given the same, so the slab is symmetrical.
 HEAD_REACH = 123.12 - STEP_CENTRE[0] + HEAD_GAP + HEAD_DEPTH
-SHIFT = (HEAD_REACH - PCB_HALF) / 2
 
 
 class Box3(NamedTuple):
@@ -93,13 +92,13 @@ class Box3(NamedTuple):
 def seeed(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Box3:
     """A box in the STEP model's coordinates, as it sits behind the face."""
     cx, cy = STEP_CENTRE
-    u0, u1 = sorted((SHIFT + cx - x0, SHIFT + cx - x1))
+    u0, u1 = sorted((cx - x0, cx - x1))
     w0, w1 = sorted((PCB_FRONT - z0, PCB_FRONT - z1))
     return Box3(u0, u1, y0 - cy, y1 - cy, w0, w1)
 
 
 def seeed_point(x: float, y: float) -> tuple[float, float]:
-    return SHIFT + STEP_CENTRE[0] - x, y - STEP_CENTRE[1]
+    return STEP_CENTRE[0] - x, y - STEP_CENTRE[1]
 
 
 def centre(box: Box3) -> tuple[float, float]:
@@ -131,7 +130,7 @@ CABLE_V = BEND_START - BEND        # where the cable runs back through the back 
 # The inside is the board and the plug's head with CLEAR round them, and room
 # below the board for the ridge that carries the face's tooth. The white face
 # fills the front of it, inside a black rim; the black back is the rest.
-HALF_IN = PCB_HALF + SHIFT + CLEAR
+HALF_IN = HEAD_REACH + CLEAR
 IN_TOP = PCB.v1 + CLEAR
 RIDGE = 1.2                        # the ridge's thickness, under the board
 IN_BOTTOM = PCB.v0 - CLEAR - RIDGE - FIT
@@ -202,7 +201,7 @@ WAVE_HEIGHT, WAVE_CYCLES, WAVE_WIDTH = 10.0, 2, 2.4
 # slab sits.
 SEAT = 7.2
 SEAT_FIT = 0.2
-BASE_HALF = 38.5
+BASE_HALF = 45.5
 BASE_FRONT, BASE_BACK, BASE_TOP = -3.5, 26.0, 10.8
 BASE_CORNER = 9.0
 BASE_ROLL = 2.0
