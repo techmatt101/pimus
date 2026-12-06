@@ -151,19 +151,19 @@ def section(axis, parts, plane, flat, xlim, ylim, title, notes):
 def snaps(path, case, parts):
     figure, (rear, end, hook) = plt.subplots(1, 3, figsize=(16.5, 5.4), dpi=110)
     figure.patch.set_facecolor("#f4f5f4")
-    middle = sum(case.CATCH_X) / 2
+    middle = sum(case.CARRIER_TOOTH_X) / 2
     section(rear, parts, Plane.YZ.offset(middle), lambda p: (p.Y, p.Z), (47.5, 66.5), (46.5, 59.5),
             "Carrier: top rear corner",
             [("lid", (53, 56.8), (51, 58.7)), ("tooth on the\ncarrier", (59.6, 52.9), (53.5, 49.0)),
              ("window in the\nrear wall", (60.0, 51.5), (64.0, 48.4)),
              ("this corner of the\nwall springs back", (60.0, 55.0), (64.0, 58.4))])
-    middle = sum(case.SNAP_Y) / 2
+    middle = sum(case.LID_TOOTH_Y) / 2
     section(end, parts, Plane.XZ.offset(-middle), lambda p: (p.X, p.Z), (-14.5, 4.5), (46.5, 59.5),
             "Lid: microSD end",
             [("lid", (2.0, 56.8), (3.0, 58.7)), ("tooth", (-2.0, 52.0), (1.6, 48.6)),
              ("slot in the\nend wall", (-4.0, 51.0), (-10.2, 49.0)),
              ("this strip of wall\nbows outwards", (-4.3, 55.2), (-10.2, 58.0))])
-    middle = case.HINGE_Y[0] + case.HOOK_WIDTH / 2
+    middle = case.HOOK_Y[0] + case.HOOK_WIDTH / 2
     section(hook, parts, Plane.XZ.offset(-middle), lambda p: (p.X, p.Z), (56.5, 75.5), (46.5, 59.5),
             "Lid: one of two hooks, speaker side",
             [("lid", (60, 56.8), (59, 58.7)), ("hook", (64.6, 53.4), (60.5, 49.6)),
@@ -175,7 +175,7 @@ def snaps(path, case, parts):
 def main():
     folder = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DEFAULT
     case = load(folder)
-    tub, carrier, lid = case.tub(), case.carrier(), case.lid()
+    tub, carrier, lid = case.build_tub(), case.build_carrier(), case.build_lid()
     images = folder / "images"
     images.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
@@ -187,7 +187,7 @@ def main():
         apart = [actors(tub, TUB, scratch), actors(case.carrier_pose(32, 6) * carrier, CARRIER, scratch),
                  actors(Pos(0, 0, 34) * lid, LID, scratch)]
         shot(images / "assembly-view.png", apart, (230, -200, 190), focal=(41, 20, 45), size=(1100, 1200), zoom=1.0)
-    snaps(images / "snaps.png", case, [(tub, TUB), (carrier, CARRIER), (case.lid(vents=False), LID)])
+    snaps(images / "snaps.png", case, [(tub, TUB), (carrier, CARRIER), (case.lid_plate() + case.lid_tooth(), LID)])
     print(f"drew assembled.png, assembly-view.png, rear.png and snaps.png in {images}")
 
 
