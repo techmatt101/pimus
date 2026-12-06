@@ -51,7 +51,8 @@ ARCH_RADIUS = CORNER + 0.25
 TAB_CENTRES = (14, 46)
 TAB_WIDTH = 7.2
 TAB_BOTTOM = 2.6
-TAB_CLEARANCE = 0.18
+TAB_LOCATING_CLEARANCE = 0.18
+TAB_FLOATING_CLEARANCE = 0.43
 # Side view registered against the Pi edge and the 58 mm mounting pitch.
 # The DC housing is centred slightly below the barrel's mating axis.
 DC_X = 12.4
@@ -242,8 +243,10 @@ def base():
                [(Y0+WALL-0.24, FLOOR+0.45), (FACE-0.18, PANEL_FOOT-0.25),
                 (Y0+WALL-0.24, PANEL_FOOT-0.25)])
 
-    half_slot = TAB_WIDTH/2 + TAB_CLEARANCE
-    for x in TAB_CENTRES:
+    # Only the first tab locates the panel along X. The second can float
+    # along the 32 mm pitch without adding play across the panel thickness.
+    for x, clearance in zip(TAB_CENTRES, (TAB_LOCATING_CLEARANCE, TAB_FLOATING_CLEARANCE)):
+        half_slot = TAB_WIDTH/2 + clearance
         # A short stop below the panel limits outward play at each tab.
         body += block(x-half_slot, x+half_slot, Y0+WALL-0.1, FACE-0.2, FLOOR-0.1, 4.4)
         body += block(x-5.1, x+5.1, FACE+0.2, 3.8, FLOOR-0.1, PANEL_FOOT-0.65)
@@ -265,7 +268,7 @@ def base():
             block(rail_start, END+1, lo, hi, LOW_BOTTOM-1, LEDGE_TOP+1)).solids()[0]
         body += rail
         inside = hi-1.0 if lo==Y0 else lo-0.25
-        body -= block(72.05, END+1, inside, inside+1.25, LOW_BOTTOM-0.05, LEDGE_TOP-0.44)
+        body -= block(72.05, END+1, inside, inside+1.25, LOW_BOTTOM-0.24, LOW_BOTTOM+1.02)
     # Move the top of the rear wall inside the matching lid groove. Its ramp
     # grows from the existing wall with a slope that can print upright.
     body -= block(X0-1, TERMINAL_FACE+1, Y1-5.4, Y1+1, BEZEL_SPLIT, TOP+1)
@@ -312,7 +315,7 @@ def lower_lid():
     for lo, hi, lip_lo, lip_hi in ((Y0-1, Y0+2.6, Y0+1.65, Y0+2.65),
                                     (Y1-2.6, Y1+1, Y1-2.65, Y1-1.65)):
         shelf -= block(JOINT, END+1, lo, hi, LOW_BOTTOM-1, LEDGE_TOP+1)
-        shelf += block(72.3, 81.7, lip_lo, lip_hi, LOW_BOTTOM+0.18, LEDGE_TOP-0.66)
+        shelf += block(72.3, 81.7, lip_lo, lip_hi, LOW_BOTTOM, LOW_BOTTOM+0.8)
     # Open-ended notches clear the fixed rounded returns as the shelf slides.
     post_clearances = [
         block(JOINT-1, TERMINAL_FACE+0.25, lo, hi, LOW_BOTTOM-1, TOP)
@@ -332,11 +335,11 @@ def lower_lid():
     anchor_x = TERMINAL_FACE - WALL + 0.15
     part += xz(LID_HOOK_Y-0.4, LID_HOOK_WIDTH+0.8,
                [(anchor_x, 48.1), (anchor_x, CEILING-0.25),
-                (TERMINAL_FACE-4.7, CEILING-0.25), (TERMINAL_FACE-4.7, 51.25)])
+                (TERMINAL_FACE-4.85, CEILING-0.25), (TERMINAL_FACE-4.85, 51.25)])
     part -= xz(LID_HOOK_Y-0.4, LID_HOOK_WIDTH+0.8,
-               [(TERMINAL_FACE-4.15, 51.35), (TERMINAL_FACE-0.8, 51.35),
+               [(TERMINAL_FACE-4.24, 51.35), (TERMINAL_FACE-0.8, 51.35),
                 (TERMINAL_FACE-0.8, TOP), (TERMINAL_FACE-4.1, TOP),
-                (TERMINAL_FACE-3.62, 53.65), (TERMINAL_FACE-4.15, 53.65)])
+                (TERMINAL_FACE-3.32, 53.65), (TERMINAL_FACE-4.24, 53.65)])
     # Rebate the speaker wall above the seam. The existing hook receiver
     # stays behind the exterior skirt, below the roof's approach path.
     rebate_x = TERMINAL_FACE-SPEAKER_SKIN-SEAM_CLEARANCE
@@ -378,12 +381,19 @@ def upper_lid():
     roof += yz(GROOVE_START, GROOVE_END-GROOVE_START,
                [(2*MID_Y-y,z) for y,z in inner_jaw])
 
+    # Optional 6 x 2 x 2 mm silicone sponge pads load both catches and
+    # seat the panel. The ledges under the pads print directly on the roof.
+    for y in (PIVOT_Y, 2*MID_Y-PIVOT_Y):
+        for x in (24, 52):
+            roof += block(x-3.5, x+3.5, y-1.0, y+1.0, CEILING-0.65, CEILING+0.1)
+
     # Engage the broad speaker-side hook first, then lower the latch end.
     roof += xz(LID_HOOK_Y, LID_HOOK_WIDTH,
-               [(TERMINAL_FACE-3.35, CEILING+0.1), (TERMINAL_FACE-2.05, CEILING+0.1),
-                (TERMINAL_FACE-2.05, 51.7), (TERMINAL_FACE-3.35, 51.7),
-                (TERMINAL_FACE-3.96, 52.15), (TERMINAL_FACE-3.96, 53.0),
-                (TERMINAL_FACE-3.65, 53.0), (TERMINAL_FACE-3.35, 53.3)])
+               [(TERMINAL_FACE-3.38, CEILING+0.1), (TERMINAL_FACE-2.12, CEILING+0.1),
+                (TERMINAL_FACE-1.95, 53.0), (TERMINAL_FACE-1.95, 51.7), (TERMINAL_FACE-3.0, 51.7),
+                (TERMINAL_FACE-3.96, 52.15), (TERMINAL_FACE-3.96, 53.25),
+                (TERMINAL_FACE-3.28, 53.25), (TERMINAL_FACE-3.0, 53.53),
+                (TERMINAL_FACE-3.0, 54.15)])
 
     clip_x = X0+WALL+0.40
     roof += block(clip_x, clip_x+1.3, CLIP_START, CLIP_START+CLIP_WIDTH,
@@ -432,8 +442,8 @@ def main():
     # as the lid starts just beyond the speaker wall and rocks into place.
     rigid_lid = high - block(X0-0.5, 1, CLIP_START-0.05,
                              CLIP_START+CLIP_WIDTH+0.05, 37, 49)
-    lid_poses = [(15, 0.55, lift) for lift in (12, 8, 6, 4, 2, 1, 0.5, 0)]
-    lid_poses += [(angle, min(0.55, 0.08*angle), 0) for angle in range(15, -1, -1)]
+    lid_poses = [(15, 0.65, lift) for lift in (12, 8, 6, 4, 2, 1, 0.5, 0)]
+    lid_poses += [(angle, min(0.65, 0.11*angle), 0) for angle in range(15, -1, -1)]
     for angle, offset, lift in lid_poses:
         moving = lid_pose(angle, offset, lift)*rigid_lid
         for fixed in (body, low, panel):
@@ -441,6 +451,11 @@ def main():
     lift_test = Pos(0,0,0.9)*high
     assert lift_test.intersect(body).solids(), 'End latch does not catch'
     assert lift_test.intersect(low).solids(), 'Speaker-side hook does not catch'
+    # Check the speaker catch even if the hook prints 0.2 mm farther
+    # toward the USB end. Isolate the tooth to exclude incidental contact.
+    tooth, = high.intersect(block(TERMINAL_FACE-4.1, TERMINAL_FACE-3.32,
+                                 LID_HOOK_Y, LID_HOOK_Y+LID_HOOK_WIDTH, 51.7, 53.25)).solids()
+    assert (Pos(0.2,0,0.6)*tooth).intersect(low).solids(), 'Insufficient hook overlap'
     for part in (body, low, high):
         for y in SPEAKER_Y:
             driver = peg(SCREW_X, y, 2, AMP_BOTTOM, TOP+8)
