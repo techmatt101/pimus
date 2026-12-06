@@ -55,10 +55,10 @@ icons: ## Regenerate the Stream Deck icon set from Hugeicons
 # and STEP in models/ (which runs its fit checks first), the pictures in
 # images/, and the Bambu Studio project in models/, which is only written if
 # the plate slices with no warnings and no supports. Needs uv, and Bambu
-# Studio installed. The pictures are drawn for the office amp case's parts;
-# another folder runs its own case.py and tools/cad/plate.py.
+# Studio installed. CASE names the folder; the office amp case is the default,
+# and `make cad CASE=cad/respeaker-lite` rebuilds the microphone stand.
 CASE ?= cad/raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60
-cad: ## Rebuild the office amp case: STLs, pictures, and the slice-checked print project
+cad: ## Rebuild a printed case (CASE=cad/<folder>, default the office amp): STLs, pictures, print project
 	uv run $(CASE)/case.py
 	uv run tools/cad/render.py $(CASE)
 	python3 tools/cad/plate.py $(CASE)

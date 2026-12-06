@@ -2,13 +2,15 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = ["build123d==0.14.0", "vtk==9.7.2", "matplotlib==3.11.2"]
 # ///
-"""Draw the pictures in the office amp case guide from its case.py.
+"""Draw the pictures in a case's guide from its case.py.
 
     uv run tools/cad/render.py [case folder]
 
-Writes assembled.png, assembly-view.png, rear.png and snaps.png to the
-case's images folder. The parts are built from the source, not read from the STLs,
-so the pictures can never show a different model from the one that is checked.
+A case whose case.py defines pictures() names its own views and sections;
+the office amp case, the default, draws assembled.png, assembly-view.png,
+rear.png and snaps.png. They go to the case's images folder. The parts are
+built from the source, not read from the STLs, so the pictures can never show
+a different model from the one that is checked.
 """
 import importlib.util
 import sys
@@ -41,7 +43,7 @@ def load(folder):
 def actors(shape, colour, scratch):
     """A shaded surface and its hard edges, by way of a throwaway STL."""
     path = Path(scratch) / f"{id(shape)}.stl"
-    export_stl(shape, path, tolerance=0.03, angular_tolerance=0.15)
+    export_stl(shape, path, tolerance=0.01, angular_tolerance=0.05)
     reader = vtk.vtkSTLReader()
     reader.SetFileName(str(path))
     reader.Update()
@@ -77,10 +79,10 @@ def actors(shape, colour, scratch):
     return [surface, edges]
 
 
-def shot(path, groups, eye, focal=(41, 30, 26), size=(1100, 900), zoom=1.25):
+def shot(path, groups, eye, focal=(41, 30, 26), size=(1100, 900), zoom=1.25, paper=PAPER):
     """An isometric view from `eye` towards `focal`, in millimetres."""
     scene = vtk.vtkRenderer()
-    scene.SetBackground(*PAPER)
+    scene.SetBackground(*paper)
     for group in groups:
         for actor in group:
             scene.AddActor(actor)
@@ -172,12 +174,37 @@ def snaps(path, case, parts):
     figure.savefig(path, bbox_inches="tight", facecolor=figure.get_facecolor())
 
 
+def draw(pictures, images):
+    """The views and sections a case's pictures() names."""
+    names = []
+    with tempfile.TemporaryDirectory() as scratch:
+        for view in pictures.get("views", []):
+            groups = [actors(shape, colour, scratch) for shape, colour in view["parts"]]
+            options = {key: view[key] for key in ("focal", "size", "zoom", "paper") if key in view}
+            shot(images / view["name"], groups, view["eye"], **options)
+            names.append(view["name"])
+    for figure in pictures.get("sections", []):
+        panels = figure["panels"]
+        drawing, axes = plt.subplots(1, len(panels), figsize=(5.5 * len(panels), 5.6), dpi=110)
+        drawing.patch.set_facecolor("#f4f5f4")
+        for axis, panel in zip(axes if len(panels) > 1 else [axes], panels):
+            section(axis, panel["parts"], panel["plane"], panel.get("flat", lambda p: (p.Y, p.Z)),
+                    panel["xlim"], panel["ylim"], panel["title"], panel["notes"])
+        drawing.savefig(images / figure["name"], bbox_inches="tight", facecolor=drawing.get_facecolor())
+        names.append(figure["name"])
+    return names
+
+
 def main():
     folder = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DEFAULT
     case = load(folder)
-    tub, carrier, lid = case.build_tub(), case.build_carrier(), case.build_lid()
     images = folder / "images"
     images.mkdir(exist_ok=True)
+    if hasattr(case, "pictures"):
+        names = draw(case.pictures(), images)
+        print(f"drew {', '.join(names)} in {images}")
+        return
+    tub, carrier, lid = case.build_tub(), case.build_carrier(), case.build_lid()
     with tempfile.TemporaryDirectory() as scratch:
         def closed():
             return [actors(tub, TUB, scratch), actors(carrier, CARRIER, scratch), actors(lid, LID, scratch)]

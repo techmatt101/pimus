@@ -46,10 +46,11 @@ or `make test` builds from `e2e/requirements.txt` for numpy. Reports land in
 ## `cad`
 
 What `make cad` runs after a case's own `case.py` has written its STLs and
-STEP to its `models/` folder. `cad/render.py` draws the pictures in the
-office amp case guide, into its `images/` folder, from the parts `case.py`
-builds (build123d, VTK and matplotlib, pinned in the script and installed by
-`uv run`). `cad/plate.py` arranges the STLs in a case's `models/` folder (or
+STEP to its `models/` folder. `cad/render.py` draws the pictures in a
+case's guide, into its `images/` folder, from the parts `case.py` builds
+(build123d, VTK and matplotlib, pinned in the script and installed by
+`uv run`). A `case.py` that defines `pictures()` names its own views and
+sections; the office amp case's are written into the script. `cad/plate.py` arranges the STLs in a case's `models/` folder (or
 the case folder itself, for one that keeps them there) on one plate with the
 settings saved in the Bambu Studio project it replaces, slices it, and writes
 the project only when the slice has no warnings and no support toolpaths; it

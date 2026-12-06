@@ -63,7 +63,9 @@ array, which preflight would refuse. Then `make provision LIMIT=<unit>`. Provisi
 and its udev rule, points the device match and the capture channel at the Lite,
 and `smartamp-doctor` looks for `2886:0019` on the bus. Placement matters more
 than on the four-microphone array: the Lite is directional, so face the
-microphones at the room and away from the speakers.
+microphones at the room and away from the speakers. The printed
+[desk stand](../cad/respeaker-lite/README.md) holds it upright, with the
+microphones tilted 20° up at someone seated.
 
 The processed channel is at the mercy of the same wake-word threshold as the
 XVF3800's ASR stream, so the [wake word over music](xvf3800.md#wake-word-over-music)
