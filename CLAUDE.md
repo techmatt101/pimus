@@ -537,7 +537,11 @@ runtime validation, and relevant documentation together.
   asks, the reference sink's node mute, which it gives back and checks. It
   warms a cold echo path up before a scene over music and marks a scene it
   was told to record cold; keep both, because a scene taken in the first
-  minute of playing measures the start-up and not the amp. The two are the only
+  minute of playing measures the start-up and not the amp. It follows the
+  assistant's own log (`voice_log.py`) to start scenes idle, to say the words
+  after a wake only once the microphone is open, and to count a phrase said
+  into a running conversation as busy; do not go back to timing the
+  follow-up into the track, which was wrong at each of two fixed gaps. The two are the only
   parts that need numpy (`analysis.py`, pure functions of recordings, the
   tuning half translated from the October 2026 campaign). Import them only
   on their own paths, so the tiers never need numpy. `daemon.py`
@@ -688,6 +692,12 @@ pnpm --filter pimus-controller audit --prod
 The Pi resolves those pins itself with `npm install --omit=dev --omit=peer`, so
 transitive versions there are not fixed by the workspace lockfile. Keep the
 direct pins exact, and prefer dependencies with shallow trees.
+
+`usb` stays on its 2.x line, which is still maintained, although `pnpm
+outdated` offers 3.x: 3.0 is a rewrite (`node-usb-rs`) that keeps only the
+WebUSB API, and `voice/xvf3800-device.mts` uses the legacy one
+(`findByIds`, vendor control transfers). Moving is a port of that transport,
+checked on a unit with an XVF3800 attached, not a version bump.
 
 Keep tests deterministic and hardware-free. Use injected fake USB, HID,
 WebSocket, process, and filesystem boundaries where needed.

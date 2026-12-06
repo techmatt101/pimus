@@ -479,8 +479,11 @@ unit's own pin, `respeaker_firmware_version`, is its array's entry unless its
 `host_vars` names another, which is how one unit goes first
 ([respeaker-lite](respeaker-lite.md#firmware)). The upstream setup script installs its declared Python dependencies into
 `/opt/smartamp/linux-voice-assistant/.venv`; no container runtime is used.
-`voice_assistant_wake_model` defaults to `okay_nabu`. Custom OpenWakeWord model
-files can be placed in `/var/lib/smartamp/lva/wakewords` and selected by name.
+`voice_assistant_wake_model` defaults to `okay_nabu`, and is only the first start's choice: the wake word chosen on
+the satellite in Home Assistant is stored in its preferences and wins from then on. Wake words live under one root,
+`/var/lib/smartamp/lva/wakewords`, in Linux Voice Assistant's own layout: `internal` is a link to the models the pinned
+release bundles, `downloaded` holds what Home Assistant sends, and custom microWakeWord or openWakeWord files go in
+`custom/microwakeword` or `custom/openwakeword` and are selected by file name.
 The remote Home Assistant Assist pipeline supplies speech-to-text,
 conversation handling, and text-to-speech.
 
@@ -494,8 +497,8 @@ configured; the one phase deliberately left out is listening, because the words
 being listened for are the request itself and "stop the music" would cancel the
 request instead of running it. Its sensitivity is Home Assistant's **Stop Word
 Sensitivity** number on the satellite device — lower it if a shouted stop is
-missed, raise it if conversation trips it — and the same adapter is what makes
-that setting survive a restart.
+missed, raise it if conversation trips it. Linux Voice Assistant keeps the
+setting across a restart itself.
 
 ### Deciding you have finished talking
 

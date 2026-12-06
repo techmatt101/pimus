@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 """Run pinned LVA with complete media-state peripheral events and a real cancel.
 
-LVA 1.1.13 emits a playing event but not pause, stop, or natural-completion
-events, its `stop_pipeline` command only cancels a pipeline that has reached
-speaking, and its stop word is only listened for over a spoken reply. Keep the
-immutable upstream checkout untouched and install these small runtime adapters
-until the upstream peripheral protocol supplies them. The satellite's Home
-Assistant device also gains a few Smart Amp entities (smartamp_ha_device.py).
+The controller speaks LVA's version 1 peripheral protocol (a client that names
+no version gets it; 2.x keeps it frozen beside a version 2). On that protocol
+LVA 2.1 emits a playing event but not pause, stop, or natural-completion
+events; its `stop_pipeline` command only cancels a pipeline that has reached
+speaking; its stop word is not listened for while it waits on Home Assistant;
+its timer events carry no paused flag and report a cancel as a timer with no
+time left; and nothing marks the end of the wait for speech to text, or
+decides on the Pi that the speaker has finished. Keep the immutable upstream
+checkout untouched and install these small runtime adapters until the
+upstream protocol supplies them. The satellite's Home Assistant device also
+gains a few Smart Amp entities (smartamp_ha_device.py).
+
+Every adapter here names the LVA internals it hooks; a new LVA release is
+checked against each of them, not only started.
 """
 
 from __future__ import annotations
@@ -26,34 +34,34 @@ from aioesphomeapi.api_pb2 import (
 from aioesphomeapi.model import (
     MediaPlayerCommand,
     VoiceAssistantEventType,
-    VoiceAssistantTimerEventType,
 )
 
 from linux_voice_assistant import __main__ as lva_main
 from linux_voice_assistant.entity import MediaPlayerEntity
-from linux_voice_assistant.models import ServerState
-from linux_voice_assistant.peripheral_api import LVACommand, LVAEvent, PeripheralAPIServer
+from linux_voice_assistant.peripheral_api import LVACommand, LVAEvent
+from linux_voice_assistant.peripheral_api.v1 import PeripheralApiV1
 from linux_voice_assistant.satellite import VoiceSatelliteProtocol
-from smartamp_audio_recovery import exit_on_capture_failure
+from linux_voice_assistant.timers import TimerStatus
 from smartamp_ha_device import install_ha_device_adapter
 
 _LOGGER = logging.getLogger("smartamp")
 
-# Peripheral events that say a voice pipeline is live.
+# Peripheral events that say a voice pipeline is live. A ringing timer is not
+# one: LVA 2 rings timers from its own alarm, outside the satellite.
 LIVE_PIPELINE_EVENTS = frozenset(
     {
         LVAEvent.WAKE_WORD_DETECTED,
         LVAEvent.LISTENING,
         LVAEvent.THINKING,
         LVAEvent.TTS_SPEAKING,
-        LVAEvent.TIMER_RINGING,
     }
 )
 
-# The phases a shouted "stop" abandons. Listening is deliberately absent: the
-# words being listened for are the request itself, and "stop the music" would
-# cancel that request instead of running it.
-STOP_WORD_PHASES = frozenset({LVAEvent.THINKING, LVAEvent.TTS_SPEAKING, LVAEvent.TIMER_RINGING})
+# The phases of a pipeline a shouted "stop" abandons. Listening is deliberately
+# absent: the words being listened for are the request itself, and "stop the
+# music" would cancel that request instead of running it. A ringing timer arms
+# the stop word itself (LVA's timer alarm), so it is not here either.
+STOP_WORD_PHASES = frozenset({LVAEvent.THINKING, LVAEvent.TTS_SPEAKING})
 
 # The voice detector scores one fixed 10ms frame of 16-bit mono 16kHz audio at a
 # time, so the endpointer counts turn lengths in frames and never reads a clock.
@@ -81,14 +89,15 @@ ENDPOINT_CLOSING_EVENTS = frozenset(
 
 
 class SmartampMediaEvent(str, Enum):
-    """Events understood by the Smart Amp controller but absent in LVA 1.1.13."""
+    """Events understood by the Smart Amp controller but absent from LVA's
+    version 1 protocol, which reports playing and nothing after it."""
 
     PAUSED = "media_player_paused"
     IDLE = "media_player_idle"
 
 
 class SmartampTimerEvent(str, Enum):
-    """A cancelled timer, which upstream reports only as a general idle."""
+    """A cancelled timer, which upstream reports as a timer with no time left."""
 
     CANCELLED = "timer_cancelled"
 
@@ -122,10 +131,16 @@ def event_for_command(command: MediaPlayerCommand) -> LVAEvent | SmartampMediaEv
 
 
 def install_media_event_adapters() -> None:
-    original_emit_event = PeripheralAPIServer.emit_event
+    """Report the media player pausing and stopping, not only playing.
+
+    Hooks PeripheralApiV1.emit_event and ._dispatch_command (the version 1
+    handler holds the replay cache and the command dispatch in LVA 2),
+    VoiceSatelliteProtocol.handle_message, and MediaPlayerEntity.play.
+    """
+    original_emit_event = PeripheralApiV1.emit_event
 
     async def emit_event(
-        self: PeripheralAPIServer,
+        self: PeripheralApiV1,
         event: PeripheralEvent,
         data: dict[str, Any] | None = None,
     ) -> None:
@@ -136,11 +151,11 @@ def install_media_event_adapters() -> None:
             self._current_state_data = data or None  # pylint: disable=protected-access
         await original_emit_event(self, event, data)  # type: ignore[arg-type]
 
-    PeripheralAPIServer.emit_event = emit_event  # type: ignore[method-assign]
+    PeripheralApiV1.emit_event = emit_event  # type: ignore[method-assign]
 
-    original_dispatch = PeripheralAPIServer._dispatch_command  # pylint: disable=protected-access
+    original_dispatch = PeripheralApiV1._dispatch_command  # pylint: disable=protected-access
 
-    async def dispatch(self: PeripheralAPIServer, raw: str) -> None:
+    async def dispatch(self: PeripheralApiV1, raw: str) -> None:
         await original_dispatch(self, raw)
         try:
             command = LVACommand(json.loads(raw).get("command", ""))
@@ -154,7 +169,7 @@ def install_media_event_adapters() -> None:
         if event is not None:
             await self.emit_event(event)  # type: ignore[arg-type]
 
-    PeripheralAPIServer._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access
+    PeripheralApiV1._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access
 
     original_handle_message = VoiceSatelliteProtocol.handle_message
 
@@ -211,7 +226,7 @@ def install_media_event_adapters() -> None:
 def install_pipeline_cancel_adapter() -> None:
     """Make `stop_pipeline` abort the pipeline at every phase.
 
-    LVA 1.1.13's `satellite.stop()` only really cancels a ringing timer or a TTS
+    LVA's `satellite.stop()` only really cancels a ringing timer or a TTS
     response that is still playing. Pressed while the satellite is listening or
     waiting on Home Assistant it leaves the microphone streaming, never withdraws
     the request from HA, and emits no idle event, so the control surface goes on
@@ -225,6 +240,11 @@ def install_pipeline_cancel_adapter() -> None:
     holds until a new pipeline begins, and the ending it emits is marked, which
     is what lets the controller drop the ring and the duck at once instead of
     holding them for the output buffer a reply that ran out would still have.
+
+    Hooks VoiceSatelliteProtocol.stop, ._send_continued_conversation_request,
+    .handle_voice_event and ._emit, and reads its _pipeline_active,
+    _continue_conversation, _is_streaming_audio, _tts_url, _tts_played,
+    _tts_finished and timer_ringing, and the TTS player's _done_callback.
     """
 
     original_stop = VoiceSatelliteProtocol.stop
@@ -234,7 +254,7 @@ def install_pipeline_cancel_adapter() -> None:
         # teardown emits, and what drops the abandoned run's remaining events.
         self._smartamp_cancelled = True
         player = self.state.tts_player
-        ringing = self._timer_finished  # pylint: disable=protected-access
+        ringing = self.timer_ringing
         active = self._pipeline_active  # pylint: disable=protected-access
         # A bound method compares equal to, never identical with, another
         # reference to itself.
@@ -265,6 +285,17 @@ def install_pipeline_cancel_adapter() -> None:
             self._emit(LVAEvent.IDLE)  # pylint: disable=protected-access
 
     VoiceSatelliteProtocol.stop = stop  # type: ignore[method-assign]
+
+    original_continue = VoiceSatelliteProtocol._send_continued_conversation_request  # pylint: disable=protected-access
+
+    def send_continued_conversation_request(self: VoiceSatelliteProtocol) -> None:
+        # The follow-up question's microphone opens from a timer that was
+        # already running when the cancel came; it must not open now.
+        if getattr(self, "_smartamp_cancelled", False):
+            return
+        original_continue(self)
+
+    VoiceSatelliteProtocol._send_continued_conversation_request = send_continued_conversation_request  # type: ignore[method-assign]  # pylint: disable=protected-access
 
     original_handle_voice_event = VoiceSatelliteProtocol.handle_voice_event
 
@@ -313,7 +344,12 @@ def install_stop_word_scope_adapter() -> None:
     recognised, and then thrown away, leaving the deck as the only way out of a
     request that is taking too long or was never wanted. Arming per phase also
     re-arms after Home Assistant rebuilds the active set from a configuration
-    change, which upstream's one-shot add does not survive.
+    change, which upstream's one-shot add does not survive. A ringing timer is
+    left armed: LVA's timer alarm owns the stop word while it rings, and an
+    idle from elsewhere (an unmute) must not take it away.
+
+    Hooks VoiceSatelliteProtocol._emit, and reads its state's
+    active_wake_words, stop_word and the satellite's timer_ringing.
     """
 
     original_emit = VoiceSatelliteProtocol._emit  # pylint: disable=protected-access
@@ -325,32 +361,11 @@ def install_stop_word_scope_adapter() -> None:
     ) -> None:
         if event in STOP_WORD_PHASES:
             self.state.active_wake_words.add(self.state.stop_word.id)
-        elif event in (LVAEvent.LISTENING, LVAEvent.IDLE, LVAEvent.PIPELINE_ERROR):
+        elif event in (LVAEvent.LISTENING, LVAEvent.IDLE, LVAEvent.PIPELINE_ERROR) and not self.timer_ringing:
             self.state.active_wake_words.discard(self.state.stop_word.id)
         original_emit(self, event, data)  # type: ignore[arg-type]
 
     VoiceSatelliteProtocol._emit = emit  # type: ignore[method-assign]  # pylint: disable=protected-access
-
-
-def install_stop_word_sensitivity_adapter() -> None:
-    """Restore the saved stop-word sensitivity at startup.
-
-    Upstream writes the Home Assistant slider's value into its preferences file
-    but never reads it back (its own TODO), so every restart drops the stop word
-    to the 0.5 default while the entity still shows the tuned figure. The
-    threshold is read from server state on each chunk, so seeding it before the
-    satellite builds its entities is enough.
-    """
-
-    original_init = VoiceSatelliteProtocol.__init__
-
-    def init(self: VoiceSatelliteProtocol, state: ServerState) -> None:
-        saved = state.preferences.stop_word_sensitivity
-        if saved is not None:
-            state.stop_word_threshold = float(saved)
-        original_init(self, state)
-
-    VoiceSatelliteProtocol.__init__ = init  # type: ignore[method-assign]
 
 
 def install_transcribing_event_adapter() -> None:
@@ -365,6 +380,10 @@ def install_transcribing_event_adapter() -> None:
     This is the half Home Assistant decides. The local endpointer emits the same
     event when it is the one that stopped listening, which happens before Home
     Assistant has said anything at all.
+
+    Hooks VoiceSatelliteProtocol.handle_voice_event. LVA 2's own
+    speech_detected starts at the beginning of speech and is not sent on the
+    version 1 protocol, so it does not replace this.
     """
 
     original_handle_voice_event = VoiceSatelliteProtocol.handle_voice_event
@@ -386,48 +405,40 @@ def install_transcribing_event_adapter() -> None:
 def install_timer_detail_adapter() -> None:
     """Give peripheral timer events the facts needed to draw a countdown.
 
-    Upstream forwards a timer's id, name, total and seconds-left, but drops the
-    `is_active` flag, so a paused timer is indistinguishable from a running one
-    and a control surface counting down locally would keep counting. It also
-    reports a cancelled timer as a plain idle, which is the same event a
-    finished voice pipeline emits, leaving a peripheral unable to tell "your
-    timer is gone" from "I have stopped talking". Emitting the instant of the
+    Upstream forwards a timer's id, name, total and seconds-left, but not
+    whether it is paused, so a paused timer is indistinguishable from a running
+    one and a control surface counting down locally would keep counting. It
+    reports a cancelled timer as an update with no time left, which a client
+    reads as a timer at zero, not a timer gone. Emitting the instant of the
     event alongside keeps a countdown honest across a peripheral reconnect,
     when LVA replays the state it cached rather than a fresh reading.
+
+    LVA 2 keeps its own timer list and its alarm emits every timer event
+    straight to the peripheral API, so this reads the list there: a timer the
+    list holds as paused is not active, and an update for one it holds as
+    cancelled becomes `timer_cancelled`, in the same place in the stream, ahead
+    of the idle (or the next timer's ticking) that upstream sends after it.
+
+    Hooks PeripheralApiV1.emit_event, and reads the server state's timers.
     """
 
-    original_emit = VoiceSatelliteProtocol._emit  # pylint: disable=protected-access
+    original_emit_event = PeripheralApiV1.emit_event
 
-    def emit(
-        self: VoiceSatelliteProtocol,
+    async def emit_event(
+        self: PeripheralApiV1,
         event: PeripheralEvent,
         data: dict[str, Any] | None = None,
     ) -> None:
         if data is not None and "seconds_left" in data:
-            data = {
-                **data,
-                "is_active": getattr(self, "_smartamp_timer_active", True),
-                "emitted_at": time.time(),
-            }
-        original_emit(self, event, data)  # type: ignore[arg-type]
+            state = self._state  # pylint: disable=protected-access
+            timer = state.timers.timers.get(data.get("id")) if state is not None else None
+            status = timer.status if timer is not None else None
+            if event == LVAEvent.TIMER_UPDATED and status == TimerStatus.CANCELLED:
+                event = SmartampTimerEvent.CANCELLED
+            data = {**data, "is_active": status != TimerStatus.PAUSED, "emitted_at": time.time()}
+        await original_emit_event(self, event, data)  # type: ignore[arg-type]
 
-    VoiceSatelliteProtocol._emit = emit  # type: ignore[method-assign]  # pylint: disable=protected-access
-
-    original_handle_timer_event = VoiceSatelliteProtocol.handle_timer_event
-
-    def handle_timer_event(
-        self: VoiceSatelliteProtocol,
-        event_type: VoiceAssistantTimerEventType,
-        msg: Any,
-    ) -> None:
-        self._smartamp_timer_active = msg.is_active  # pylint: disable=protected-access
-        if event_type == VoiceAssistantTimerEventType.VOICE_ASSISTANT_TIMER_CANCELLED:
-            # Ahead of the idle upstream emits for the same event, so a client
-            # applying them in order ends up with no timer either way.
-            self._emit(SmartampTimerEvent.CANCELLED)  # type: ignore[arg-type]  # pylint: disable=protected-access
-        original_handle_timer_event(self, event_type, msg)
-
-    VoiceSatelliteProtocol.handle_timer_event = handle_timer_event  # type: ignore[method-assign]
+    PeripheralApiV1.emit_event = emit_event  # type: ignore[method-assign]
 
 
 class TurnEndpointer:
@@ -647,10 +658,8 @@ def install_local_endpoint_adapter() -> None:
 
 
 if __name__ == "__main__":
-    lva_main.process_audio = exit_on_capture_failure(lva_main.process_audio)
     install_media_event_adapters()
     install_pipeline_cancel_adapter()
-    install_stop_word_sensitivity_adapter()
     install_stop_word_scope_adapter()
     install_transcribing_event_adapter()
     install_timer_detail_adapter()

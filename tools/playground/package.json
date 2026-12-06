@@ -24,11 +24,11 @@
         "@julusian/jpeg-turbo": "3.1.0",
         "@napi-rs/canvas": "1.2.1",
         "usb": "2.19.2",
-        "ws": "8.23.0"
+        "ws": "8.23.1"
     },
     "devDependencies": {
         "@types/node": "26.6.11",
-        "@types/ws": "8.18.1",
+        "@types/ws": "8.18.2",
         "typescript": "7.0.2"
     }
 }

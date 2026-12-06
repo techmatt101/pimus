@@ -268,6 +268,34 @@ Every run, `make deploy-controller` included, now re-enables the board's
 switchable ports in its announcement, before preflight, so if it recurs, check
 the array is plugged in and is the one `respeaker_board` names.
 
+## It wakes, then hears nothing I say
+
+The chime sounds, the ring or the deck says it is listening, and then
+nothing you say lands: the assistant's log shows speech to text returning
+` you` (or nothing) for every request, `"stop"` and `"never mind"` included,
+and a conversation agent that is an AI answers "you" with a question and
+keeps the microphone open, which looks like the assistant stuck listening.
+
+```sh
+ssh office-amp.local 'sudo journalctl -u smartamp-voice-assistant --since -10min -o cat | grep STT_END'
+```
+
+` you` over and over is Whisper's answer to silence. The wake word runs on the
+Pi, so it still works; everything after it is streamed to Home Assistant, and
+from Home Assistant 2026.12 on, Home Assistant applies the satellite's
+`audio_settings` to that stream. Linux Voice Assistant 1.x sends none, which
+protobuf turns into a volume multiplier of 0, so every sample reaches speech to
+text multiplied by zero. That arrived on office-amp with Home Assistant's
+December release (6 December 2026: 95 follow-ups understood on 30 November, 10
+of 10 heard as ` you` after the update), and hits every amp on a 1.x pin.
+
+Linux Voice Assistant 2.0 sends the settings itself, and the pin is 2.1.0
+(`voice_assistant_version`), so a provision from this repository fixes it. If
+it comes back, check what the unit runs (the `Linux Voice Assistant` version
+on its device page, or `git -C /opt/smartamp/linux-voice-assistant describe
+--tags`), and that the satellite's pipeline in Home Assistant is the one you
+expect: Settings → Voice assistants.
+
 ## Saying "stop" does not stop it
 
 "Stop" is heard on the Pi and abandons a reply, a wait on Home Assistant, or a ringing timer — it is deliberately not

@@ -118,6 +118,19 @@
     access_time: preserve
   when: voice_assistant_needs_setup | bool
 
+# Linux Voice Assistant reads every wake word from one root holding internal,
+# downloaded and custom folders. The root is the service account's state, so
+# what Home Assistant sends and any custom model are writable there, while the
+# models the release bundles stay in the root-owned checkout and are linked in
+# as internal: a new release's models arrive with the release.
+- name: Link the bundled wake words into the wake word root
+  ansible.builtin.file:
+    src: "{{ smartamp_app_dir }}/linux-voice-assistant/wakewords/internal"
+    dest: "{{ smartamp_state_dir }}/lva/wakewords/internal"
+    state: link
+    force: true
+  notify: Restart voice assistant
+
 # The launcher adapter's local endpointer scores 10ms frames of microphone
 # audio to decide the speaker has finished, rather than waiting for Home
 # Assistant to say so. Upstream's own setup does not install a voice detector,
@@ -150,8 +163,16 @@
     mode: "0755"
   loop:
     - smartamp_lva.py
-    - smartamp_audio_recovery.py
     - smartamp_ha_device.py
+  notify: Restart voice assistant
+
+# Linux Voice Assistant 1.x let a failed microphone thread die quietly, so an
+# adapter turned that into an exit systemd could restart. 2.x exits itself, and
+# watches for a microphone that stops delivering without an error as well.
+- name: Remove the superseded microphone-failure adapter
+  ansible.builtin.file:
+    path: "{{ smartamp_app_dir }}/smartamp_audio_recovery.py"
+    state: absent
   notify: Restart voice assistant
 
 # What the Home Assistant device page reports as deployed: the repository

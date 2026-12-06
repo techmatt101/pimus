@@ -62,11 +62,14 @@ ExecStartPre={{ smartamp_app_dir }}/wait-audio-ready.sh /run/user/{{ smartamp_ui
 # on mpv >= 0.36 prefers its native PipeWire output and ignores PULSE_SINK;
 # --audio-output-device with the explicit mpv device name is what lands it on
 # the audio manager's voice bus, whose bridge stream carries the voice volume.
+# The Sendspin bridge stays off: from 2.0 the assistant would duck Sendspin
+# itself, through its control socket and its PulseAudio stream, and ducking is
+# the controller's and the audio manager's here, on the music bus every source
+# plays into.
 ExecStart={{ smartamp_app_dir }}/linux-voice-assistant/.venv/bin/python {{ smartamp_app_dir }}/smartamp_lva.py \
   --name {{ voice_assistant_name | quote }} \
   --preferences-file {{ smartamp_state_dir }}/lva/configuration/preferences.json \
-  --download-dir {{ smartamp_state_dir }}/lva/local \
-  --wake-word-dir {{ smartamp_state_dir }}/lva/wakewords \
+  --wake-word-root-dir {{ smartamp_state_dir }}/lva/wakewords \
   --host 0.0.0.0 \
   --port {{ voice_assistant_port }} \
   --audio-input-channels 1 \
@@ -77,6 +80,7 @@ ExecStart={{ smartamp_app_dir }}/linux-voice-assistant/.venv/bin/python {{ smart
   --peripheral-port {{ voice_assistant_peripheral_port }} \
   --peripheral-volume-step 0.05 \
   --audio-output-device pipewire/{{ smartamp_voice_sink_name }} \
+  --enable-sendspin-bridge 0 \
 {% if voice_assistant_debug | bool %}
   --debug \
 {% endif %}

@@ -233,6 +233,15 @@
     - { path: "{{ smartamp_app_dir }}", mode: "0755" }
     - { path: "{{ smartamp_state_dir }}", owner: "{{ smartamp_service_user }}", group: "{{ smartamp_service_user }}", mode: "0750" }
     - { path: "{{ smartamp_state_dir }}/lva/configuration", owner: "{{ smartamp_service_user }}", group: "{{ smartamp_service_user }}", mode: "0750" }
-    - { path: "{{ smartamp_state_dir }}/lva/local", owner: "{{ smartamp_service_user }}", group: "{{ smartamp_service_user }}", mode: "0750" }
     - { path: "{{ smartamp_state_dir }}/lva/wakewords", owner: "{{ smartamp_service_user }}", group: "{{ smartamp_service_user }}", mode: "0750" }
-    - { path: "{{ smartamp_state_dir }}/lva/sounds", owner: "{{ smartamp_service_user }}", group: "{{ smartamp_service_user }}", mode: "0750" }
+
+# Linux Voice Assistant 1.x downloaded wake words into a folder of their own,
+# and a sounds folder was made for it that nothing ever read. 2.x keeps its
+# downloads under the wake word root, so both are only misleading now.
+- name: Remove the voice assistant's superseded state folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ smartamp_state_dir }}/lva/local"
+    - "{{ smartamp_state_dir }}/lva/sounds"

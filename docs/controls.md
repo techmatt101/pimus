@@ -408,10 +408,12 @@ the room falls quiet on the press rather than a round trip later.
 Three details come from the launcher adapter rather than the pinned upstream:
 whether the timer is running or paused, the instant a reading was taken (so a
 countdown stays honest when the socket replays state to a reconnecting
-controller), and a distinct `timer_cancelled` event — upstream reports a
-cancelled timer as the same plain `idle` that ends any voice pipeline, which
-would wipe a perfectly good countdown off the key every time you asked the
-assistant something.
+controller), and a distinct `timer_cancelled` event. Upstream reports a
+cancelled timer as an update with no time left, which reads as a countdown at
+zero, and then an `idle` that also ends every voice pipeline; clearing the key
+on every `idle` would wipe a perfectly good countdown off it each time you asked
+the assistant something. The adapter turns that update into `timer_cancelled`,
+in its place, so the key clears on a cancel and only on a cancel.
 
 ## Music volume — the volume dial
 

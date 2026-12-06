@@ -204,9 +204,9 @@ hardware output level. These are adjustable in the Ansible variables. A failed m
 which the audio manager requires. Ansible restarts its dependent playback services after restarting the manager.
 
 Voice startup waits for the configured mono capture source and the voice bus, allowing an intentionally unbridged
-idle bus. A missing configured capture channel never falls back to a different DSP output. A microphone-worker
-failure terminates LVA through the small `smartamp_audio_recovery.py` adapter, allowing its existing systemd restart
-policy and readiness gate to reopen the device. Silent or blocked capture without an exception still needs diagnosis.
+idle bus. A missing configured capture channel never falls back to a different DSP output. When the microphone fails,
+Linux Voice Assistant exits by itself — on an error in its capture thread, and from 2.0 also when a read stays pending
+with no error at all — so its systemd restart policy and readiness gate reopen the device.
 
 ## Service boundaries
 

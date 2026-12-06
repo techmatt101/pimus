@@ -405,15 +405,22 @@ sendspin_extra_args: ""
 # native client only; Home Assistant and its Assist pipeline run elsewhere.
 voice_assistant_enabled: true
 # Upstream linux-voice-assistant release tag checked out into the satellite's
-# virtual environment, matching how sendspin_version pins its client.
-voice_assistant_version: "1.1.18"
+# virtual environment, matching how sendspin_version pins its client. At least
+# 2.0.0 with Home Assistant 2026.12 or newer, which hears silence after every
+# wake word from 1.x (docs/troubleshooting.md). files/smartamp_lva.py adapts
+# this release's internals, so a new major is a port of that wrapper and its
+# peripheral client, not only a new number here.
+voice_assistant_version: "2.1.0"
 # The satellite's name in Home Assistant's ESPHome integration, and so the
 # device every Assist automation targets. Named per unit in host_vars.
 voice_assistant_name: "{{ smartamp_hostname }} Voice"
 # Wake and stop words are microWakeWord models bundled with the pinned release.
-# v1.1.14 ships: okay_nabu, okay_computer, hey_jarvis, hey_mycroft, hey_luna,
-# hey_morgan, hey_home_assistant, choo_choo_homie, alexa, and stop. Custom
-# OpenWakeWord models dropped in /var/lib/smartamp/lva/wakewords work by name.
+# 2.1.0 ships: okay_nabu, okay_computer, hey_jarvis, hey_mycroft, hey_luna,
+# hey_morgan, hey_home_assistant, choo_choo_homie, alexa, and stop. This is only
+# the first start's choice: the wake word chosen in Home Assistant is stored in
+# the satellite's preferences and wins from then on. Custom models go in
+# /var/lib/smartamp/lva/wakewords/custom/microwakeword (or /openwakeword) and
+# are chosen by file name.
 voice_assistant_wake_model: okay_nabu
 # The stop model ends a reply or a request in progress; "stop" is the only
 # bundled one, but any wake model name above is accepted here too. Which phases

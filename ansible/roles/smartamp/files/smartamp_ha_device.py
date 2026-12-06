@@ -56,7 +56,7 @@ from google.protobuf import message
 
 from linux_voice_assistant.entity import ESPHomeEntity
 from linux_voice_assistant.models import ServerState
-from linux_voice_assistant.peripheral_api import PeripheralAPIServer
+from linux_voice_assistant.peripheral_api.v1 import PeripheralApiV1
 from linux_voice_assistant.satellite import VoiceSatelliteProtocol
 
 _LOGGER = logging.getLogger("smartamp.ha_device")
@@ -564,13 +564,15 @@ def install_ha_device_adapter() -> None:
 
     VoiceSatelliteProtocol.handle_message = handle_message  # type: ignore[method-assign]
 
-    original_dispatch = PeripheralAPIServer._dispatch_command  # pylint: disable=protected-access
+    # The controller's panel report arrives as a command on the version 1
+    # peripheral protocol, whose handler owns command dispatch in LVA 2.
+    original_dispatch = PeripheralApiV1._dispatch_command  # pylint: disable=protected-access
 
-    async def dispatch(self: PeripheralAPIServer, raw: str) -> None:
+    async def dispatch(self: PeripheralApiV1, raw: str) -> None:
         state = panel_report(raw)
         if state is None:
             await original_dispatch(self, raw)
         else:
             device.set_panel(state)
 
-    PeripheralAPIServer._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access
+    PeripheralApiV1._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access

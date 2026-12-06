@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -269,51 +267,3 @@ FAILED=0
                     self.assertEqual(result.returncode, expected, result.stderr)
 
 
-class CaptureRecoveryTests(unittest.TestCase):
-    def test_capture_thread_failure_exits_the_whole_process(self) -> None:
-        for failure in (
-            "raise SystemExit(1)",
-            "raise RuntimeError('capture disconnected')",
-        ):
-            with self.subTest(failure=failure):
-                program = f"""
-import sys
-import threading
-sys.path.insert(0, {str(FILES)!r})
-from smartamp_audio_recovery import exit_on_capture_failure
-def capture():
-    {failure}
-thread = threading.Thread(target=exit_on_capture_failure(capture))
-thread.start()
-thread.join()
-print("incorrectly still running")
-"""
-                result = subprocess.run(
-                    [sys.executable, "-c", program],
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertNotIn("incorrectly still running", result.stdout)
-                self.assertIn("restarting voice assistant", result.stderr)
-
-    def test_normal_completion_and_clean_exit_are_preserved(self) -> None:
-        spec = importlib.util.spec_from_file_location(
-            "smartamp_audio_recovery", FILES / "smartamp_audio_recovery.py"
-        )
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        def identity(value: int) -> int:
-            return value
-
-        self.assertEqual(module.exit_on_capture_failure(identity)(42), 42)
-
-        def clean_exit():
-            raise SystemExit(0)
-
-        with self.assertRaises(SystemExit) as raised:
-            module.exit_on_capture_failure(clean_exit)()
-        self.assertEqual(raised.exception.code, 0)
