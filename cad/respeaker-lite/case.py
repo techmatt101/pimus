@@ -198,11 +198,14 @@ WAVE_HEIGHT, WAVE_CYCLES, WAVE_WIDTH = 10.0, 2, 2.4
 #
 # The slab stands in a slot across a plinth narrower than itself, so it
 # seems to float over the ends. SEAT is how high the bottom front edge of the
-# slab sits.
+# slab sits. The lip in front of the slot rises only as far as the black rim
+# under the face, so the plinth runs on into the rim and none of the white
+# face is hidden.
 SEAT = 7.2
 SEAT_FIT = 0.2
 BASE_HALF = 45.5
-BASE_FRONT, BASE_BACK, BASE_TOP = -3.5, 26.0, 10.8
+BASE_FRONT, BASE_BACK = -3.5, 26.0
+BASE_TOP = SEAT + (IN_BOTTOM + FIT - BOTTOM_OUT) * COS
 BASE_CORNER = 9.0
 BASE_ROLL = 2.0
 BASE_CHAMFER = 0.5

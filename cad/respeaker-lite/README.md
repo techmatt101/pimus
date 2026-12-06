@@ -6,7 +6,7 @@ The stand is a slim slab, 115 × 40 × 14.5 mm, that leans back 20° in a low pl
 
 - The **face** is white and carries the board.
 - The **back** is black. Its rim frames the face on all four sides.
-- The **plinth** is black, 91 × 30 × 11 mm. The slab stands in a slot across it.
+- The **plinth** is black, 91 × 30 × 9 mm. The slab stands in a slot across it. The lip in front of the slot rises only to the black rim under the face, so the plinth runs on into the rim and none of the white face is hidden.
 
 The plinth is narrower than the slab, so the slab seems to float over its ends.
 
@@ -28,7 +28,7 @@ Open the [Bambu Studio project](models/respeaker-lite.3mf). It has three parts:
 - The [back](models/back.stl), printed on its back.
 - The [plinth](models/plinth.stl), printed standing up.
 
-The saved settings are for **Bambu PLA Matte** on an A1: a 0.4 mm nozzle, 0.20 mm layers, four wall loops, 15% gyroid infill and supports off. The plate sliced in **1 h 32 min and 45.4 g**, with no warnings and no support toolpaths. Print the face in **white** and the back and plinth in **black**, either as separate runs or with each part assigned its own filament on an AMS.
+The saved settings are for **Bambu PLA Matte** on an A1: a 0.4 mm nozzle, 0.20 mm layers, four wall loops, 15% gyroid infill and supports off. The plate sliced in **1 h 31 min and 43.9 g**, with no warnings and no support toolpaths. Print the face in **white** and the back and plinth in **black**, either as separate runs or with each part assigned its own filament on an AMS.
 
 The face's front is its bed side, so it takes on the plate's finish. A smooth plate gives the matte PLA an even satin face; a textured plate grains it. Before printing, check the first layer in the slicer's preview: the smallest dots are 0.85 mm, and every dot should show as a hole. If a profile change closes them up, raise `DOT_SMALL` in `case.py`.
 
