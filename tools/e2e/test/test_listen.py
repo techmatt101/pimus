@@ -29,6 +29,7 @@ if TYPE_CHECKING or NUMPY:
     import numpy as np
 
     from selftest import analysis, listen
+    from selftest import voice_log
 
 
 RATE = 16000
@@ -163,6 +164,15 @@ class FakeRoom(Runtime):
         # unmuted, as a sleeping amp's wake leaves it.
         self.re_enumerates_after: int | None = None
         self.warm_ups: list[float] = []
+        # The assistant's log. Each duck is a conversation it logged: the
+        # chime, a run, listening this long after the chime, and an end.
+        # `events` adds lines a scene logs beyond those, as (seconds from
+        # the recording's start, kind, text, continues), and `before` lines
+        # logged before the run, in seconds from the clock's start.
+        self.listens_after = 1.2
+        self.events: dict[int, list[tuple[float, str, str, bool]]] = {}
+        self.before: list[tuple[float, str]] = []
+        self.started_at: dict[int, float] = {}
 
     def unit_active(self, unit: str) -> bool:
         return True
@@ -231,9 +241,27 @@ class FakeRoom(Runtime):
         at = self.clock.now - self.scene_started
         return any(start <= at < end for start, end in self.ducks.get(self.scene, []))
 
+    def voice_events(self) -> list[Any]:
+        """What the assistant has logged by now on the fake clock."""
+        found = [voice_log.VoiceEvent(EPOCH + at, kind) for at, kind in self.before]
+        for scene, started in self.started_at.items():
+            lines: list[tuple[float, str, str, bool]] = []
+            for start, end in self.ducks.get(scene, []):
+                lines += [(start, voice_log.WAKE, "", False), (start + 0.2, voice_log.RUN_START, "", False),
+                          (start + self.listens_after, voice_log.STT_START, "", False),
+                          (end - 0.3, voice_log.INTENT_END, "", False), (end - 0.2, voice_log.RUN_END, "", False)]
+            # LVA's log quotes the transcript with Whisper's leading space,
+            # which parsing strips.
+            lines += [(at, voice_log.STT_END, text.strip(), False) for at, text in self.transcripts.get(scene, [])]
+            lines += self.events.get(scene, [])
+            found += [voice_log.VoiceEvent(EPOCH + started + at, kind, text, continues)
+                      for at, kind, text, continues in lines]
+        return [event for event in found if event.at <= EPOCH + self.clock.now]
+
     def recording(self, seconds: float) -> bytes:
         self.scene += 1
         self.scene_started = self.clock.now
+        self.started_at[self.scene] = self.clock.now
         self.log.append(("record", str(self.mux["AUDIO_MGR_OP_L"]), "music" if self.music else "quiet"))
         self.heard_through.append((self.mux["AUDIO_MGR_OP_R"], self.registers["AEC_ASROUTONOFF"]))
         self.clock.capture(seconds)
@@ -307,7 +335,8 @@ class Harness:
 
     def announce(self, line: str) -> None:
         self.announced.append(line)
-        self.room.playing_track = line.removeprefix("READY ")
+        if line.startswith("READY "):
+            self.room.playing_track = line.removeprefix("READY ")
 
     def run(self) -> listen.ListenReport:
         session, room = self.session, self.room
@@ -327,11 +356,33 @@ class Harness:
         def recorder(runtime: Runtime, source: str, seconds: float, rate: int, channels: int) -> bytes:
             return room.recording(seconds)
 
+        class FakeVoiceLog:
+            def __init__(self, spawn: Any) -> None:
+                pass
+
+            def start(self) -> None:
+                pass
+
+            def stop(self) -> None:
+                room.log.append(("voice-log", "stopped"))
+
+            def events(self, since: float = 0.0) -> list[Any]:
+                return [event for event in room.voice_events() if event.at >= since]
+
+            def busy(self, now: float) -> bool:
+                spans = voice_log.conversations(self.events(), now)
+                return bool(spans) and spans[-1][1] >= now
+
+            def quiet_since(self, now: float) -> float:
+                spans = voice_log.conversations(self.events(), now)
+                return now if not spans else max(0.0, now - spans[-1][1])
+
         with mock.patch.object(listen, "time", room.clock), \
-                mock.patch("selftest.session.time.sleep"), \
+                mock.patch("selftest.session.time", room.clock), \
                 mock.patch.object(listen, "record", side_effect=recorder), \
                 mock.patch.object(listen, "Player", FakePlayer), \
                 mock.patch.object(listen, "write_programme", side_effect=self.programme), \
+                mock.patch.object(listen, "VoiceLog", FakeVoiceLog), \
                 mock.patch.object(session.control, "command", side_effect=self.command), \
                 mock.patch.object(session.control, "state", side_effect=self.state), \
                 mock.patch.object(session.control, "wait_for", return_value={"event": "state"}), \
@@ -606,6 +657,91 @@ class ListenTests(unittest.TestCase):
         self.assertIn({"command": "set-music-volume", "percent": 30}, harness.commands)
         self.assertTrue(report.scenes[0].aligned)
 
+    def follow_plan(self) -> dict[str, Any]:
+        return {"follow": {"text": "Never mind.", "seconds": 0.8}}
+
+    def wake_only(self, harness: Harness) -> None:
+        """The wake track as the computer now writes it: the phrases alone,
+        the words after them said when the assistant listens."""
+        for track in harness.options.plan.tracks.values():
+            object.__setattr__(track, "cues", tuple(cue for cue in track.cues if cue.kind != "follow"))
+
+    def test_the_follow_up_is_said_once_the_assistant_is_listening(self) -> None:
+        harness = Harness(OFFICE, [WAKE], **self.follow_plan())
+        self.wake_only(harness)
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        harness.room.ducks[0] = [(lead + 2.3, lead + 8.0), (lead + 16.3, lead + 22.0)]
+        harness.room.transcripts[0] = [(lead + 5.0, "Never mind."), (lead + 19.0, "Never mind.")]
+        report = harness.run()
+        scene = report.scenes[0]
+        self.assertEqual(harness.announced.count("FOLLOW"), 2)
+        self.assertEqual(len(scene.follows), 2)
+        # Asked for as the assistant started listening, not at a fixed time.
+        self.assertAlmostEqual(scene.follows[0], 2.3 + harness.room.listens_after, delta=0.3)
+        phrases = [cue for cue in scene.cues if cue.kind == "wake"]
+        self.assertEqual([cue.listened for cue in phrases[:2]], [True, True])
+        self.assertEqual([cue.asked for cue in phrases[:2]], ["Never mind.", "Never mind."])
+        self.assertEqual((scene.wakes, scene.understood), (2, 2))
+        self.assertIn(("voice-log", "stopped"), harness.room.log)
+
+    def test_a_phrase_said_into_a_conversation_only_the_log_shows_is_busy_not_missed(self) -> None:
+        harness = Harness(OFFICE, [WAKE], **self.follow_plan())
+        self.wake_only(harness)
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        # The first phrase wakes it, the agent answers with a question, and
+        # it listens again with the music no longer ducked, over the second.
+        harness.room.ducks[0] = [(lead + 2.3, lead + 8.0)]
+        harness.room.events[0] = [
+            (lead + 7.6, voice_log.INTENT_END, "", True),
+            (lead + 9.0, voice_log.RUN_START, "", False), (lead + 9.1, voice_log.STT_START, "", False),
+            (lead + 19.0, voice_log.STT_END, " you", False), (lead + 19.5, voice_log.INTENT_END, "", False),
+            (lead + 19.6, voice_log.RUN_END, "", False),
+        ]
+        report = harness.run()
+        scene = report.scenes[0]
+        phrases = [cue for cue in scene.cues if cue.kind == "wake"]
+        self.assertEqual([cue.busy for cue in phrases], [False, True, False, False])
+        self.assertTrue(phrases[0].continued)
+        self.assertEqual(scene.busy, 1)
+        # The reopened microphone was answered too.
+        self.assertEqual(harness.announced.count("FOLLOW"), 2)
+        self.assertIn("the agent asked to go on", report.render_text())
+
+    def test_speech_to_text_that_understands_nothing_in_a_quiet_room_is_named(self) -> None:
+        quiet_wake = {"name": "wake quiet", "track": "wake", "music": None}
+        harness = Harness(OFFICE, [quiet_wake], **self.follow_plan())
+        self.wake_only(harness)
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        harness.room.ducks[0] = [(lead + 2.3, lead + 8.0), (lead + 16.3, lead + 22.0)]
+        harness.room.transcripts[0] = [(lead + 5.0, " you"), (lead + 19.0, " you")]
+        report = harness.run()
+        self.assertEqual(report.scenes[0].understood, 0)
+        self.assertTrue(any("speech to text understood none" in note and "'you'" in note for note in report.notes))
+
+    def test_a_wake_the_assistant_never_listened_after_is_marked(self) -> None:
+        harness = Harness(OFFICE, [WAKE], **self.follow_plan())
+        self.wake_only(harness)
+        harness.room.listens_after = 70.0
+        lead = listen.PRE_ROLL_SECONDS + 0.2
+        harness.room.ducks[0] = [(lead + 2.3, lead + 8.0)]
+        report = harness.run()
+        first = [cue for cue in report.scenes[0].cues if cue.kind == "wake"][0]
+        self.assertIs(first.listened, False)
+        self.assertNotIn("FOLLOW", harness.announced)
+        self.assertIn("NEVER LISTENED", report.render_text())
+
+    def test_a_scene_waits_for_a_conversation_already_running(self) -> None:
+        harness = Harness(OFFICE, [QUIET], **self.follow_plan())
+        harness.room.before = [(-5.0, voice_log.RUN_START), (-4.9, voice_log.STT_START)]
+        report = harness.run()
+        self.assertFalse(report.scenes[0].started_idle)
+        self.assertTrue(any("still in a conversation when the scene began" in note for note in report.notes))
+        self.assertIn("began with the assistant still in a conversation", report.render_text())
+        harness = Harness(OFFICE, [QUIET], **self.follow_plan())
+        harness.room.before = [(-5.0, voice_log.RUN_START), (8.0, voice_log.RUN_END)]
+        report = harness.run()
+        self.assertTrue(report.scenes[0].started_idle)
+
     def test_a_lite_has_no_microphone_before_its_canceller(self) -> None:
         harness = Harness(LITE, [QUIET, STEREO])
         report = harness.run()
@@ -708,6 +844,56 @@ class ListenTests(unittest.TestCase):
         self.assertIn("something is playing", report.errors["guard"])
         self.assertEqual(harness.room.log, [])
         self.assertEqual(harness.commands, [])
+
+
+class VoiceLogTests(unittest.TestCase):
+    # Lines as office-amp's Linux Voice Assistant logged them, December 2026,
+    # with the chime line as 2.1 names its player.
+    LINES = [
+        "2026-12-06 19:52:13.003 INFO:MpvMediaPlayer[tts]:Playing 1 URL(s): "
+        "/opt/smartamp/linux-voice-assistant/sounds/wake_word_triggered.flac",
+        "2026-12-06 19:52:14.225 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_STT_START, data={}",
+        "2026-12-06 19:52:17.532 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_STT_END, data={'text': ' you'}",
+        "2026-12-06 19:52:18.900 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_INTENT_END, data={'conversation_id': '01M96ECCKHWHQAP9MY9XE5FJNV', "
+        "'continue_conversation': '1', 'speech': 'Yes, Matt?'}",
+        "2026-12-06 19:52:18.904 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_RUN_END, data={}",
+        "2026-12-06 19:52:21.277 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_STT_START, data={}",
+        "2026-12-06 19:52:46.261 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_STT_END, data={'text': ' you'}",
+        "2026-12-06 19:52:47.719 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_INTENT_END, data={'conversation_id': 'x', 'continue_conversation': '0'}",
+        "2026-12-06 19:52:47.783 INFO:linux_voice_assistant.satellite:Voice event: "
+        "type=VOICE_ASSISTANT_RUN_END, data={}",
+        "2026-12-06 19:52:48.000 INFO:linux_voice_assistant.satellite:Something else entirely",
+    ]
+
+    def test_the_assistants_lines_are_read_as_events(self) -> None:
+        events = [event for event in map(voice_log.parse, self.LINES) if event is not None]
+        self.assertEqual([event.kind for event in events], [
+            "WAKE", "STT_START", "STT_END", "INTENT_END", "RUN_END", "STT_START", "STT_END", "INTENT_END", "RUN_END"])
+        self.assertEqual(events[2].text, "you")
+        self.assertEqual([event.continues for event in events if event.kind == "INTENT_END"], [True, False])
+
+    def test_a_conversation_the_agent_continued_is_one_conversation(self) -> None:
+        events = [event for event in map(voice_log.parse, self.LINES) if event is not None]
+        spans = voice_log.conversations(events, events[-1].at + 10.0)
+        self.assertEqual(len(spans), 1)
+        self.assertAlmostEqual(spans[0][1] - spans[0][0], 34.78, delta=0.01)
+        log = voice_log.VoiceLog(lambda: mock.MagicMock())
+        for line in self.LINES[:6]:
+            log.add(line)
+        last = voice_log.parse(self.LINES[5])
+        assert last is not None
+        self.assertTrue(log.busy(last.at + 1.0))
+        for line in self.LINES[6:]:
+            log.add(line)
+        self.assertFalse(log.busy(last.at + 40.0))
+        self.assertAlmostEqual(log.quiet_since(last.at + 40.0), 40.0 - (47.783 - 21.277), delta=0.01)
 
 
 @needs_numpy

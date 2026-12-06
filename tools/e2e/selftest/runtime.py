@@ -177,6 +177,12 @@ class Runtime:
         )
         return result.stdout if result.returncode == 0 else ""
 
+    def follow_journal(self, unit: str) -> subprocess.Popen[bytes]:
+        """A unit's new log lines as they are written, each as the unit wrote
+        it, until the child is stopped."""
+        return process.spawn(["journalctl", "-u", unit, "-f", "-n", "0", "-o", "cat", "--no-pager"],
+                             quiet_stderr=True)
+
     def journal_since_start(self, unit: str) -> str | None:
         """The unit's log lines from its current start; None when it has none."""
         result = self.run("systemctl", "show", "-p", "InvocationID", "--value", unit)

@@ -11,6 +11,15 @@ what it left, and what it did to the speech fall out of the comparison. Wake
 phrases are counted by watching the music duck, which is the controller
 answering the assistant's wake.
 
+A wake is only a miss if the assistant was free to hear it. So the run
+follows the assistant's own log (voice_log.py): it starts each scene on an
+idle assistant, counts a phrase spoken into a conversation that was still
+running as busy rather than missed, and says the words after a wake phrase
+only once the assistant has started listening, by printing `FOLLOW` for the
+control computer to answer. A conversation agent that answers with a question
+reopens the microphone on its own; the follow-up is said into that as well,
+which is what ends it.
+
 A scene over music is only worth reading once the echo path has settled:
 the reference takes most of a minute to come to rest after its stream starts,
 and a ReSpeaker Lite fixes its delay on the first sound it is sent after it
@@ -64,6 +73,7 @@ from .audio import RATE as PLAYBACK_RATE
 from .audio import Player, record
 from .control import section
 from .session import Session
+from .voice_log import STT_END, STT_START, INTENT_END, VoiceLog, conversations
 from .tune import (
     ASR,
     AUTO_SELECTED_BEAM,
@@ -108,8 +118,13 @@ TAKE_SHIFT_SECONDS = 1.0
 PROGRAMME_LOOP_SECONDS = 20.0
 PROGRAMME_SLACK_SECONDS = 10.0
 REFERENCE_TIMEOUT_SECONDS = 10.0
-# A conversation the last wake opened is left to end before the next scene.
-RELEASE_TIMEOUT_SECONDS = 20.0
+# A conversation the last wake opened is left to end before the next scene,
+# and the assistant has to have been idle this long before one starts.
+RELEASE_TIMEOUT_SECONDS = 45.0
+IDLE_SECONDS = 2.0
+# The words after a wake phrase are said when the assistant starts listening;
+# one that never does within this long after the chime is noted.
+LISTEN_WINDOW_SECONDS = 6.0
 POLL_SECONDS = 0.1
 
 # A track is found by one clear correlation peak; under this it was not.
@@ -215,6 +230,11 @@ class Plan:
     warm_up: bool = True
     # Hold the far-end reference back from the array for the whole run.
     withhold_reference: bool = False
+    # What is said once the assistant is listening after a wake, and how long
+    # the longest saying of it lasts. None for a plan whose tracks carry their
+    # own follow-ups at fixed times.
+    follow: str | None = None
+    follow_seconds: float = 0.0
 
     @classmethod
     def load(cls, path: Path) -> Plan:
@@ -252,9 +272,12 @@ class Plan:
             scenes.append(scene)
         if not scenes:
             raise ValueError(f"{path} lists no scenes")
+        follow = cast(dict[str, Any] | None, data.get("follow"))
         return cls(tracks=tracks, scenes=tuple(scenes), array=_array_setup(data.get("array")),
                    warm_up=bool(data.get("warm_up", True)),
-                   withhold_reference=bool(data.get("withhold_reference", False)))
+                   withhold_reference=bool(data.get("withhold_reference", False)),
+                   follow=str(follow["text"]) if follow and follow.get("text") else None,
+                   follow_seconds=float(follow.get("seconds", 0.0)) if follow else 0.0)
 
 
 @dataclass
@@ -290,6 +313,11 @@ class CueResult:
     heard: str | None = None
     # A quiet scene only: nothing of it reached the microphone.
     unheard: bool = False
+    # A wake only: whether the assistant started listening after it, and
+    # whether its conversation agent asked to go on, which reopens the
+    # microphone with nobody having woken it.
+    listened: bool | None = None
+    continued: bool = False
 
 
 @dataclass
@@ -339,6 +367,15 @@ class SceneResult:
     # In a run that withholds the reference: whether it stayed withheld from
     # before this scene's music to after its recording.
     reference_withheld: bool | None = None
+    # From the assistant's log, in seconds from the track's start: the spans
+    # it was in a conversation, when it started listening, when an intent
+    # asked to go on, and when the follow-up was asked for.
+    conversations: list[tuple[float, float]] = field(default_factory=lambda: [])
+    listening: list[float] = field(default_factory=lambda: [])
+    continuations: list[float] = field(default_factory=lambda: [])
+    follows: list[float] = field(default_factory=lambda: [])
+    # Whether the scene began on an idle assistant.
+    started_idle: bool = True
 
 
 @dataclass
@@ -363,6 +400,8 @@ class ListenReport:
     conditions: str = ""
     reference_withheld: bool = False
     wake_observable: bool = False
+    # Whether the assistant's own log was followed for the run.
+    voice_log: bool = False
     scenes: list[SceneResult] = field(default_factory=lambda: [])
     restore: list[Step] = field(default_factory=lambda: [])
     notes: list[str] = field(default_factory=lambda: [])
@@ -429,6 +468,7 @@ class Listener:
         # processed output, so its `mic` columns only repeat the ASR ones.
         self.mic_channel = 0 if self.host_control else 1
         self.withheld = False
+        self.voice_log: VoiceLog | None = None
         self.baseline_left: tuple[int, int] | None = None
         self.baseline_right: tuple[int, int] | None = None
         self.baseline_writes: dict[str, list[str]] = {}
@@ -555,6 +595,10 @@ class Listener:
         if not report.wake_observable:
             report.note("wake phrases cannot be counted: a wake is seen as the controller ducking the music, "
                         "which needs the controller, the voice assistant and ducking all on")
+        if runtime.unit_active(VOICE_ASSISTANT):
+            self.voice_log = VoiceLog(lambda: runtime.follow_journal(VOICE_ASSISTANT))
+            self.voice_log.start()
+            report.voice_log = True
         control = self.session.control
         if config.ceiling is not None:
             self.session.set_ceiling(config.ceiling.percent)
@@ -638,6 +682,9 @@ class Listener:
         track = self.options.plan.tracks[scene.track]
         seconds = PRE_ROLL_SECONDS + track.seconds + TAIL_SECONDS
         self._hold_awake()
+        result.started_idle = self._await_idle()
+        if not result.started_idle:
+            self.report.note(f"{scene.name}: the assistant was still in a conversation when the scene began")
         plan = self.options.plan
         withheld_before: bool | None = None
         if plan.withhold_reference:
@@ -665,16 +712,17 @@ class Listener:
                                      "path had only just started, so this scene is the cold start's, not the amp's")
                 time.sleep(CONVERGE_SECONDS)
             began = time.time()
-            data, ducks = self._record(track, seconds)
+            data, ducks, follows = self._record(track, seconds, began)
         finally:
             if player is not None:
                 player.stop()
+        self._read_log(began, follows, result)
         if withheld_before is not None:
             result.reference_withheld = self._reference_is_withheld()
             if not result.reference_withheld:
                 self.report.note(f"{scene.name}: the reference did not stay withheld (the array re-enumerated "
                                  "during the scene), so this is not a scene without it")
-        self._await_release()
+        self._await_idle()
         heard = self._transcripts(began) if any(cue.kind == "wake" for cue in track.cues) else []
         if len(data) < int((PRE_ROLL_SECONDS + track.seconds) * RATE) * CHANNELS * 2:
             raise ListenError(f"the capture stopped after {len(data) / (RATE * CHANNELS * 2):.1f} s")
@@ -692,10 +740,16 @@ class Listener:
                 lambda: session.bridge_present("aec"), REFERENCE_TIMEOUT_SECONDS):
             self.report.note("the echo reference (SmartAmp.aec) did not come up for a scene's music")
 
-    def _record(self, track: Track, seconds: float) -> tuple[bytes, list[tuple[float, float]]]:
-        """Records the scene while watching the music duck; times are seconds
+    def _record(self, track: Track, seconds: float,
+                began: float) -> tuple[bytes, list[tuple[float, float]], list[float]]:
+        """Records the scene while watching the music duck, and asks for the
+        follow-up each time the assistant starts listening; times are seconds
         from the start of the recording."""
         captured: list[bytes] = []
+        following = (self.voice_log is not None and self.options.plan.follow is not None
+                     and any(cue.kind == "wake" for cue in track.cues))
+        answered: set[float] = set()
+        follows: list[float] = []
         failures: list[BaseException] = []
         source = self.config.voice.input_name
 
@@ -715,6 +769,14 @@ class Listener:
         while recorder.is_alive():
             ducked = self._ducked()
             now = time.monotonic() - started
+            # Only while the scene is still being recorded: words said after
+            # it would land in the next scene's quiet.
+            if following and self.voice_log is not None and now < seconds:
+                for event in self.voice_log.events(began):
+                    if event.kind == STT_START and event.at not in answered:
+                        answered.add(event.at)
+                        self.announce("FOLLOW")
+                        follows.append(now)
             if ducked and since is None:
                 since = now
             elif ducked is False and since is not None:
@@ -726,7 +788,7 @@ class Listener:
             ducks.append((since, seconds))
         if failures:
             raise ListenError(f"recording {source} failed: {failures[0]}")
-        return (captured[0] if captured else b""), ducks
+        return (captured[0] if captured else b""), ducks, follows
 
     def _ducked(self) -> bool | None:
         try:
@@ -734,11 +796,34 @@ class Listener:
         except (OSError, RuntimeError, TimeoutError):
             return None
 
-    def _await_release(self) -> None:
+    def _await_idle(self) -> bool:
+        """Waits for the assistant to be out of every conversation, and to
+        have stayed out of one for a moment: a reply that asks a question
+        starts another run a second or two after the last ended."""
         if not self.report.wake_observable:
+            return True
+        log = self.voice_log
+
+        def idle() -> bool:
+            if self._ducked() is not False:
+                return False
+            return log is None or log.quiet_since(time.time()) >= IDLE_SECONDS
+
+        return self.session.wait_until(idle, RELEASE_TIMEOUT_SECONDS)
+
+    def _read_log(self, began: float, follows: list[float], result: SceneResult) -> None:
+        """What the assistant did during the recording, in seconds from its
+        start; _analyse moves them onto the track's own clock."""
+        result.follows = follows
+        log = self.voice_log
+        if log is None:
             return
-        if not self.session.wait_until(lambda: self._ducked() is False, RELEASE_TIMEOUT_SECONDS):
-            self.report.note("a conversation was still open when the next scene began")
+        events = log.events(began - RELEASE_TIMEOUT_SECONDS)
+        result.conversations = [(start - began, end - began)
+                                for start, end in conversations(events, time.time()) if end >= began]
+        result.listening = [event.at - began for event in events if event.kind == STT_START and event.at >= began]
+        result.continuations = [event.at - began for event in events
+                                if event.kind == INTENT_END and event.continues and event.at >= began]
 
     # Music.
 
@@ -788,6 +873,9 @@ class Listener:
         """What the assistant's speech to text returned since `began`, in
         seconds from then. Read from the assistant's own log, so it is only
         as good as that log's format: none found is reported as none."""
+        if self.voice_log is not None:
+            return [(event.at - began, event.text) for event in self.voice_log.events(began)
+                    if event.kind == STT_END]
         found: list[tuple[float, str]] = []
         for line in self.runtime.journal(VOICE_ASSISTANT, f"@{int(began)}").splitlines():
             match = TRANSCRIPT.match(line)
@@ -834,8 +922,14 @@ class Listener:
         if scene.music is None and reference is None and take.aligned:
             self.references[scene.track] = take
             reference = None
-        result.ducks = [(round(start - offset / RATE, 2), round(end - offset / RATE, 2)) for start, end in ducks]
-        result.heard = [(round(at - offset / RATE, 2), text) for at, text in heard]
+        shift = offset / RATE
+        result.ducks = [(round(start - shift, 2), round(end - shift, 2)) for start, end in ducks]
+        result.heard = [(round(at - shift, 2), text) for at, text in heard]
+        result.conversations = [(round(start - shift, 2), round(end - shift, 2))
+                                for start, end in result.conversations]
+        result.listening = [round(at - shift, 2) for at in result.listening]
+        result.continuations = [round(at - shift, 2) for at in result.continuations]
+        result.follows = [round(at - shift, 2) for at in result.follows]
         self._levels(take, track, reference, result)
         self._wakes(result)
 
@@ -863,7 +957,11 @@ class Listener:
                 entry.asr_sdr_db = round(asr.sdr_db, 1)
                 entry.asr_kept_db = round(asr.kept_db, 1)
                 entry.asr_similarity = round(asr.similarity, 3)
-        gaps = _gaps(track)
+        # The assistant's replies and the follow-ups are speech too, at
+        # times no track records: the room is measured clear of them.
+        spoken = [*result.ducks, *result.conversations,
+                  *[(at, at + self.options.plan.follow_seconds + 0.5) for at in result.follows]]
+        gaps = _gaps(track, spoken)
         mic_gaps = [take.mic[take.offset + int(a * RATE):take.offset + int(b * RATE)] for a, b in gaps]
         asr_gaps = [take.asr[take.offset + int(a * RATE):take.offset + int(b * RATE)] for a, b in gaps]
         if mic_gaps:
@@ -883,11 +981,11 @@ class Listener:
                 _median([cast(float, cue.mic_db) for cue in measured]),
                 _median([cast(float, cue.asr_db) for cue in measured]),
             )
-        spoken = [cue for cue in result.cues if cue.kind == "speech"]
-        result.mic_sdr_db = _median_of(spoken, lambda cue: cue.mic_sdr_db)
-        result.asr_sdr_db = _median_of(spoken, lambda cue: cue.asr_sdr_db)
-        result.asr_kept_db = _median_of(spoken, lambda cue: cue.asr_kept_db)
-        result.asr_similarity = _median_of(spoken, lambda cue: cue.asr_similarity, digits=3)
+        sentences = [cue for cue in result.cues if cue.kind == "speech"]
+        result.mic_sdr_db = _median_of(sentences, lambda cue: cue.mic_sdr_db)
+        result.asr_sdr_db = _median_of(sentences, lambda cue: cue.asr_sdr_db)
+        result.asr_kept_db = _median_of(sentences, lambda cue: cue.asr_kept_db)
+        result.asr_similarity = _median_of(sentences, lambda cue: cue.asr_similarity, digits=3)
         speech = self.reference_levels.get(take.scene.track)
         if speech is not None:
             # The talker is as loud at the microphone whatever plays; what
@@ -910,7 +1008,9 @@ class Listener:
                 result.unheard += 1
                 continue
             earliest, latest = cue.end - WAKE_EARLY_SECONDS, cue.end + WAKE_LATE_SECONDS
-            if any(start < earliest and end > cue.start for start, end in result.ducks):
+            # Spoken into a conversation already running, whether the music
+            # showed it (a duck) or only the assistant's log did.
+            if any(start < earliest and end > cue.start for start, end in [*result.ducks, *result.conversations]):
                 cue.busy = True
                 result.busy += 1
                 continue
@@ -921,14 +1021,17 @@ class Listener:
                     cue.woke = True
                     cue.wake_delay_s = round(start - cue.end, 2)
                     cue.ducked_s = round(end - start, 1)
+                    if self.voice_log is not None:
+                        cue.listened = any(start <= at <= start + LISTEN_WINDOW_SECONDS for at in result.listening)
+                        cue.continued = any(start <= at <= end + IDLE_SECONDS for at in result.continuations)
                     break
             result.wakes += int(cue.woke)
         self._understood(result)
+        self._judge_understanding(result)
         result.false_wakes = [start for index, (start, _) in enumerate(result.ducks)
                               if index not in claimed and not self._inside_conversation(index, result)]
 
-    @staticmethod
-    def _understood(result: SceneResult) -> None:
+    def _understood(self, result: SceneResult) -> None:
         """Gives each wake the words asked after it and the transcript that
         followed, the earliest one inside its window."""
         cues = result.cues
@@ -936,7 +1039,7 @@ class Listener:
             if cue.kind != "wake":
                 continue
             follow = cues[index + 1] if index + 1 < len(cues) and cues[index + 1].kind == "follow" else None
-            cue.asked = follow.text if follow else None
+            cue.asked = follow.text if follow else self.options.plan.follow
             if not cue.woke:
                 continue
             for at, text in result.heard:
@@ -945,6 +1048,21 @@ class Listener:
                     result.transcripts += 1
                     result.understood += int(cue.asked is not None and _words(text) == _words(cue.asked))
                     break
+
+    def _judge_understanding(self, result: SceneResult) -> None:
+        """Speech to text that understands nothing in a quiet room is not the
+        array: Home Assistant's pipeline is not hearing the requests, and the
+        conversations it then opens are what the run has to wait out."""
+        if result.music != "none" or not result.transcripts or result.understood:
+            return
+        said = sorted({cue.heard for cue in result.cues if cue.heard is not None})
+        self.report.note(f"{result.name}: speech to text understood none of the {result.transcripts} follow-ups in "
+                         f"a quiet room (it returned {', '.join(repr(text) for text in said[:3])}): Home Assistant's "
+                         "voice pipeline is not hearing requests. The wake counts stand; the understood counts, and "
+                         "anything a misheard request set off, do not")
+        silent = [cue for cue in result.cues if cue.listened is False]
+        if silent:
+            self.report.note(f"{result.name}: {len(silent)} wakes were never followed by the assistant listening")
 
     @staticmethod
     def _inside_conversation(index: int, result: SceneResult) -> bool:
@@ -972,6 +1090,8 @@ class Listener:
                 self.report.restore.append(Step(name, False, f"{type(error).__name__}: {error}"))
         if self.workdir is not None:
             shutil.rmtree(self.workdir, ignore_errors=True)
+        if self.voice_log is not None:
+            self.voice_log.stop()
 
     def _teardown_reference(self) -> str:
         """A reference left withheld is an echo canceller with nothing to
@@ -1052,15 +1172,16 @@ def _array_setup(raw: object) -> ArraySetup:
     return ArraySetup(left=tap("left"), right=tap("right"), writes=writes)
 
 
-def _gaps(track: Track) -> list[tuple[float, float]]:
+def _gaps(track: Track, spoken: list[tuple[float, float]] | None = None) -> list[tuple[float, float]]:
     """The stretches of a track with nobody speaking, clear of the words on
-    either side, in seconds from its start."""
+    either side, in seconds from its start. `spoken` is speech the track does
+    not hold: the assistant's replies and the follow-ups said after a wake."""
     gaps: list[tuple[float, float]] = []
     cursor = 0.0
-    for cue in sorted(track.cues, key=lambda cue: cue.start):
-        if cue.start - GAP_BEFORE_SECONDS > cursor:
-            gaps.append((cursor, cue.start - GAP_BEFORE_SECONDS))
-        cursor = max(cursor, cue.end + GAP_AFTER_SECONDS)
+    for start, end in sorted([(cue.start, cue.end) for cue in track.cues] + list(spoken or [])):
+        if start - GAP_BEFORE_SECONDS > cursor:
+            gaps.append((cursor, start - GAP_BEFORE_SECONDS))
+        cursor = max(cursor, end + GAP_AFTER_SECONDS)
     if track.seconds > cursor:
         gaps.append((cursor, track.seconds))
     return [(start, end) for start, end in gaps if end - start >= 0.2]
@@ -1174,6 +1295,10 @@ def render_text(report: ListenReport) -> str:
                     outcome = "not counted"
                 elif cue.woke:
                     outcome = f"woke {cue.wake_delay_s:+.2f} s after the phrase, ducked {cue.ducked_s} s"
+                    if cue.listened is False:
+                        outcome += ", NEVER LISTENED"
+                    if cue.continued:
+                        outcome += ", the agent asked to go on"
                     if cue.heard is not None:
                         outcome += f", heard {cue.heard!r}"
                         if cue.asked is not None and _words(cue.heard) != _words(cue.asked):
@@ -1194,7 +1319,8 @@ def render_text(report: ListenReport) -> str:
                  else f"track NOT found (sharpness {scene.sharpness})")
         clips = f", clipped samples mic {scene.mic_clips} ASR {scene.asr_clips}" if scene.mic_clips or scene.asr_clips else ""
         saved = f", saved as {scene.recording}" if scene.recording else ""
-        start = (f"; warmed up {scene.warm_up_s:g} s from a cold start" if scene.warm_up_s
+        busy_start = "" if scene.started_idle else "; began with the assistant still in a conversation"
+        start = busy_start + (f"; warmed up {scene.warm_up_s:g} s from a cold start" if scene.warm_up_s
                  else "; COLD START, not warmed up" if scene.cold else "")
         withheld = ("" if scene.reference_withheld is None or scene.music == "none"
                     else "; reference withheld" if scene.reference_withheld

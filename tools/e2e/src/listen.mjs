@@ -92,10 +92,16 @@ const SPEECH_RMS = 0.07
 const SPEECH_PEAK = 0.95
 const LEAD_SECONDS = 1.0
 const SENTENCE_GAP_SECONDS = 1.6
-// The assistant answers a wake with a chime and only then listens: words
-// half a second after the phrase were never heard (office-amp, November
-// 2026), and the conversation ran to its timeout instead of ending.
-const FOLLOW_GAP_SECONDS = 1.5
+// The assistant answers a wake with a chime and only then listens, and how
+// long that takes is Home Assistant's: half a second after the phrase was too
+// soon in November 2026, and in December a slower pipeline opened the
+// microphone 1.35 s after the chime, when a fixed gap of 1.5 s after the
+// phrase had already begun the words. So the words after a wake phrase are
+// not part of the track: the Pi prints FOLLOW when the assistant's log says it
+// is listening, and they are played then, in the voice of the phrase that
+// woke it. A conversation agent that asks a question listens again on its
+// own, and is answered the same way, up to this many times a phrase.
+const FOLLOWS_PER_WAKE = 2
 // A wake opens a conversation, which has to end before the next phrase can
 // be counted.
 const WAKE_SPACING_SECONDS = 14
@@ -333,7 +339,9 @@ async function chooseElevenVoices(wanted) {
     return chosen.slice(0, ELEVEN_VOICE_COUNT)
 }
 
-const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+function slug(text) {
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
 
 // One folder a voice, named for it and the start of its id, and one file a
 // phrase, named for its words.
@@ -449,19 +457,42 @@ async function speechTrack(voices, directory) {
     return writeTrack('speech', placed, at, directory)
 }
 
-async function wakeTrack(voices, phrase, count, followUp, directory) {
+async function wakeTrack(voices, phrase, count, directory) {
     const placed = []
     for (let index = 0; index < count; index++) {
         const voice = voices[index % voices.length]
         const at = LEAD_SECONDS + index * WAKE_SPACING_SECONDS
         const wake = await utter(phrase, voice, directory)
-        const follow = await utter(followUp, voice, directory)
         placed.push({at, clip: wake, kind: 'wake', text: phrase, voice: shortVoice(voice)})
-        placed.push({at: at + wake.length / RATE + FOLLOW_GAP_SECONDS, clip: follow, kind: 'follow',
-            text: followUp, voice: shortVoice(voice)})
     }
     const seconds = LEAD_SECONDS + (count - 1) * WAKE_SPACING_SECONDS + WAKE_TAIL_SECONDS
     return writeTrack('wake', placed, seconds, directory)
+}
+
+// The words after a wake phrase, one file a voice, played when the Pi says
+// the assistant is listening.
+async function followClips(voices, followUp, directory) {
+    const clips = {}
+    let seconds = 0
+    for (const voice of voices) {
+        const clip = await utter(followUp, voice, directory)
+        const file = path.join(directory, `follow-${slug(shortVoice(voice))}.wav`)
+        writeFileSync(file, wav(clip, RATE, 2))
+        clips[shortVoice(voice)] = file
+        seconds = Math.max(seconds, clip.length / RATE)
+    }
+    return {text: followUp, seconds: Number(seconds.toFixed(2)), clips}
+}
+
+// Which wake phrase a FOLLOW answers: the last one the track has begun.
+function followFor(track, elapsedSeconds, answered) {
+    const begun = track.cues.filter((cue) => cue.kind === 'wake' && cue.start <= elapsedSeconds)
+    const cue = begun.at(-1)
+    if (!cue) return null
+    const count = answered.get(cue.start) ?? 0
+    if (count >= FOLLOWS_PER_WAKE) return null
+    answered.set(cue.start, count + 1)
+    return cue.voice
 }
 
 // The scenes: the quiet room twice (the second is the ceiling a repeat of
@@ -559,13 +590,17 @@ async function main() {
     const directory = mkdtempSync(path.join(os.tmpdir(), 'smartamp-listen-'))
     let remote = ''
     let playing = null
+    let current = null
+    const followers = []
     try {
         console.log(`Rendering speech (${voices.map(shortVoice).join(', ')}) and the wake phrase "${phrase}" ...`)
         const tracks = {}
+        let follow = null
         const draft = scenes(options, options.music ? 'music.wav' : '')
         if (draft.some((scene) => scene.track === 'speech')) tracks.speech = await speechTrack(voices, directory)
         if (draft.some((scene) => scene.track === 'wake')) {
-            tracks.wake = await wakeTrack(voices, phrase, options.wakes, options.follow, directory)
+            tracks.wake = await wakeTrack(voices, phrase, options.wakes, directory)
+            follow = await followClips(voices, options.follow, directory)
         }
         const longest = Math.max(...draft.map((scene) => sceneSeconds(scene, tracks)))
         const files = Object.values(tracks).map((track) => track.known)
@@ -576,6 +611,7 @@ async function main() {
             scenes: draft,
             warm_up: options.warmUp,
             withhold_reference: options.withholdReference,
+            ...(follow ? {follow: {text: follow.text, seconds: follow.seconds}} : {}),
         }
         if (options.left || options.right || Object.keys(options.writes).length) {
             plan.array = {left: options.left, right: options.right, writes: options.writes}
@@ -621,12 +657,20 @@ async function main() {
         const result = await ssh(unit, command, {
             timeoutMs: (total + 300) * 1000,
             onLine: (line) => {
+                if (line.trim() === 'FOLLOW') {
+                    if (!follow || !current) return
+                    const voice = followFor(current.track, (Date.now() - current.since) / 1000, current.answered)
+                    const clip = voice ? follow.clips[voice] : null
+                    if (clip) followers.push(play(clip, speaker))
+                    return
+                }
                 const ready = /^READY (\S+)/.exec(line)
                 if (!ready || !tracks[ready[1]]) return
-                const current = draft[scene++]
-                console.log(`  ${scene}/${draft.length} ${current?.name ?? ready[1]}`)
+                const named = draft[scene++]
+                console.log(`  ${scene}/${draft.length} ${named?.name ?? ready[1]}`)
                 playing?.kill()
                 playing = play(tracks[ready[1]].played, speaker)
+                current = {track: tracks[ready[1]], since: Date.now(), answered: new Map()}
             },
         })
         const report = readReport(result)
@@ -652,6 +696,7 @@ async function main() {
         process.exitCode = report.ok ? 0 : 1
     } finally {
         playing?.kill()
+        for (const follower of followers) follower.kill()
         if (remote.startsWith('/tmp/smartamp-listen.')) await ssh(unit, `rm -rf ${shellQuote(remote)}`)
         if (!options.dryRun) rmSync(directory, {recursive: true, force: true})
     }

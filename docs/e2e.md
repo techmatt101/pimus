@@ -456,20 +456,46 @@ recorded, so the canceller is measured adapted to it.
 
 **Wake phrases** are counted in their own scenes: the unit's wake word
 (`voice_assistant_wake_model`, or `--wake "Alexa"`) six times in rotating
-voices, fourteen seconds apart, each followed a second and a half later by
-"Never mind." so the conversation it opens ends on its own and changes
-nothing in the house (half a second was too soon: the assistant was still
-chiming, heard nothing, and held each conversation open for 14 to 36 s). A
-wake is seen as the controller ducking the music, which it does the moment
-the assistant reports one, so the count needs ducking on. A phrase spoken
-into a conversation the one before left open is reported `busy` and not
-counted; a duck with no phrase behind it, in any scene, is listed as a false
-wake. What speech to text made of the words after each wake is read from
+voices, fourteen seconds apart. A wake is seen as the controller ducking the
+music, which it does the moment the assistant reports one, so the count needs
+ducking on. What speech to text made of the words after each wake is read from
 Linux Voice Assistant's own log (its `VOICE_ASSISTANT_STT_END` line) and
 printed beside the wake, with a count of the ones that came back as asked.
 With a quiet wake scene in the run, each phrase over music is also compared
 with the quiet take of itself, and printed with how far it stood over what
 was left of the music where the assistant listens.
+
+**The assistant's state is read, not guessed.** For the whole run the Pi
+follows the assistant's log (`selftest/voice_log.py`): the wake chime, each
+run starting and ending, the microphone opening (`STT_START`), and whether the
+conversation agent asked to go on. With that:
+
+- **The words after a wake are said when it is listening.** "Never mind."
+  (`--follow`) is not part of the track: the Pi prints `FOLLOW` the moment the
+  log says the microphone has opened, and this computer plays it then, in the
+  voice of the phrase that woke it. A fixed gap was tried twice and was wrong
+  both times: half a second after the phrase was too soon in November 2026,
+  and in December a slower pipeline opened the microphone 1.35 s after the
+  chime, so words 1.5 s after the phrase lost their start. An agent that
+  answers with a question opens the microphone again on its own, and is
+  answered the same way, twice a phrase at most.
+- **A scene starts on an idle assistant.** Before each scene the run waits,
+  up to 45 s, for the music to be unducked and the log to show no
+  conversation for two seconds. A scene that starts with one still running is
+  marked in the scenes list.
+- **A phrase spoken into a running conversation is `busy`, not missed**,
+  whether the music showed the conversation or only the log did: an agent's
+  follow-up question reopens the microphone with the music no longer ducked,
+  and a phrase said into that is not a wake the detector could have made.
+- **A wake that never listened is marked `NEVER LISTENED`**, and one whose
+  agent asked to go on says so.
+- **Speech to text that understands nothing in a quiet room is named.** If
+  no follow-up in a quiet wake scene comes back as asked, the notes say so with
+  what it returned: Home Assistant's pipeline is not hearing requests, the
+  wake counts stand and the understood counts do not
+  ([troubleshooting](troubleshooting.md#it-wakes-then-hears-nothing-i-say)).
+
+A duck with no phrase behind it, in any scene, is listed as a false wake.
 
 **The voices** are macOS's by default, rendered afresh by `say` each run.
 `--tts elevenlabs` uses ElevenLabs' instead, which sound like people and come
