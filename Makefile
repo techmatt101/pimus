@@ -18,7 +18,7 @@ ANSIBLE_LIMIT := $(if $(LIMIT),--limit $(LIMIT),)
 E2E_VENV := tools/e2e/.venv
 E2E_PYTHON := $(E2E_VENV)/bin/python
 
-.PHONY: help install build icons update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune listen firmware
+.PHONY: help install build icons cad update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune listen firmware
 
 help:
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -50,6 +50,18 @@ build: ## Compile and bundle the TypeScript controller to apps/controller/dist
 icons: ## Regenerate the Stream Deck icon set from Hugeicons
 	[ -d node_modules/@hugeicons/core-free-icons ] || pnpm install --frozen-lockfile
 	node tools/generate-icons.mjs
+
+# Rewrites everything generated in one case folder from its case.py: the STLs
+# and STEP in models/ (which runs its fit checks first), the pictures in
+# images/, and the Bambu Studio project in models/, which is only written if
+# the plate slices with no warnings and no supports. Needs uv, and Bambu
+# Studio installed. The pictures are drawn for the version 3 parts; another
+# folder runs its own case.py and tools/cad/plate.py.
+CASE ?= cad/raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60-v3
+cad: ## Rebuild the office amp case: STLs, pictures, and the slice-checked print project
+	uv run $(CASE)/case.py
+	uv run tools/cad/render.py $(CASE)
+	python3 tools/cad/plate.py $(CASE)
 
 # Every upstream is pinned: release versions in the inventory, and a commit
 # plus checksums (generated into the role's vars/main.yml) for xvf_host, whose

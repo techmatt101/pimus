@@ -43,6 +43,19 @@ scripts share `e2e/src/fleet.mjs`. The tests run on `e2e/.venv`, which `make ins
 or `make test` builds from `e2e/requirements.txt` for numpy. Reports land in
 `e2e/reports/`, ignored by git. See [docs/e2e.md](../docs/e2e.md).
 
+## `cad`
+
+What `make cad` runs after a case's own `case.py` has written its STLs and
+STEP to its `models/` folder. `cad/render.py` draws the pictures in the
+version 3 case guide, into its `images/` folder, from the parts `case.py`
+builds (build123d, VTK and matplotlib, pinned in the script and installed by
+`uv run`). `cad/plate.py` arranges the STLs in a case's `models/` folder (or
+the case folder itself, for one that keeps them there) on one plate with the
+settings saved in the Bambu Studio project it replaces, slices it, and writes
+the project only when the slice has no warnings and no support toolpaths; it
+is standard-library Python and works on any case folder. It needs Bambu
+Studio installed. See [cad/README.md](../cad/README.md).
+
 ## `remote-demo`
 
 An example client for the controller's remote-tile socket, run on the control

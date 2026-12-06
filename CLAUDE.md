@@ -43,8 +43,9 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 | Module-by-module map of each app | `apps/README.md` |
 
 **Commands that are safe to run here.** `make test` (the full local check),
-`make build`, `make playground-check`, `make icons`, `make update-versions`.
-None contacts a Pi.
+`make build`, `make playground-check`, `make icons`, `make update-versions`,
+`make cad` (rewrites the generated files in one `cad/` case folder; needs uv
+and Bambu Studio). None contacts a Pi.
 
 **Commands that touch the real amps.** `make provision`, `make check`,
 `make verify`, `make doctor`, `make e2e`, `make tune`, `make listen`,
@@ -157,6 +158,9 @@ tools/                   Development-only; nothing here runs as a service on
   bundle-controller.mjs  The generators make build, make icons, and
   generate-icons.mjs     make update-versions run
   update-versions.mjs
+  cad/                   make cad: render.py draws a printed case's pictures
+                         from its case.py, plate.py builds and slice-checks
+                         its Bambu Studio project
   playground/            Development-only debug environment; never deployed
     src/                 Fake deck, LVA, audio manager, wpctl, LEDs, web server
     ui/                  The browser page the fake deck is drawn on
