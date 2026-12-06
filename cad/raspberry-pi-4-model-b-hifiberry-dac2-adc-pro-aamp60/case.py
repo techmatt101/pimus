@@ -3,12 +3,12 @@
 # dependencies = ["build123d==0.14.0"]
 # ///
 """Snap-fit enclosure for Raspberry Pi 4 Model B, DAC2 ADC Pro and AAmp60."""
-from itertools import combinations
+from itertools import combinations, pairwise
 from pathlib import Path
 
 from build123d import (
     Align, Axis, Box, Color, Compound, Cylinder, Plane, Polygon, Pos,
-    RectangleRounded, Rot, SlotOverall, export_step, export_stl, extrude, fillet, loft,
+    RectangleRounded, Rot, SlotOverall, chamfer, export_step, export_stl, extrude, fillet, loft,
 )
 
 OUT = Path(__file__).resolve().parent
@@ -23,6 +23,7 @@ DAC_BOTTOM = PI_TOP + 12
 X0, END = -4.8, 88.4
 Y0, Y1 = -4.8, 56 + 4.8
 FACE, BACK = -1.0, 0.6
+END_RECESS = 0.8
 END_PORTS = ((9, 16.4, 16.0), (27, 16.4, 16.0), (45.75, 17.8, 13.5))
 
 # The AAmp60 height and terminal locations come from the photographed stack.
@@ -218,6 +219,13 @@ def base():
     panel_clear_x = PANEL_RIGHT + 0.22
     walls -= block(X0-1, panel_clear_x, Y0-1, -0.50, FLOOR-1, TOP+1)
     walls -= block(X0-1, panel_clear_x, Y0-1, -0.13, BEZEL_SPLIT, TOP+1)
+    # Back the two narrow dividers from the inside. Their outside face stays
+    # in the plug recess. Only the dividers move inward, so the socket noses
+    # can still drop behind the lintels before the Pi slides into place.
+    for (left_y, left_w, left_h), (right_y, right_w, right_h) in pairwise(END_PORTS):
+        walls += block(END-WALL-END_RECESS, END-WALL+0.1,
+                       left_y+left_w/2, right_y-right_w/2,
+                       FLOOR-0.1, PI_TOP+min(left_h, right_h)+0.8)
     # Chamfer the upper corners to shorten the bridges across the port windows.
     for y, width, height in END_PORTS:
         lo, hi = y - width / 2, y + width / 2
@@ -291,7 +299,7 @@ def base():
     body -= loft(profiles, ruled=True)
     # Give chunky overmoulds room at the socket shoulders even when a socket
     # nose sits just behind the new end rim. The window dividers remain.
-    body -= block(END-0.8, END+1, -3.2, 58.0, 6, 29)
+    body -= block(END-END_RECESS, END+1, -3.2, 58.0, 6, 29)
     # Keep both rounded posts clear of the PCB edges as the stack goes in.
     for lo, hi in ((-0.12, 0.4), (55.6, 56.12)):
         body -= block(JOINT-0.5, TERMINAL_FACE+0.4, lo, hi, PI_BOTTOM-0.35, CEILING+0.1)
@@ -315,7 +323,15 @@ def lower_lid():
     for lo, hi, lip_lo, lip_hi in ((Y0-1, Y0+2.6, Y0+1.65, Y0+2.65),
                                     (Y1-2.6, Y1+1, Y1-2.65, Y1-1.65)):
         shelf -= block(JOINT, END+1, lo, hi, LOW_BOTTOM-1, LEDGE_TOP+1)
-        shelf += block(72.3, 81.7, lip_lo, lip_hi, LOW_BOTTOM, LOW_BOTTOM+0.8)
+        tongue = block(72.3, 81.7, lip_lo, lip_hi, LOW_BOTTOM, LOW_BOTTOM+0.8)
+        # The upper and outer leading edges guide the tongue into its slot.
+        # Keep its underside on the bed and the remaining length full width.
+        leading_face = tongue.faces().sort_by(Axis.X)[0]
+        outer_y = lip_lo if lip_lo < MID_Y else lip_hi
+        lead_edges = [edge for edge in leading_face.edges()
+                      if abs(edge.center().Y-outer_y) < 1e-5
+                      or abs(edge.center().Z-(LOW_BOTTOM+0.8)) < 1e-5]
+        shelf += chamfer(lead_edges, 0.4)
     # Open-ended notches clear the fixed rounded returns as the shelf slides.
     post_clearances = [
         block(JOINT-1, TERMINAL_FACE+0.25, lo, hi, LOW_BOTTOM-1, TOP)

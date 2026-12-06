@@ -20,11 +20,11 @@ Open [raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.3mf](raspberry-pi-4-m
 
 [Angled panel installation](assembly-view.png) · [End latch preview](latch-release.png)
 
-For this revision, print the base, lower top and upper top together. The existing port panel can be reused.
+Upgrading from the previous PETG revision requires only the base and lower top. Reuse the upper lid and port panel. If upgrading from before the 0.64 mm speaker hook, use the matching upper lid as well.
 
 ## PETG fit and rattle
 
-- The speaker hook has 0.64 mm of horizontal overlap and 0.40 mm of vertical clearance at its flat bearing face. The two lower-top rail tongues are 0.8 mm thick and start on the print bed, giving four full layers in the supplied profile. They have 0.22 mm clearance above them to slide in.
+- The speaker hook has 0.64 mm of horizontal overlap and 0.40 mm of vertical clearance at its flat bearing face. The two lower-top rail tongues are 0.8 mm thick and start on the print bed, giving four full layers in the supplied profile. Their leading upper and outer edges have a 0.4 mm chamfer to guide them into the rails. The rest of each tongue has 0.22 mm clearance above it.
 - For a quieter fit, cut four **6 × 2 × 2 mm** pieces of soft, closed-cell, adhesive-backed silicone sponge. With the upper lid upside down, stick one to each raised flat in the two long grooves, adhesive against PETG and the 6 mm dimension along the groove. They bear on the port panel and rear wall. The hard gap is 1.35 mm at all four seats, so a 2 mm pad compresses by up to 0.65 mm as the lid closes. The pads take up play and can be replaced. The hook and latch also lock with the pads omitted. If a firm pad prevents the latch from returning fully into the window, use softer or thinner sponge.
 - Across the panel width, one bottom slot has 0.18 mm clearance per side and the other has 0.43 mm. The extra travel at the second tab accommodates variation in the printed tab spacing. For scale, a 30 °C temperature difference between panel and base would change their relative 32 mm tab pitch by about 0.08 mm using the published coefficient for Filkemp 834Q PETG. Your filament and case temperatures may differ. [834Q material data, p. 2](https://www.materialpro3d.sk/user/related_files/technicaldatasheet_petg.pdf#page=2)
 - On the first print, check that the latch returns fully and both ends resist a gentle lift. Repeat after the amp has warmed through during normal use and again after cooling. This checks the actual print, pad stiffness and operating temperature together.
@@ -49,7 +49,7 @@ The revised hole heights follow the requested offsets for the fitted hardware. T
 
 The flat microSD end is 4.8 mm from the Pi edge. A 24 mm-wide cutout opens to the underside so you can grip the card from below. Remove the card with the Pi shut down.
 
-The base closes the tops of both USB openings and the Ethernet opening. Chamfered corners shorten the printed bridges, and a shallow recess gives wide plug bodies room to seat.
+The base closes the tops of both USB openings and the Ethernet opening. Chamfered corners shorten the printed bridges, and a 0.8 mm recess gives wide plug bodies room to seat. The two narrow dividers between the sockets extend 0.8 mm farther inward. Each is 1.68 mm deep at the plug face. The three windows and exterior plug seating plane keep their fitted positions.
 
 ## Speaker access and cooling
 
@@ -57,7 +57,7 @@ The speaker wall, both rounded ends and the screwdriver-hole column sit **3 mm f
 
 ## Verification
 
-The saved four-part plate sliced in Bambu Studio with supports off, zero support and sparse-infill toolpaths and no plate warnings. The A1 estimate was **2 h 44 min and 46.25 g PETG**. Each STL is a single watertight solid. CAD checks covered port-panel insertion, the lower lid slide, the upper lid's hook entry and seating motion, and engagement at both ends. The speaker hook also caught with a simulated 0.20 mm shift toward USB. The revised CAD provides a straight path for a 4 mm screwdriver shaft to each screw at the requested 3 mm offset. Snap release force, actual cable and tool fit and temperature need a physical print.
+The saved four-part plate sliced in Bambu Studio with supports off, zero support and sparse-infill toolpaths and no plate warnings. The A1 estimate was **2 h 45 min and 46.32 g PETG**. Each STL is a single watertight solid. CAD checks covered port-panel insertion, the lower lid slide, the upper lid's hook entry and seating motion, and engagement at both ends. The speaker hook also caught with a simulated 0.20 mm shift toward USB. The revised CAD provides a straight path for a 4 mm screwdriver shaft to each screw at the requested 3 mm offset. Snap release force, actual cable and tool fit and temperature need a physical print.
 
 [STEP assembly](raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.step) · [Editable source](case.py)
 
