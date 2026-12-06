@@ -45,6 +45,9 @@ PANEL_FOOT, PANEL_TOP = 5.8, 54.0
 CORNER = 2.6
 PIVOT_Y = (FACE + BACK)/2
 BEZEL_SPLIT = PANEL_TOP - CORNER - 0.8
+SEAM_CLEARANCE = 0.22
+ARCH_TOP = PANEL_TOP + 0.1
+ARCH_RADIUS = CORNER + 0.25
 TAB_CENTRES = (14, 46)
 TAB_WIDTH = 7.2
 TAB_BOTTOM = 2.6
@@ -60,19 +63,22 @@ PI_AV_X = 54.0
 START_ANGLE = 45
 JOINT = TERMINAL_FACE - 5
 LOW_BOTTOM = LEDGE_TOP - LEDGE
-KEY_Y = (6.3, 52.2)
-# The sole release sits directly across from the centre of the port panel.
-CLIP_CENTRE = (PANEL_LEFT + PANEL_RIGHT)/2
+MID_Y = (Y0 + Y1)/2
+# The release sits in the middle of the microSD end.
 CLIP_WIDTH = 12
-CLIP_START = CLIP_CENTRE - CLIP_WIDTH/2
-CLIP_DROP = 2.6
-# The right hook sits slightly deeper to follow the shorter rounded post.
-FRONT_HOOKS = ((-1.35, 2.0, 0), (PANEL_RIGHT+0.55, 2.0, 1.15))
-FRONT_HOOK_TOP = 41.7
-LID_PIVOT_Z = 49.5
+CLIP_START = MID_Y - CLIP_WIDTH/2
+CLIP_DROP = 3.4
+GROOVE_START = PANEL_LEFT + 4
+GROOVE_END = PANEL_RIGHT - 4
+LID_HOOK_Y = 19.8
+LID_HOOK_WIDTH = 29.0
 # Tangents of the 5 mm corners on the speaker wall.
 FRONT_CORNER_Y = Y0 + 5
 REAR_CORNER_Y = Y1 - 5
+END_ARCH = (FRONT_CORNER_Y+1.2, REAR_CORNER_Y-1.2)
+REAR_ARCH = (PANEL_LEFT-0.25, PANEL_RIGHT+0.25)
+SPEAKER_SKIN = 1.34
+VENT_WIDTH = 3.2
 
 
 def block(x0, x1, y0, y1, z0, z1):
@@ -109,6 +115,29 @@ def aperture_profile(y, gap, foot=PANEL_FOOT, top=PANEL_TOP):
     return Pos(centre_x, y, centre_z)*Rot(90,0,0)*profile
 
 
+def arch_profile(lo, hi, clearance=0):
+    bottom = BEZEL_SPLIT - 8
+    profile = RectangleRounded(hi-lo+2*clearance, ARCH_TOP-bottom+2*clearance,
+                               ARCH_RADIUS+clearance)
+    return Pos((lo+hi)/2, (ARCH_TOP+bottom)/2)*profile
+
+
+def rear_arch(clearance=0):
+    return Pos(0, Y1-WALL-SEAM_CLEARANCE, 0)*extrude(
+        Plane.XZ*arch_profile(*REAR_ARCH, clearance), amount=WALL+SEAM_CLEARANCE+1,
+        dir=(0, 1, 0))
+
+
+def end_arch(x, depth, clearance=0):
+    return Pos(x, 0, 0)*extrude(Plane.YZ*arch_profile(*END_ARCH, clearance),
+                               amount=depth, dir=(1, 0, 0))
+
+
+def seam_wall(z0, z1, inset=WALL):
+    wall = outline(z0, z1, TERMINAL_FACE)
+    return wall - outline(z0-1, z1+1, TERMINAL_FACE, inset)
+
+
 def bezel():
     # Match the cover perimeter with a small, tapered assembly clearance.
     # The face stays at the socket plane so wide plugs can still seat.
@@ -127,8 +156,9 @@ def panel_pose(angle, lift=0):
     return Pos(0,PIVOT_Y,PANEL_FOOT)*Rot(angle,0,0)*Pos(0,0,lift)*Pos(0,-PIVOT_Y,-PANEL_FOOT)
 
 
-def lid_pose(angle):
-    return Pos(0, Y0, LID_PIVOT_Z)*Rot(angle, 0, 0)*Pos(0, -Y0, -LID_PIVOT_Z)
+def lid_pose(angle, offset=0, lift=0):
+    return (Pos(TERMINAL_FACE+offset, 0, 52.2+lift)*Rot(0, angle, 0)
+            *Pos(-TERMINAL_FACE, 0, -52.2))
 
 
 def panel_aperture(x, z, width, height, radius, depth=FACE-1):
@@ -172,7 +202,8 @@ def base():
         tray += peg(x, y, 3.2, FLOOR-0.1, PI_BOTTOM)
         tray -= peg(x, y, 1.45, -1, PI_BOTTOM+1)
         tray -= peg(x, y, 2.65, -1, 2)
-    floor_vents = [block(x, x+3, y, y+10, -1, FLOOR+1)
+    floor_vent = extrude(SlotOverall(10, VENT_WIDTH, rotation=90), amount=FLOOR+2)
+    floor_vents = [Pos(x+1.5, y+5, -1)*floor_vent
                    for x in range(9, 80, 7) for y in (9, 23, 37)]
     tray = tray.cut(*floor_vents)
     outer = outline(FLOOR-0.1, LOW_BOTTOM-0.25, END)
@@ -235,18 +266,25 @@ def base():
         body += rail
         inside = hi-1.0 if lo==Y0 else lo-0.25
         body -= block(72.05, END+1, inside, inside+1.25, LOW_BOTTOM-0.05, LEDGE_TOP-0.44)
-    # Blind slots catch the front hooks without opening the port-side wall.
-    for x, width, inset in FRONT_HOOKS:
-        body -= block(x-0.25, x+width+0.25, -3.88+inset, -1.4+inset,
-                      FRONT_HOOK_TOP-1.8, FRONT_HOOK_TOP+0.25)
-        body -= block(x-0.25, x+width+0.25, -2.9+inset, -0.8+inset,
-                      FRONT_HOOK_TOP-1.8, CEILING+0.1)
-    # Flare the window on the outer face so the button is reachable with
-    # a thumb. The inner edge of the window is the retaining shoulder.
+    # Move the top of the rear wall inside the matching lid groove. Its ramp
+    # grows from the existing wall with a slope that can print upright.
+    body -= block(X0-1, TERMINAL_FACE+1, Y1-5.4, Y1+1, BEZEL_SPLIT, TOP+1)
+    body += yz(GROOVE_START, GROOVE_END-GROOVE_START,
+               [(Y1-WALL+0.20, BEZEL_SPLIT-4.2), (Y1-WALL+0.20, BEZEL_SPLIT),
+                (2*MID_Y-FACE, BEZEL_SPLIT), (2*MID_Y-FACE, PANEL_TOP),
+                (2*MID_Y-BACK, PANEL_TOP), (2*MID_Y-BACK, BEZEL_SPLIT)])
+    # The rear arch extends the base wall to the new seam on the same plane.
+    body += seam_wall(BEZEL_SPLIT-0.1, ARCH_TOP).intersect(rear_arch())
+    # Shape the matching arch at the microSD end. The roof fills the removed
+    # portion of the exterior wall and follows its original outer contour.
+    end_band = block(X0-1, X0+WALL+SEAM_CLEARANCE, Y0-1, REAR_CORNER_Y,
+                     BEZEL_SPLIT, TOP)
+    body -= end_band - end_arch(X0-1, WALL+SEAM_CLEARANCE+1)
+    # Flare the window for thumb access. The inner edge retains the latch.
     profiles = []
-    for y, w, h in ((Y1+0.3, 18, 8), (Y1-0.15, 18, 8),
-                    (Y1-WALL+0.55, CLIP_WIDTH+0.8, 4.6), (Y1-WALL-1, CLIP_WIDTH+0.8, 4.6)):
-        profiles.append(Pos(CLIP_CENTRE,y,44.0-CLIP_DROP)*Rot(90,0,0)*RectangleRounded(w,h,0.7))
+    for x, w, h in ((X0-0.3, 18, 8), (X0+0.15, 18, 8),
+                    (X0+WALL-0.55, CLIP_WIDTH+0.8, 4.6), (X0+WALL+1, CLIP_WIDTH+0.8, 4.6)):
+        profiles.append(Pos(x,MID_Y,44.0-CLIP_DROP)*(Plane.YZ*RectangleRounded(w,h,0.7)))
     body -= loft(profiles, ruled=True)
     # Give chunky overmoulds room at the socket shoulders even when a socket
     # nose sits just behind the new end rim. The window dividers remain.
@@ -258,12 +296,13 @@ def base():
     # through the flat wall. Chamfer the top corners to shorten the bridge.
     body -= yz(X0-1, 1.8-X0+1, [(16, -1), (40, -1), (40, 9.4),
                                 (37.8, 11.6), (18.2, 11.6), (16, 9.4)])
-    for y in (5, 12, 19, 26, 33, 40, 47, 54):
-        vent = block(X0-1, X0+WALL+1, y-1.6, y+1.6, 19.2, 35.2)
-        body -= fillet(vent.edges().filter_by(Axis.X), 1.4)
-    for x in range(1, 80, 6):
-        body -= block(x, x+3, Y1-WALL-1, Y1+1, 7, 17)
-    return body
+    end_vent = extrude(Plane.YZ*SlotOverall(16, VENT_WIDTH, rotation=90), amount=WALL+2,
+                       dir=(1, 0, 0))
+    rear_vent = extrude(Plane.XZ*SlotOverall(10, VENT_WIDTH, rotation=90), amount=WALL+2,
+                        dir=(0, 1, 0))
+    vents = [Pos(X0-1, y, 27.2)*end_vent for y in (5, 12, 19, 26, 33, 40, 47, 54)]
+    vents += [Pos(x+1.5, Y1-WALL-1, 12)*rear_vent for x in range(1, 80, 6)]
+    return body.cut(*vents)
 
 
 def lower_lid():
@@ -289,72 +328,78 @@ def lower_lid():
     for first, second in (SPEAKER_Y[:2], SPEAKER_Y[2:]):
         cut = block(JOINT-1, TERMINAL_FACE+1, first-3.5, second+3.5, WIRE_Z-4.3, WIRE_Z+4.3)
         part -= fillet(cut.edges().filter_by(Axis.X), 1.8)
-    # Taper the pocket supports so they grow out of the terminal wall.
+    # The upper lid's wide hook catches under this continuous shoulder.
     anchor_x = TERMINAL_FACE - WALL + 0.15
-    support_x = TERMINAL_FACE - 5.75
-    for y in KEY_Y:
-        part += xz(y-3.2, 6.4, [(anchor_x, 48.1), (anchor_x, CEILING-0.25),
-                                  (support_x, CEILING-0.25), (support_x, 52.1)])
-        part -= block(TERMINAL_FACE-5.05, TERMINAL_FACE-3.15, y-2.25, y+2.25, 52.2, TOP)
+    part += xz(LID_HOOK_Y-0.4, LID_HOOK_WIDTH+0.8,
+               [(anchor_x, 48.1), (anchor_x, CEILING-0.25),
+                (TERMINAL_FACE-4.7, CEILING-0.25), (TERMINAL_FACE-4.7, 51.25)])
+    part -= xz(LID_HOOK_Y-0.4, LID_HOOK_WIDTH+0.8,
+               [(TERMINAL_FACE-4.15, 51.35), (TERMINAL_FACE-0.8, 51.35),
+                (TERMINAL_FACE-0.8, TOP), (TERMINAL_FACE-4.1, TOP),
+                (TERMINAL_FACE-3.62, 53.65), (TERMINAL_FACE-4.15, 53.65)])
+    # Rebate the speaker wall above the seam. The existing hook receiver
+    # stays behind the exterior skirt, below the roof's approach path.
+    rebate_x = TERMINAL_FACE-SPEAKER_SKIN-SEAM_CLEARANCE
+    outer_band = block(JOINT, TERMINAL_FACE+1, FRONT_CORNER_Y, REAR_CORNER_Y,
+                       BEZEL_SPLIT, TOP)
+    backing = block(JOINT-0.1, rebate_x, LID_HOOK_Y-0.4, LID_HOOK_Y+LID_HOOK_WIDTH+0.4,
+                    BEZEL_SPLIT-0.1, ARCH_TOP+0.3)
+    part -= outer_band - end_arch(JOINT-1, TERMINAL_FACE+2-JOINT) - backing
     return part
 
 
 def upper_lid():
     roof = outline(CEILING, TOP, TERMINAL_FACE)
     trim = bezel().intersect(block(X0-1, TERMINAL_FACE+1, Y0-1, BACK+1, BEZEL_SPLIT+0.22, TOP)).solids()[0]
-    # The continuous bevel itself retains the panel from the outside.
+    # Build the same groove on both edges. On the port side it receives
+    # the panel itself. On the rear it receives the raised tongue.
     trim -= block(PANEL_LEFT-0.35, PANEL_RIGHT+0.35, FACE-0.25, BACK+1,
                   BEZEL_SPLIT, CEILING+0.1)
-    # Taper the backs of the trim ends so they clear the sidewalls when
-    # the rear of the lid swings up.
     trim -= yz(X0-1, TERMINAL_FACE-X0+2,
                [(-1.65, BEZEL_SPLIT), (2, BEZEL_SPLIT),
                 (2, CEILING+1), (-0.45, CEILING+1)])
-    # Clear the DC plug shoulder where the bevel crosses the socket face.
-    trim -= along_y(DC_X, DC_AXIS_Z, 7.7, Y0-1, FACE-0.15)
-    roof += trim
-    roof += block(PANEL_LEFT+4, PANEL_RIGHT-4, BACK+0.35, BACK+1.6, PANEL_TOP-0.35, CEILING+0.1)
-    for x in (25, 48):
-        roof += block(x-2.5, x+2.5, FACE+0.4, BACK+0.8, PANEL_TOP+0.3, CEILING+0.1)
-    for y in KEY_Y:
-        roof += block(TERMINAL_FACE-4.8, TERMINAL_FACE-3.4, y-0.90, y+1.30, 53.4, CEILING+0.1)
-    # Four guides enter the existing walls before the latch engages. The
-    # two short keys still register the sliding speaker wall.
-    guide_near = X0 + WALL + 0.29
-    guide_far = guide_near + 1.78
-    for y in (7.0, 48.0):
-        roof += xz(y, 5.2, [(guide_near+0.43, 46.6), (guide_far-0.35, 46.6),
-                            (guide_far, 47.5), (guide_far, CEILING+0.1),
-                            (guide_near, CEILING+0.1), (guide_near, 47.5)])
-    for x, width, near, far in ((63.1, 1.05, BACK+0.25, BACK+1.85),
-                                (59.8, 4.35, 56.78, 58.38)):
-        roof += yz(x, width, [(near+0.4, 46.6), (far-0.4, 46.6), (far, 47.5),
-                               (far, CEILING+0.1), (near, CEILING+0.1), (near, 47.5)])
+    inner_jaw = [(BACK+0.75, PANEL_TOP-0.6), (BACK+1.95, PANEL_TOP-0.6),
+                 (BACK+1.95, CEILING+0.1), (BACK+0.35, CEILING+0.1),
+                 (BACK+0.35, PANEL_TOP)]
+    rear_trim = trim.mirror(Plane.XZ.offset(-MID_Y))
+    skin = seam_wall(BEZEL_SPLIT+SEAM_CLEARANCE, CEILING+0.1)
+    rear_skin = skin.intersect(
+        block(X0-1, TERMINAL_FACE+1, REAR_CORNER_Y, Y1+1, BEZEL_SPLIT, TOP)).solids()[0]
+    roof += (rear_trim + rear_skin) - rear_arch(SEAM_CLEARANCE)
+    microsd_skin = skin.intersect(
+        block(X0-1, X0+WALL, Y0-1, REAR_CORNER_Y, BEZEL_SPLIT, TOP)).solids()[0]
+    roof += microsd_skin - end_arch(X0-1, WALL+1, SEAM_CLEARANCE)
+    speaker_skin = skin.intersect(
+        block(TERMINAL_FACE-SPEAKER_SKIN, TERMINAL_FACE+1,
+              FRONT_CORNER_Y, REAR_CORNER_Y, BEZEL_SPLIT, TOP)).solids()[0]
+    roof += speaker_skin - end_arch(TERMINAL_FACE-SPEAKER_SKIN, SPEAKER_SKIN+1, SEAM_CLEARANCE)
+    roof += trim - along_y(DC_X, DC_AXIS_Z, 7.7, Y0-1, FACE-0.15)
+    roof += yz(GROOVE_START, GROOVE_END-GROOVE_START, inner_jaw)
+    roof += yz(GROOVE_START, GROOVE_END-GROOVE_START,
+               [(2*MID_Y-y,z) for y,z in inner_jaw])
 
-    # Tilt the lid up at the rear to swing the front hooks out of their slots.
-    for x, width, inset in FRONT_HOOKS:
-        profile = [(-2.4, CEILING+0.1), (-0.95, CEILING+0.1),
-                   (-0.95, FRONT_HOOK_TOP-1.4), (-3.62, FRONT_HOOK_TOP-1.4), (-3.62, FRONT_HOOK_TOP),
-                   (-2.7, FRONT_HOOK_TOP), (-2.4, FRONT_HOOK_TOP+0.5)]
-        roof += yz(x, width, [(y+inset, z) for y, z in profile])
+    # Engage the broad speaker-side hook first, then lower the latch end.
+    roof += xz(LID_HOOK_Y, LID_HOOK_WIDTH,
+               [(TERMINAL_FACE-3.35, CEILING+0.1), (TERMINAL_FACE-2.05, CEILING+0.1),
+                (TERMINAL_FACE-2.05, 51.7), (TERMINAL_FACE-3.35, 51.7),
+                (TERMINAL_FACE-3.96, 52.15), (TERMINAL_FACE-3.96, 53.0),
+                (TERMINAL_FACE-3.65, 53.0), (TERMINAL_FACE-3.35, 53.3)])
 
-    rear = Y1-WALL-0.30
-    # The lower window gives the cantilever more length to flex. Its flat
-    # shoulder captures the wall and the tapered nose leads it into the slot.
-    roof += block(CLIP_START, CLIP_START+CLIP_WIDTH, rear-1.4, rear,
+    clip_x = X0+WALL+0.40
+    roof += block(clip_x, clip_x+1.3, CLIP_START, CLIP_START+CLIP_WIDTH,
                   41.5-CLIP_DROP, CEILING+0.1)
-    roof += yz(CLIP_START, CLIP_WIDTH,
-               [(rear-0.1, 41.5-CLIP_DROP), (rear+2.05, 42.95-CLIP_DROP),
-                (rear+2.05, 46.04-CLIP_DROP), (rear+0.72, 46.04-CLIP_DROP),
-                (rear-0.1, 46.27-CLIP_DROP)])
-    roof += yz(CLIP_START, CLIP_WIDTH,
-               [(rear-2.2, CEILING+0.1), (rear-1.35, CEILING+0.1),
-                (rear-1.35, CEILING-2.0), (rear-1.4, CEILING-2.0)])
+    roof += xz(CLIP_START, CLIP_WIDTH,
+               [(clip_x+0.1, 41.5-CLIP_DROP), (clip_x-1.70, 42.95-CLIP_DROP),
+                (clip_x-1.70, 46.04-CLIP_DROP), (clip_x-0.72, 46.04-CLIP_DROP),
+                (clip_x+0.1, 46.27-CLIP_DROP)])
+    roof += xz(CLIP_START, CLIP_WIDTH,
+               [(clip_x+2.1, CEILING+0.1), (clip_x+1.25, CEILING+0.1),
+                (clip_x+1.25, CEILING-2.0), (clip_x+1.3, CEILING-2.0)])
     # The column nearest the speaker face includes the four screwdriver holes.
     rows = [SPEAKER_Y[0]-n*5.1 for n in (4,3,2,1)] + [
         *SPEAKER_Y[:2], (SPEAKER_Y[1]+SPEAKER_Y[2])/2,
         *SPEAKER_Y[2:], SPEAKER_Y[-1]+5.1]
-    holes = [peg(SCREW_X-6.65*col, y, 2.15, CEILING-1, TOP+1)
+    holes = [peg(SCREW_X-6.5*col, y, 2.15, CEILING-1, TOP+1)
              for col in range(10) for y in rows]
     return roof.cut(*holes)
 
@@ -383,10 +428,19 @@ def main():
     for a,b in combinations(parts,2):
         overlap = a[1].intersect(b[1]).solids()
         assert not overlap, (a[0], b[0], [str(v.bounding_box()) for v in overlap])
-    for angle in range(1, 14):
-        inclined_lid = lid_pose(angle)*high
-        for fixed in (low, panel):
-            assert not inclined_lid.intersect(fixed).solids(), ('upper lid pivot', angle)
+    # The release flexes as the lid closes. Check the rigid lid and hook
+    # as the lid starts just beyond the speaker wall and rocks into place.
+    rigid_lid = high - block(X0-0.5, 1, CLIP_START-0.05,
+                             CLIP_START+CLIP_WIDTH+0.05, 37, 49)
+    lid_poses = [(15, 0.55, lift) for lift in (12, 8, 6, 4, 2, 1, 0.5, 0)]
+    lid_poses += [(angle, min(0.55, 0.08*angle), 0) for angle in range(15, -1, -1)]
+    for angle, offset, lift in lid_poses:
+        moving = lid_pose(angle, offset, lift)*rigid_lid
+        for fixed in (body, low, panel):
+            assert not moving.intersect(fixed).solids(), ('upper lid installation', angle, offset, lift)
+    lift_test = Pos(0,0,0.9)*high
+    assert lift_test.intersect(body).solids(), 'End latch does not catch'
+    assert lift_test.intersect(low).solids(), 'Speaker-side hook does not catch'
     for part in (body, low, high):
         for y in SPEAKER_Y:
             driver = peg(SCREW_X, y, 2, AMP_BOTTOM, TOP+8)

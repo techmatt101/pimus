@@ -2,7 +2,9 @@
 
 ![Assembled case with rectangular panel, paired speaker windows and vented roof](assembled.png)
 
-The base carries the walls, board mounts and two through-slots for the panel’s bottom tabs. The tabs have 0.18 mm clearance per side across their width, and two small shoulders carry the panel above the open slots. The slots flare on the inside for the installation angle. The wider rectangular panel fills the front opening. The frame returns to the panel face and the lower sill hides the tab pockets. The nominal perimeter clearance is about 0.22–0.34 mm. The upper lid hooks into two blind slots at the port side and snaps down at the rear. Four tapered guides limit rocking. The rear latch has a flat retaining lip with 1.75 mm of nominal engagement. Both posts beside the speaker ledge follow the roof’s 5 mm corner radius. The lower top has 0.25 mm clearance at each post for sliding assembly. The assembled envelope is 93.2 × 65.6 × 57.6 mm before feet and connectors. Four M2.5 screws secure the Pi stack. The enclosure closes without screws.
+The base carries the walls, board mounts and two through-slots for the panel’s bottom tabs. The tabs have 0.18 mm clearance per side across their width, and two small shoulders carry the panel above the open slots. The slots flare on the inside for the installation angle. The wider rectangular panel fills the front opening. The frame returns to the panel face and the lower sill hides the tab pockets. The nominal perimeter clearance is about 0.22–0.34 mm. Matching grooves under the two long lid edges capture the port panel and the raised edge of the opposite wall. A 29 mm wide hook engages the lower lid at the speaker wall. A single latch snaps in at the microSD end, opposite USB and Ethernet. Both posts beside the speaker ledge follow the roof’s 5 mm corner radius. The lower top has 0.25 mm clearance at each post for sliding assembly. The assembled envelope is 93.2 × 65.6 × 57.6 mm before feet and connectors. Four M2.5 screws secure the Pi stack. The enclosure closes without screws.
+
+The lid seam arches into the corner posts on all four sides. The rear and both ends meet the lid flush with a nominal 0.22 mm seam. The removable port panel sits inset.
 
 ## Print
 
@@ -13,12 +15,12 @@ Open [raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.3mf](raspberry-pi-4-m
 1. With cables disconnected and the side panel removed, lower the board stack into the base about 2 mm back from the USB and Ethernet end. Hold it just above the bosses, slide the sockets forward into their windows, then seat the Pi on the four bosses. Secure it from underneath with four low-head M2.5 × 10 mm screws into the threaded spacers. Keep the Pi-to-DAC spacers 12 mm long. If the existing spacers have integral pins, use female-threaded spacers and matching top hardware. Fit four adhesive feet at least 4 mm high.
 2. **Install the panel with the Pi already mounted.** Face the flat side outward and lean the top edge about 45° toward you. Feed the two bottom tabs into their slots along the angle of the panel. With the tabs seated, swing the top edge inward over the sockets until upright. The elongated RCA openings clear the barrel tips during rotation.
 3. Slide the lower top in horizontally **from the USB/Ethernet end toward the amp**. Its narrow side tongues enter the rails above the USB sockets. Push to the stops. Each rounded speaker opening exposes the wire entries of one two-pole terminal block.
-4. Hold the rear of the upper lid about 15 mm higher than the port-panel edge. Feed the two front hooks into their slots, then rock the rear down until the latch clicks. The guides locate the lid and its short keys capture the lower top.
-5. To open, disconnect power. Press the rear latch inward while lifting the rear edge. Tilt the upper lid up to free the front hooks, then lift it off. Slide the lower top out toward the USB end. To remove just the panel after lifting the upper top, tilt its top edge outward about 45° and lift the tabs out along that angle. The stack stays mounted.
+4. Hold the microSD end of the upper lid about 18 mm above its seated position. Lower the speaker end first, with the lid edge about half a millimetre past the speaker wall. Rock the microSD end down until it clicks, letting the lid move slightly toward the microSD end to engage the wide hook. The two grooves seat over the port panel and the opposite wall as the lid closes.
+5. To open, disconnect power. Press the microSD-end latch inward and lift that edge. As the lid tilts, slide it slightly toward the speaker wall to free the hook, then lift it off. Slide the lower top out toward the USB end. To remove just the panel after lifting the upper top, tilt its top edge outward about 45° and lift the tabs out along that angle. The stack stays mounted.
 
-[Angled panel installation](assembly-view.png) · [Rear latch preview](rear-release.png)
+[Angled panel installation](assembly-view.png) · [End latch preview](latch-release.png)
 
-For the shifted speaker wall, print the base, lower top and upper top together so the rounded posts and lid edges line up. Reuse the matching port panel.
+For the matched grooves and end latch, print the base, lower top and upper top together. Reuse the matching port panel.
 
 ## Port panel
 
@@ -44,11 +46,11 @@ The base closes the tops of both USB openings and the Ethernet opening. Chamfere
 
 ## Speaker access and cooling
 
-The speaker wall, both rounded ends and the screwdriver-hole column sit **3 mm farther from the USB and Ethernet ports**. Feed the wires through the two original 12.1 × 8.6 mm rounded side windows. Reach the terminal screws from the **nearest column of 4.3 mm round roof holes**. Counting from the removable port-panel side, holes **5, 6, 8 and 9** are the screwdriver openings. The microSD-end wall has eight rounded intake slots in addition to the rear and bottom vents.
+The speaker wall, both rounded ends and the screwdriver-hole column sit **3 mm farther from the USB and Ethernet ports**. Feed the wires through the two 12.1 × 8.6 mm rounded side windows. Reach the terminal screws through holes **5, 6, 8 and 9** in the column nearest the speaker wall, counting from the removable port panel. The roof grille uses 4.3 mm round holes. The wall and floor vents use 3.2 mm-wide slots with rounded ends.
 
 ## Verification
 
-The saved four-part plate sliced in Bambu Studio with supports off, zero support and sparse-infill toolpaths and no plate warnings. The A1 estimate was **2 h 44 min and 45.09 g PETG**. Each STL is a single watertight solid. CAD checks covered the registered DAC reference model, tab insertion at 45° and the inward swing in 1° increments with the installed stack, the lower lid slide, upper lid pivot and engagement at all three latch points, board-stack insertion, microSD extraction and finger access, and USB and LAN plug clearance. The revised CAD provides a straight path for a 4 mm screwdriver shaft to each screw at the requested 3 mm offset. Snap release force, actual cable and tool fit and temperature need a physical print.
+The saved four-part plate sliced in Bambu Studio with supports off, zero support and sparse-infill toolpaths and no plate warnings. The A1 estimate was **2 h 44 min and 46.23 g PETG**. Each STL is a single watertight solid. CAD checks covered port-panel insertion, the lower lid slide, the upper lid's hook entry and seating motion, and engagement at both ends. The revised CAD provides a straight path for a 4 mm screwdriver shaft to each screw at the requested 3 mm offset. Snap release force, actual cable and tool fit and temperature need a physical print.
 
 [STEP assembly](raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60.step) · [Editable source](case.py)
 
