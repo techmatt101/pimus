@@ -47,7 +47,7 @@ or `make test` builds from `e2e/requirements.txt` for numpy. Reports land in
 
 What `make cad` runs after a case's own `case.py` has written its STLs and
 STEP to its `models/` folder. `cad/render.py` draws the pictures in the
-version 3 case guide, into its `images/` folder, from the parts `case.py`
+office amp case guide, into its `images/` folder, from the parts `case.py`
 builds (build123d, VTK and matplotlib, pinned in the script and installed by
 `uv run`). `cad/plate.py` arranges the STLs in a case's `models/` folder (or
 the case folder itself, for one that keeps them there) on one plate with the

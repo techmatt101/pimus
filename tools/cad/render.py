@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = ["build123d==0.14.0", "vtk==9.7.2", "matplotlib==3.11.2"]
 # ///
-"""Draw the pictures in the version 3 case guide from its case.py.
+"""Draw the pictures in the office amp case guide from its case.py.
 
     uv run tools/cad/render.py [case folder]
 
@@ -25,7 +25,7 @@ from build123d import Plane, Pos, export_stl
 from matplotlib.patches import PathPatch
 from matplotlib.path import Path as Outline
 
-DEFAULT = Path(__file__).resolve().parents[2] / "cad/raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60-v3"
+DEFAULT = Path(__file__).resolve().parents[2] / "cad/raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60"
 TUB, CARRIER, LID = "#43605F", "#69847A", "#889F96"
 PAPER = (0.955, 0.96, 0.955)
 INK = "#16201f"
