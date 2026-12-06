@@ -11,7 +11,6 @@ into a slot in the tub, and comes off with the carrier and its cables in place.
 Running it builds the three parts, checks that they fit, go together and hold,
 and writes the STLs and the STEP assembly to models/.
 """
-from itertools import pairwise
 from math import radians, tan
 from pathlib import Path
 from typing import NamedTuple
@@ -51,7 +50,7 @@ SCREW_HOLE_RADIUS = 1.45
 SCREW_HEAD_RADIUS = 2.65
 SCREW_HEAD_DEPTH = 2
 
-# The outline. The 0.8 mm USB recess is cut into the tub.
+# The outline.
 SD_OUTSIDE, USB_OUTSIDE = -4.8, 88.4
 POST_FRONT = -4.8
 REAR_OUTSIDE = 56 + 4.8
@@ -74,17 +73,30 @@ CASE_TOP = CEILING + 1.6
 DECK_BOTTOM = 30.0
 DECK_TOP = DECK_BOTTOM + WALL
 
-# The lower body is the full outline. From the deck line up the front stands
-# at the port face, so the lid overhangs nothing, and a 45 degree shoulder
-# joins the two. The shoulder stays under the deck's swing.
-SHOULDER = 26.0
-SHOULDER_TOP = SHOULDER + PORT_FACE - POST_FRONT
+# The lower body is the full outline. At the USB end the post rises flush
+# with the top of the deck, so the corner has one flat top. The deck has to
+# ride over it as the carrier rocks in, which is a squeeze on purpose: the
+# deck then sits behind the post and holds the carrier in. At the microSD end
+# the post stops at a flat ledge, under the panel's wing; above the ledges the
+# front of the case is the carrier's port face, so the lid overhangs nothing.
+# Behind the port face the tub stops 0.2 mm under the deck.
+LEDGE = 29.4
+WING_BOTTOM = DECK_BOTTOM
+UNDER_DECK = DECK_BOTTOM - 0.2
+DECK_LEAD_IN = 0.8
 TOWER_RADIUS = 3.4
 
-# The AAmp60 height and terminal locations come from the photographed stack.
+# Above the ledge the panel widens over the microSD-end post to where the
+# case's corner starts to round, and laps in front of the tub's corner block.
+WING_LEFT = SD_OUTSIDE + TOWER_RADIUS
+WING_BACK = PORT_BACK + 0.2
+
+# The AAmp60 height comes from the photographed stack, and the terminal
+# positions from a photo of the first print through the speaker windows.
 TERMINAL_FACE = 67.2
 SPEAKER_INSIDE = TERMINAL_FACE - WALL
-SPEAKER_Y = (25.7, 30.8, 40.9, 46.0)
+SPEAKER_Y = (27.0, 32.1, 39.7, 44.8)
+SPEAKER_WINDOW_MARGIN = 3.0
 WIRE_Z = PI_BOTTOM + 35.6
 TERMINAL_SCREW_X = TERMINAL_FACE - 7.1
 TOWER_CORNER_X = TERMINAL_FACE - TOWER_RADIUS
@@ -122,6 +134,7 @@ END_WINDOW_BOTTOM = PI_TOP - 0.8
 # The panel rocks about its two lower toes. The first toe locates the panel
 # along X; the second has more room for the printed pitch to vary.
 PANEL_FOOT = 5.8
+SILL_TOP = PANEL_FOOT - 0.25
 PIVOT_Y = (PORT_FACE + PORT_BACK) / 2
 TOE_X = (14, 46)
 TOE_FIT = (0.18, 0.43)
@@ -250,16 +263,14 @@ def deck_plate(x0: float, z0: float) -> Shape:
 
 def envelope() -> Shape:
     """The outside of the closed case. Each part is trimmed to it."""
-    # The full outline, cut off above the plane of the shoulder, then the
-    # tower at the port face and the deck beside it.
-    outline = (plan(USB_OUTSIDE, POST_FRONT, CORNER_RADIUS, -1, DECK_TOP)
-               + plan(TERMINAL_FACE, POST_FRONT, CORNER_RADIUS, -1, CASE_TOP + 1))
-    under_shoulder = yz(SD_OUTSIDE - 1, USB_OUTSIDE - SD_OUTSIDE + 2, [
-        (POST_FRONT - 10, -5), (REAR_OUTSIDE + 10, -5),
-        (REAR_OUTSIDE + 10, SHOULDER + REAR_OUTSIDE + 10 - POST_FRONT), (POST_FRONT - 10, SHOULDER - 10)])
+    # The full outline up to the ledge, and up to the deck top at the USB
+    # end, then the tower at the port face and the deck beside it.
+    below_ledge = plan(USB_OUTSIDE, POST_FRONT, CORNER_RADIUS, -1, LEDGE)
+    usb_end = plan(USB_OUTSIDE, POST_FRONT, CORNER_RADIUS, -1, DECK_TOP) & block(
+        PANEL_RIGHT, USB_OUTSIDE + 1, POST_FRONT - 1, REAR_OUTSIDE + 1, -2, DECK_TOP + 1)
     tower = plan(TERMINAL_FACE, PORT_FACE, TOWER_RADIUS, -1, CASE_TOP + 1)
     deck = deck_plate(PANEL_RIGHT - 1, DECK_BOTTOM - 1)
-    return single_solid(outline.intersect(under_shoulder), 'the outline below the shoulder') + tower + deck
+    return below_ledge + usb_end + tower + deck
 
 
 def trim(part: Shape) -> Shape:
@@ -293,7 +304,6 @@ def build_tub() -> Shape:
     body = tray() + tall_walls() + walls(FLOOR - 0.1, DECK_BOTTOM)
     body = open_port_side(body)
     body = add_front_posts(body)
-    body = add_shoulder(body)
     body = flare_port_mouth(body)
     body = add_sill(body)
     body = add_toe_sockets(body)
@@ -341,28 +351,22 @@ def open_port_side(body: Shape) -> Shape:
 
 
 def add_front_posts(body: Shape) -> Shape:
-    # The envelope cuts the posts' shoulder. The corner behind the microSD-end
-    # post is solid so the tower's radius has a wall to cut.
+    # The envelope stops the microSD-end post at the ledge and the USB-end
+    # post at the deck top. The corner behind the microSD-end post is solid
+    # so the tower's radius has a wall to cut. The post at the USB end is
+    # solid back to the board line, so nothing shows past the panel's edge.
     body += block(SD_OUTSIDE, USB_OUTSIDE, POST_FRONT, SILL_STOP + 0.1, 0, FLOOR)
     body += block(SD_OUTSIDE, PANEL_LEFT - FRAME_GAP, POST_FRONT, -0.35, 0, CEILING)
     body += block(SD_OUTSIDE, SD_OUTSIDE + WALL, POST_FRONT, WALL_FRONT + 0.2, 0, CEILING)
     body += block(SD_OUTSIDE, -0.4, PORT_FACE, PORT_FACE + TOWER_RADIUS, 0, CEILING)
-    body += block(PANEL_RIGHT + FRAME_GAP, USB_OUTSIDE, POST_FRONT, POST_FRONT + WALL, 0, SHOULDER)
+    body += block(PANEL_RIGHT + FRAME_GAP, USB_OUTSIDE, POST_FRONT, BOARD_STEP, 0, UNDER_DECK)
+    body += block(PANEL_RIGHT + FRAME_GAP, USB_OUTSIDE, POST_FRONT, PORT_FACE, 0, DECK_TOP)
     body += block(USB_OUTSIDE - WALL, USB_OUTSIDE, POST_FRONT, WALL_FRONT + 0.2, 0, DECK_BOTTOM)
-    return body
-
-
-def add_shoulder(body: Shape) -> Shape:
-    # The low corner closes under the shoulder at 45 degrees, and stops
-    # 0.2 mm under the deck.
-    inner = POST_FRONT + WALL
-    top = 28.4
-    body += yz(PANEL_RIGHT + FRAME_GAP, USB_OUTSIDE - PANEL_RIGHT - FRAME_GAP, [
-        (POST_FRONT, SHOULDER - 1), (POST_FRONT, SHOULDER + 1), (PORT_FACE, SHOULDER_TOP + 1),
-        (BOARD_STEP, SHOULDER_TOP + 1), (BOARD_STEP, top),
-        (inner, top - (BOARD_STEP - POST_FRONT - WALL)), (inner, SHOULDER - 1)])
-    body -= block(PANEL_RIGHT, USB_OUTSIDE + 1, POST_FRONT - 1, WALL_FRONT + 0.1,
-                  SHOULDER_TOP, DECK_BOTTOM + 1)
+    # Under the front of the deck the walls stop short of it.
+    body -= block(PANEL_RIGHT, USB_OUTSIDE + 1, PORT_FACE, WALL_FRONT + 0.1, UNDER_DECK, DECK_BOTTOM + 1)
+    # Above the ledge the panel's wing takes the front of the microSD-end
+    # corner, and the tub's corner block stands behind it.
+    body -= block(WING_LEFT - FRAME_GAP, PANEL_LEFT, PORT_FACE - 1, WING_BACK, UNDER_DECK, CEILING + 1)
     return body
 
 
@@ -378,7 +382,7 @@ def add_sill(body: Shape) -> Shape:
     # The outside sill hides the two open-bottom sockets. It runs into the
     # post at each end, under the flare.
     left, right = PANEL_LEFT - 1.3, PANEL_RIGHT + 1.3
-    top = PANEL_FOOT - 0.25
+    top = SILL_TOP
     body += block(left, right, POST_FRONT, POST_FRONT + WALL, 0, top)
     body += yz(left, PANEL_RIGHT - PANEL_LEFT + 2.6, [
         (POST_FRONT + WALL - 0.24, FLOOR + 0.45), (PORT_FACE - 0.18, top), (POST_FRONT + WALL - 0.24, top)])
@@ -389,14 +393,10 @@ def add_toe_sockets(body: Shape) -> Shape:
     for x, fit in zip(TOE_X, TOE_FIT, strict=True):
         half = TOE_WIDTH / 2 + fit
         body += block(x - half, x + half, POST_FRONT + WALL - 0.1, PORT_FACE - 0.2, FLOOR - 0.1, 4.4)
-        body += block(x - 5.1, x + 5.1, PORT_FACE + 0.2, 3.8, FLOOR - 0.1, PANEL_FOOT - 0.65)
+        body += block(x - 5.1, x + 5.1, PORT_FACE + 0.2, 3.8, FLOOR - 0.1, PANEL_FOOT - 0.9)
         body -= yz(x - half, 2 * half, [
             (PORT_FACE - 0.2, -1), (3.25, -1), (3.25, 3.9),
             (PORT_BACK + 0.2, 6.35), (PORT_BACK + 0.2, 8), (PORT_FACE - 0.2, 8)])
-        # A short lip overlaps the heel of the toe when the panel is upright.
-        body += yz(x - 3, 6, [
-            (PORT_FACE - 0.35, 3.35), (PORT_FACE + 0.07, 3.85), (PORT_FACE + 0.55, 3.85),
-            (PORT_FACE + 0.55, 4.4), (PORT_FACE - 0.35, 4.4)])
         for lo, hi in ((x - 5.1, x - half), (x + half, x + 5.1)):
             body += block(lo, hi, PIVOT_Y + 0.1, 1.5, FLOOR - 0.1, PANEL_FOOT)
             body += block(lo, hi, PORT_BACK + 0.2, 1.5, PANEL_FOOT - 0.1, PANEL_FOOT + 0.65)
@@ -404,11 +404,6 @@ def add_toe_sockets(body: Shape) -> Shape:
 
 
 def shape_end_ports(body: Shape) -> Shape:
-    # Maintain the full divider depth behind the external plug recess.
-    for port, following in pairwise(END_PORTS):
-        body += block(USB_OUTSIDE - WALL - 0.8, USB_OUTSIDE - WALL + 0.1,
-                      port.y + port.width / 2, following.y - following.width / 2,
-                      FLOOR - 0.1, PI_TOP + min(port.height, following.height) + 0.8)
     # Chamfer the upper corners to shorten the bridges across the windows.
     for port in END_PORTS:
         a, b = port.y - port.width / 2, port.y + port.width / 2
@@ -416,7 +411,6 @@ def shape_end_ports(body: Shape) -> Shape:
         body -= yz(84, USB_OUTSIDE - 83, [
             (a, END_WINDOW_BOTTOM), (b, END_WINDOW_BOTTOM), (b, top),
             (b - 1.2, top + 1.2), (a + 1.2, top + 1.2), (a, top)])
-    body -= block(USB_OUTSIDE - 0.8, USB_OUTSIDE + 1, -3.2, 58.0, 6, 29)
     return body
 
 
@@ -430,7 +424,7 @@ def open_microsd_window(body: Shape) -> Shape:
 def cut_wall_vents(body: Shape) -> Shape:
     end_vent = extrude(Plane.YZ * SlotOverall(16, 3.2, rotation=90), amount=WALL + 2, dir=(1, 0, 0))
     rear_vent = extrude(Plane.XZ * SlotOverall(10, 3.2, rotation=90), amount=WALL + 2, dir=(0, 1, 0))
-    return body.cut(*[Pos(SD_OUTSIDE - 1, y, 27.2) * end_vent for y in range(5, 55, 7)],
+    return body.cut(*[Pos(SD_OUTSIDE - 1, y, 27.2) * end_vent for y in range(12, 48, 7)],
                     *[Pos(x + 1.5, REAR_INSIDE - 1, 12) * rear_vent for x in range(1, 80, 6)])
 
 
@@ -460,7 +454,7 @@ def add_buttress(body: Shape) -> Shape:
 
 def build_carrier() -> Shape:
     part = carrier_blank()
-    part = bevel_deck_front(part)
+    part = cut_deck_lead_in(part)
     part = round_tower_corner(part)
     part += carrier_tooth()
     part = cut_lid_lip_seat(part)
@@ -474,18 +468,25 @@ def build_carrier() -> Shape:
 
 def carrier_blank() -> Shape:
     # The deck and the central panel both start on the same print-bed plane.
+    # Along the bottom the front of the panel comes down to the sill, so no
+    # gap shows under the ports.
     panel = block(PANEL_LEFT, PANEL_RIGHT, PORT_FACE, PORT_BACK, PANEL_FOOT, CEILING)
+    panel += block(PANEL_LEFT, PANEL_RIGHT, PORT_FACE, PIVOT_Y - 0.2, SILL_TOP + 0.05, PANEL_FOOT + 0.1)
+    panel += block(WING_LEFT, PANEL_LEFT + 0.15, PORT_FACE, PORT_BACK, WING_BOTTOM, CEILING)
     panel += block(PANEL_RIGHT - 0.15, TERMINAL_FACE, PORT_FACE, PORT_BACK, DECK_BOTTOM, CEILING)
     deck = deck_plate(TERMINAL_FACE - 0.1, DECK_BOTTOM)
     speaker_wall = block(SPEAKER_INSIDE, TERMINAL_FACE, PORT_FACE, CARRIER_REAR, DECK_BOTTOM, CEILING)
     return panel + deck + speaker_wall
 
 
-def bevel_deck_front(part: Shape) -> Shape:
-    # The short bevel meets the fixed low sill without an abrupt raised edge.
-    return part - yz(TERMINAL_FACE + 0.05, USB_OUTSIDE - TERMINAL_FACE + 0.1, [
-        (PORT_FACE - 0.05, DECK_BOTTOM + 0.4), (PORT_FACE + 1.28, DECK_TOP),
-        (PORT_FACE + 1.28, DECK_TOP + 0.3), (PORT_FACE - 0.05, DECK_TOP + 0.3)])
+def cut_deck_lead_in(part: Shape) -> Shape:
+    # A 45 degree lead-in under the front edge of the deck, hidden behind
+    # the USB-end post, rides the deck up over the post as it goes in. It
+    # stops short of the end face, so it does not show there.
+    lead = DECK_LEAD_IN
+    return part - yz(PANEL_RIGHT - 0.2, USB_OUTSIDE - 0.8 - PANEL_RIGHT + 0.2, [
+        (PORT_FACE - 0.1, DECK_BOTTOM - 0.1), (PORT_FACE + lead + 0.1, DECK_BOTTOM - 0.1),
+        (PORT_FACE - 0.1, DECK_BOTTOM + lead + 0.1)])
 
 
 def round_tower_corner(part: Shape) -> Shape:
@@ -513,7 +514,7 @@ def carrier_tooth() -> Shape:
 
 def cut_lid_lip_seat(part: Shape) -> Shape:
     # The lid's front lip sits in this bevel and holds the top of the panel.
-    return part - yz(PANEL_LEFT - 1, TOWER_CORNER_X - PANEL_LEFT + 1, [
+    return part - yz(WING_LEFT - 1, TOWER_CORNER_X - WING_LEFT + 1, [
         (PORT_FACE - 0.5, CEILING - 1.5), (PORT_FACE + 1.0, CEILING),
         (PORT_FACE + 1.0, CEILING + 1), (PORT_FACE - 0.5, CEILING + 1)])
 
@@ -522,7 +523,6 @@ def add_toes(part: Shape) -> Shape:
     for x in TOE_X:
         part += block(x - TOE_WIDTH / 2, x + TOE_WIDTH / 2, PORT_FACE, PORT_BACK,
                       TOE_BOTTOM, PANEL_FOOT + 0.1)
-        part -= block(x - 3.3, x + 3.3, PORT_FACE - 0.1, PORT_FACE + 0.82, 3.58, 4.95)
     return part
 
 
@@ -564,7 +564,8 @@ def cut_port_openings(part: Shape) -> Shape:
 def cut_speaker_windows(part: Shape) -> Shape:
     # One window for each two-pole terminal block.
     for first, second in (SPEAKER_Y[:2], SPEAKER_Y[2:]):
-        window = block(SPEAKER_INSIDE - 1, TERMINAL_FACE + 1, first - 3.5, second + 3.5,
+        margin = SPEAKER_WINDOW_MARGIN
+        window = block(SPEAKER_INSIDE - 1, TERMINAL_FACE + 1, first - margin, second + margin,
                        WIRE_Z - 4.3, WIRE_Z + 4.3)
         part -= rounded(window, Axis.X, 1.8)
     return part
@@ -590,7 +591,7 @@ def lid_plate() -> Shape:
     """The lid without its tooth or vents: everything the checks hold rigid."""
     roof = plan(TERMINAL_FACE, PORT_FACE, TOWER_RADIUS, CEILING, CASE_TOP)
     # A 45 degree lip under the front edge sits in the bevel on the panel.
-    roof += yz(PANEL_LEFT + 0.1, TOWER_CORNER_X - PANEL_LEFT - 0.3, [
+    roof += yz(WING_LEFT + 0.1, TOWER_CORNER_X - WING_LEFT - 0.3, [
         (PORT_FACE, CEILING + 0.1), (PORT_FACE, CEILING - 0.8),
         (PORT_FACE + 0.8, CEILING), (PORT_FACE + 0.8, CEILING + 0.1)])
     # The peg behind the microSD-end post ties the lid to the tub, so the lid
@@ -626,9 +627,12 @@ def lid_tooth() -> Shape:
 
 
 def lid_vents():
-    # The column nearest the speaker face includes the four screwdriver holes.
-    rows = [SPEAKER_Y[0] - n * 5.1 for n in (4, 3, 2, 1)] + [
-        *SPEAKER_Y[:2], (SPEAKER_Y[1] + SPEAKER_Y[2]) / 2, *SPEAKER_Y[2:], SPEAKER_Y[-1] + 5.1]
+    # The column nearest the speaker face includes the four screwdriver
+    # holes, so the rows follow the terminal screws at a 5.1 mm pitch, with
+    # none between the two pairs. Three rows lead up to them from the port
+    # face and one follows them, so the vents stop about as far from the
+    # port face as from the rear.
+    rows = [SPEAKER_Y[0] - n * 5.1 for n in (3, 2, 1)] + [*SPEAKER_Y, SPEAKER_Y[-1] + 5.1]
     return [peg(TERMINAL_SCREW_X - 6.25 * column, y, 2.15, CEILING - 1, CASE_TOP + 1)
             for column in range(10) for y in rows]
 
@@ -692,11 +696,17 @@ def lid_strip() -> Shape:
                  LID_SLOT_Z[1] - 0.05, CEILING + 0.1)
 
 
+def post_top() -> Shape:
+    """The top of the USB-end post, which the deck squeezes past."""
+    return block(PANEL_RIGHT, USB_OUTSIDE + 0.1, POST_FRONT - 0.1, PORT_FACE + 0.01, UNDER_DECK - 0.4, DECK_TOP + 0.1)
+
+
 def check_carrier_entry(tub: Shape, carrier: Shape):
     """The carrier lowers in at its entry angle and rocks upright, past the
-    tub and the boards. Only the strip its tooth bows may be in the way."""
+    tub and the boards. Only the strip its tooth bows and the top of the
+    USB-end post, which its deck squeezes past, may be in the way."""
     require(not clash(carrier, tub), 'carrier and tub overlap when closed')
-    fixed = tub - carrier_strip()
+    fixed = tub - carrier_strip() - post_top()
     poses = [(ENTRY_ANGLE, lift) for lift in (80, 65, 50, 35, 20, 12, 8, 6, 4, 2, 1)]
     poses += [(step / 2, 0) for step in range(2 * ENTRY_ANGLE, -1, -1)]
     obstacles = [('tub', fixed), *enumerate(stack())]
@@ -720,11 +730,29 @@ def check_carrier_tooth(tub: Shape) -> float:
     return snap_in
 
 
-def check_front_toes(tub: Shape, carrier: Shape):
+def check_squeeze(tub: Shape, carrier: Shape) -> float:
+    """How far the front of the deck lifts to pass the top of the USB-end
+    post as the carrier rocks upright."""
+    post = single_solid(tub.intersect(post_top()), 'the top of the USB-end post')
+    deck = single_solid(carrier.intersect(
+        block(PANEL_RIGHT, USB_OUTSIDE + 1, PORT_FACE - 1, 12, DECK_BOTTOM - 1, DECK_TOP + 1)), 'the front of the deck')
+    rocking = [carrier_pose(step / 2) for step in range(2 * ENTRY_ANGLE, -1, -1)]
+    lift = bow(post, deck, rocking, (0, 0, -1))
+    require(lift <= 2.5, 'deck squeeze', lift)
+    require(clash(Pos(0, -0.3, 0) * deck, post), 'the post does not hold the deck')
+    return lift
+
+
+def check_front(tub: Shape, carrier: Shape):
+    """The toes stop the bottom of the fitted carrier moving towards the
+    ports, and the panel's wing laps the tub's corner block, so the corner
+    shows no gap through to the inside."""
+    wing = block(WING_LEFT, PANEL_LEFT - FRAME_GAP, PORT_FACE, PORT_BACK, WING_BOTTOM, CEILING - 2)
+    require(clash(Pos(0, 0.3, 0) * (carrier & wing), tub), 'the wing does not lap the corner block')
     for x in TOE_X:
-        region = block(x - 2.9, x + 2.9, PORT_FACE, PORT_FACE + 0.55, TOE_BOTTOM, 3.58)
-        heel = single_solid(carrier.intersect(region), f'the heel of the toe at {x}')
-        require(clash(Pos(0, 0, 0.55) * heel, tub), 'front toe lifts out', x)
+        region = block(x - TOE_WIDTH / 2, x + TOE_WIDTH / 2, PORT_FACE, PORT_BACK, TOE_BOTTOM, PANEL_FOOT)
+        toe = single_solid(carrier.intersect(region), f'the toe at {x}')
+        require(clash(Pos(0, -0.3, 0) * toe, tub), 'front toe slides out', x)
 
 
 def check_lid_path(tub: Shape, carrier: Shape):
@@ -817,13 +845,15 @@ def main():
     check_solids(tub=tub, carrier=carrier, lid=lid)
     check_carrier_entry(tub, carrier)
     rear = check_carrier_tooth(tub)
-    check_front_toes(tub, carrier)
+    check_front(tub, carrier)
+    lift = check_squeeze(tub, carrier)
     check_lid_path(tub, carrier)
     end, held = check_lid_tooth(tub)
     check_lid_retention(tub, carrier)
     check_access(tub, carrier, lid)
     print(f'snaps: the rear wall gives {rear:.2f} mm for the carrier tooth, '
-          f'the end wall {end:.2f} mm for the lid tooth ({held:.2f} mm if it prints 0.3 mm short)')
+          f'the end wall {end:.2f} mm for the lid tooth ({held:.2f} mm if it prints 0.3 mm short); '
+          f'the deck lifts {lift:.2f} mm to pass the USB-end post')
     export([
         PrintPart('tub', tub, Pos(), '#43605F'),
         PrintPart('port-carrier', carrier, Pos(0, 0, -PORT_FACE) * Rot(90, 0, 0), '#69847A'),
