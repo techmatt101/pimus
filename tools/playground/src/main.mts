@@ -170,7 +170,7 @@ await fs.promises.writeFile(configPath, JSON.stringify({
         house: OFFICE_HOUSE,
         room: OFFICE_ROOM,
     },
-    streamdeck: {enabled: true},
+    streamdeck: {enabled: true, wifi_switch: true},
     remote: {enabled: true, port: 8470},
     respeaker: {
         enabled: true,
@@ -290,6 +290,15 @@ const brightness = new AutoBrightness({
     settleMilliseconds: 5000,
 })
 
+const wifi = {
+    enabled: false,
+    refresh() {},
+    toggle() {
+        this.enabled = !this.enabled
+        model.notify()
+    },
+}
+
 const layout = createLayout({
     house: config.home_assistant?.house ?? {},
     room,
@@ -303,6 +312,7 @@ const layout = createLayout({
         reboot: () => console.log('[power] reboot requested'),
     },
     brightness,
+    wifi: config.streamdeck?.wifi_switch ? wifi : undefined,
     notifications,
     ...(remote ? {remote} : {}),
     audio,

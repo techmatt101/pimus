@@ -1,6 +1,6 @@
 import {type PredictedState, toggled} from '../home-assistant/entity.mjs'
 import {PIPELINE_STATES} from '../state.mjs'
-import type {AudioState, CameraConfig, CameraView, ControlState, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
+import type {AudioState, CameraConfig, CameraView, ControlState, HomeAssistantService, LvaSender, PowerControls, WifiControls} from '../types.mjs'
 
 export interface IndicatorContext {
     state: ControlState
@@ -86,6 +86,16 @@ export const PANEL_ACTIONS = {
 } satisfies Record<string, (context: PanelContext) => void>
 
 export type PanelActionName = keyof typeof PANEL_ACTIONS
+
+export const WIFI_ACTION = {
+    run: (wifi: WifiControls) => wifi.toggle(),
+    indicator: (wifi: WifiControls): KeyIndicator => ({
+        isActive: () => wifi.enabled === true,
+        isAvailable: () => wifi.enabled !== undefined,
+        activeColor: '#1b5e20',
+        label: (configured, active) => `${configured} ${active ? 'ON' : 'OFF'}`,
+    }),
+}
 
 export interface StripContext {
     view: CameraView

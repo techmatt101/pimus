@@ -56,6 +56,10 @@ export class ActionTile implements Tile {
         this.#config = config
     }
 
+    mount(): void {
+        this.#config.binding?.refresh?.()
+    }
+
     press(): void {
         // Not merely cosmetic: setSourceState writes the name into the cached route
         // list, so a pressable unavailable key would light itself up.

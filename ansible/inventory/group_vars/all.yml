@@ -63,6 +63,9 @@ smartamp_wait_for_power_button: false
 # over it — provisioning refuses to turn it off until the default route is on
 # Ethernet — and is worth roughly 0.2-0.4W once the cable move happens.
 smartamp_wifi_enabled: true
+# Turn the NetworkManager radio off at boot while keeping it available to
+# switch on from the deck. Use this on amps with a wired connection.
+smartamp_wifi_off_at_boot: false
 # Bluetooth is unused by this stack today (~0.05-0.1W plus a bluetoothd the Pi
 # never talks to). Flip it on if the amp ever streams Bluetooth audio.
 smartamp_bluetooth_enabled: false
@@ -414,6 +417,9 @@ voice_assistant_version: "2.1.0"
 # The satellite's name in Home Assistant's ESPHome integration, and so the
 # device every Assist automation targets. Named per unit in host_vars.
 voice_assistant_name: "{{ smartamp_hostname }} Voice"
+# Keep the existing ESPHome device identity when moving between interfaces.
+# When set, LVA advertises the address of the interface it starts on.
+voice_assistant_mac_address: ""
 # Wake and stop words are microWakeWord models bundled with the pinned release.
 # 2.1.0 ships: okay_nabu, okay_computer, hey_jarvis, hey_mycroft, hey_luna,
 # hey_morgan, hey_home_assistant, choo_choo_homie, alexa, and stop. This is only

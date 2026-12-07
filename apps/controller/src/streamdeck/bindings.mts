@@ -12,14 +12,17 @@ import {
     VOICE_ACTIONS,
     type VoiceActionName,
     type VolumeActionName,
+    WIFI_ACTION,
 } from '../actions/catalog.mjs'
 import type {PlayerChoice} from './player-choice.mjs'
 import type {TrackChange} from './track-change.mjs'
 import type {ControlModel} from '../state.mjs'
-import type {AudioControls, CameraConfig, CameraView, HomeAssistantService, LvaSender, PowerControls} from '../types.mjs'
+import type {AudioControls, CameraConfig, CameraView, HomeAssistantService, LvaSender, PowerControls, WifiControls} from '../types.mjs'
 
 export interface Binding {
     run(): unknown
+
+    refresh?(): void
 
     indicator?: KeyIndicator
     /** The audio route the indicator reads. */
@@ -82,6 +85,14 @@ export function routeBinding(audio: AudioControls, source: string): Binding {
 
 export function panelBinding(power: PowerControls, command: PanelActionName): Binding {
     return {run: () => PANEL_ACTIONS[command]({power})}
+}
+
+export function wifiBinding(wifi: WifiControls): Binding {
+    return {
+        run: () => WIFI_ACTION.run(wifi),
+        refresh: () => wifi.refresh(),
+        indicator: WIFI_ACTION.indicator(wifi),
+    }
 }
 
 export function stripBinding(view: CameraView, command: StripActionName, camera: CameraConfig): Binding {

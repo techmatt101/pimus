@@ -104,6 +104,11 @@ function validateControllerConfig(value: unknown): asserts value is ControllerCo
         if (room !== undefined) checkShape(room, ROOM, 'home_assistant.room', true)
     }
 
+    if (isRecord(value.streamdeck) && value.streamdeck.wifi_switch !== undefined
+        && typeof value.streamdeck.wifi_switch !== 'boolean') {
+        throw new Error('streamdeck.wifi_switch must be a boolean')
+    }
+
     if (isRecord(value.sleep)) {
         if (typeof value.sleep.usb_power_off !== 'boolean') {
             throw new Error('sleep.usb_power_off must be a boolean')

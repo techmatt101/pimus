@@ -36,6 +36,7 @@ import type {
     ProvisioningStatus,
     RemoteTileFeed,
     RoomConfig,
+    WifiControls,
 } from '../types.mjs'
 
 const CLOCK_FORMAT: ClockFormat = '12h'
@@ -51,6 +52,7 @@ export interface ControllerServices {
     ha: HomeAssistantService
     power: PowerControls
     brightness: BrightnessControls
+    wifi?: WifiControls
     notifications?: NotificationFeed
     remote?: RemoteTileFeed
 }

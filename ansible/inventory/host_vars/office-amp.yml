@@ -57,6 +57,10 @@ room:
 # The names the house knows this amp by.
 sendspin_name: "Office Amp"
 voice_assistant_name: "Office Amp Voice"
+voice_assistant_mac_address: "98:fe:54:1c:ed:3d"
+
+# Use the wired connection at boot; SYSTEM can still turn on the Wi-Fi radio.
+smartamp_wifi_off_at_boot: true
 
 # The desk computer plays into the USB-C port, which means the AAmp60 stack
 # feeds the Pi through the GPIO header instead. On a Pi 4B the host cable's

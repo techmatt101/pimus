@@ -21,6 +21,7 @@ import {createLayout, createProvisioningLayout} from './layout.mjs'
 import {PanelReport} from './panel-report.mjs'
 import {DeckRenderer} from './renderer.mjs'
 import {SleepController} from './sleep.mjs'
+import {WifiRadio} from './wifi-radio.mjs'
 
 export interface ControlSurfaceServices {
     model: ControlModel
@@ -33,6 +34,7 @@ export interface ControlSurfaceServices {
     shutdown(): void
     reboot(): void
     reattachRespeaker(): void
+    wifiSwitch?: boolean
     sleep?: SleepDeployment
     remote?: RemoteConfig
     house?: HouseConfig
@@ -59,6 +61,7 @@ export function createControlSurface({
     shutdown,
     reboot,
     reattachRespeaker,
+    wifiSwitch,
     sleep: sleepConfig,
     remote: remoteConfig,
     house = {},
@@ -92,6 +95,7 @@ export function createControlSurface({
             reboot,
         },
         brightness,
+        wifi: wifiSwitch ? new WifiRadio(() => model.notify()) : undefined,
         remote: remote ?? undefined,
     })
 

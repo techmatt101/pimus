@@ -275,6 +275,21 @@
       Move the Pi onto Ethernet before disabling the radio.
   when: not (smartamp_wifi_enabled | bool)
 
+- name: Require an enabled Wi-Fi device and a wired route for Wi-Fi off at boot
+  ansible.builtin.assert:
+    that:
+      - smartamp_wifi_enabled | bool
+      - ansible_facts['default_ipv4']['interface'] | default('') | length > 0
+      - ansible_facts['default_ipv4']['interface'] | default('') is not match('^wl')
+    fail_msg: >-
+      smartamp_wifi_off_at_boot requires smartamp_wifi_enabled and a working
+      wired default route. Connect {{ inventory_hostname }} over Ethernet first.
+  when: smartamp_wifi_off_at_boot | bool
+
+- name: Validate the optional voice assistant MAC address
+  ansible.builtin.assert:
+    that: voice_assistant_mac_address == '' or voice_assistant_mac_address is match('^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$')
+
 # These values become PipeWire node names and gain levels. Validate them before
 # provisioning can restart any live audio service. The sink name is checked
 # whatever ducking is set to: the bus is the music path either way, and its

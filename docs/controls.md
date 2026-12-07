@@ -67,7 +67,7 @@ HOUSE    [ ← ][ SIT ][ STAND ][ PC ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
 SYSTEM   [ ← ][ MIC ][ AUX ][ USB ]
-         [ ][ ][ TRIM ▸ ][ POWER ▸ ]
+         [ WI-FI ][ ][ TRIM ▸ ][ POWER ▸ ]
 POWER    [ ← ][ SLEEP ][ REBOOT ][ SHUTDOWN ]
 TRIM     [ ← ][ ][ ][ ]
 ```
@@ -471,6 +471,17 @@ off — the same way every Home Assistant toggle goes dark when off. Such a key 
 unit whose list has no such route — no per-unit layout edit needed. Until the
 manager has answered for the first time nothing is greyed, so an unreachable
 manager never makes a key look unsupported.
+
+## Wi-Fi — `wifiBinding`
+
+`SYSTEM → WI-FI` switches the NetworkManager radio and shows `WI-FI ON`
+or `WI-FI OFF` after reading it back. The label describes the radio state.
+Joining a saved network can take a few seconds after turning it on.
+The key is absent on an amp whose Wi-Fi device is disabled in inventory.
+
+The office amp starts with Wi-Fi off and uses Ethernet. Its key still works
+without a network connection, so you can turn Wi-Fi on at the deck.
+That choice lasts until the next reboot on the office amp.
 
 ## Panel power — `panelBinding`
 

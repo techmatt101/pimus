@@ -144,6 +144,23 @@
     state: absent
   when: not (streamdeck_enabled | bool)
 
+# NetworkManager authorizes just the radio switch over D-Bus. The service
+# account does not need permission to edit connection profiles.
+- name: Configure the Stream Deck Wi-Fi permission
+  ansible.builtin.template:
+    src: smartamp-wifi.rules.j2
+    dest: /etc/polkit-1/rules.d/50-smartamp-wifi.rules
+    owner: root
+    group: root
+    mode: "0644"
+  when: (streamdeck_enabled | bool) and (smartamp_wifi_enabled | bool)
+
+- name: Remove the Wi-Fi permission when the switch is unavailable
+  ansible.builtin.file:
+    path: /etc/polkit-1/rules.d/50-smartamp-wifi.rules
+    state: absent
+  when: not ((streamdeck_enabled | bool) and (smartamp_wifi_enabled | bool))
+
 # Keep the app, its src directory, and node_modules together under /opt rather
 # than installing project-specific npm packages globally.
 - name: Create hardware controller directories

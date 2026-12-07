@@ -432,6 +432,13 @@ flag off and provision. Bluetooth is off by default — nothing in this stack us
 `bluetoothd` on the running system — and turning it back on (say, for Bluetooth audio streaming) restores the services
 and the radio at the next reboot.
 
+`smartamp_wifi_off_at_boot: true` switches off the NetworkManager radio at
+boot while keeping the Wi-Fi device available. The office amp uses this setting
+with Ethernet. Provisioning requires a wired default route before applying it.
+The Stream Deck's [Wi-Fi key](controls.md#wi-fi--wifibinding) can turn the radio
+back on for the rest of the boot. With the boot policy unset, NetworkManager
+keeps its saved radio state.
+
 `smartamp_wifi_background_scan` is whether an amp on WiFi may leave its channel to look for a stronger access point.
 NetworkManager asks for that by default: while the signal is below -70 dBm, a scan of every channel every 30 seconds,
 about four seconds each, which is more than Sendspin has buffered and is heard as a stutter every half minute on an
@@ -568,6 +575,12 @@ preflight refuses anything else by name. Both drop-ins are PipeWire 1.x and Wire
 needs Trixie, as Sendspin already does.
 
 ### The amp's Home Assistant device
+
+`voice_assistant_mac_address` keeps an existing ESPHome registration when an
+amp moves between interfaces. Set it to the MAC address Home Assistant already
+knows. With this setting, the satellite advertises the IPv4 address of its
+default interface at startup. The office amp keeps its original voice identity
+while advertising its Ethernet address.
 
 The satellite's device page in Home Assistant (Settings → Devices & services →
 ESPHome → the amp) carries a few Smart Amp entities beside LVA's own, added by

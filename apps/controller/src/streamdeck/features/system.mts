@@ -1,4 +1,4 @@
-import {panelBinding, routeBinding, voiceBinding} from '../bindings.mjs'
+import {panelBinding, routeBinding, voiceBinding, wifiBinding} from '../bindings.mjs'
 import {AUDIO_WAITING, type Dial} from '../dial.mjs'
 import {BrightnessDial} from '../dials/brightness-dial.mjs'
 import {LevelDial} from '../dials/level-dial.mjs'
@@ -7,7 +7,7 @@ import {AMP_CEILING_FLOOR} from '../../types.mjs'
 import {back, type Feature, folder, key, row} from './feature.mjs'
 
 export function system(
-    {ha, model, lva, audio, power, brightness}: Pick<ControllerServices, 'ha' | 'model' | 'lva' | 'audio' | 'power' | 'brightness'>,
+    {ha, model, lva, audio, power, brightness, wifi}: Pick<ControllerServices, 'ha' | 'model' | 'lva' | 'audio' | 'power' | 'brightness' | 'wifi'>,
 ): Feature {
     const audioLevel = (read: () => number | undefined) => () => (model.audio.connected ? read() : undefined)
     const audioUnknown = (): string => (model.audio.connected ? '?' : AUDIO_WAITING)
@@ -43,7 +43,7 @@ export function system(
                         key(model, 'USB', '#0a2048', routeBinding(audio, 'usb'), 'usb'),
                     ),
                     row(
-                        null,
+                        wifi ? key(model, 'WI-FI', '#263238', wifiBinding(wifi), 'wifi') : null,
                         null,
                         folder(ha, 'TRIM', {icon: 'sliders', color: '#311b92'}),
                         folder(ha, 'POWER', {icon: 'power', color: '#4e342e'}),

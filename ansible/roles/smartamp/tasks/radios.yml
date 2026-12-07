@@ -18,6 +18,48 @@
       {% endif %}
   notify: Reboot Smart Amp
 
+# NetworkManager remembers the button's last setting. Set the boot default
+# once per boot, before the network-dependent players begin discovery.
+- name: Install the Wi-Fi boot policy when the radio starts off
+  ansible.builtin.copy:
+    src: smartamp-wifi-boot.service
+    dest: /etc/systemd/system/smartamp-wifi-boot.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: smartamp_wifi_off_at_boot | bool
+
+- name: Enable and apply the Wi-Fi boot policy
+  ansible.builtin.systemd_service:
+    name: smartamp-wifi-boot.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when:
+    - smartamp_wifi_off_at_boot | bool
+    - not ansible_check_mode
+
+- name: Remove the Wi-Fi boot policy when the radio is left to NetworkManager
+  when: not (smartamp_wifi_off_at_boot | bool)
+  block:
+    - name: Check whether the Wi-Fi boot policy was installed
+      ansible.builtin.stat:
+        path: /etc/systemd/system/smartamp-wifi-boot.service
+      register: smartamp_wifi_boot_unit
+
+    - name: Disable the previous Wi-Fi boot policy
+      ansible.builtin.systemd_service:
+        name: smartamp-wifi-boot.service
+        enabled: false
+        state: stopped
+      when: smartamp_wifi_boot_unit.stat.exists
+
+    - name: Remove the previous Wi-Fi boot unit
+      ansible.builtin.file:
+        path: /etc/systemd/system/smartamp-wifi-boot.service
+        state: absent
+      notify: Reload systemd
+
 # The overlay only applies at the next boot; stopping the daemons now keeps the
 # running system honest in the meantime. failed_when tolerates images that ship
 # without bluez or the hciuart unit.

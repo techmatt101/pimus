@@ -1,0 +1,6 @@
+polkit.addRule(function (action, subject) {
+    if (subject.user === {{ smartamp_service_user | to_json }} &&
+        action.id === "org.freedesktop.NetworkManager.enable-disable-wifi") {
+        return polkit.Result.YES;
+    }
+});

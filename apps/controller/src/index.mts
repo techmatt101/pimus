@@ -119,6 +119,7 @@ const surface = config.streamdeck?.enabled && notifications
         shutdown: () => systemPower.shutdown(),
         reboot: () => systemPower.reboot(),
         reattachRespeaker: () => void respeaker?.reattach(),
+        wifiSwitch: config.streamdeck.wifi_switch,
         sleep: config.sleep,
         remote: config.remote,
         house: config.home_assistant?.house,

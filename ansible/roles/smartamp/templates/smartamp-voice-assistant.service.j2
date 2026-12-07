@@ -70,7 +70,11 @@ ExecStart={{ smartamp_app_dir }}/linux-voice-assistant/.venv/bin/python {{ smart
   --name {{ voice_assistant_name | quote }} \
   --preferences-file {{ smartamp_state_dir }}/lva/configuration/preferences.json \
   --wake-word-root-dir {{ smartamp_state_dir }}/lva/wakewords \
+{% if voice_assistant_mac_address %}
+  --mac-address {{ voice_assistant_mac_address | quote }} \
+{% else %}
   --host 0.0.0.0 \
+{% endif %}
   --port {{ voice_assistant_port }} \
   --audio-input-channels 1 \
   --mic-volume {{ voice_assistant_mic_volume }} \

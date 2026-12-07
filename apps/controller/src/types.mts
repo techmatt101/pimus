@@ -8,6 +8,14 @@ export interface PowerControls {
     reboot(): void
 }
 
+export interface WifiControls {
+    readonly enabled: boolean | undefined
+
+    refresh(): void
+
+    toggle(): void
+}
+
 export interface BrightnessControls {
     /** False with no illuminance sensor configured. */
     readonly autoAvailable: boolean
@@ -25,6 +33,7 @@ export interface BrightnessControls {
 
 export interface StreamDeckDeployment {
     enabled: boolean
+    wifi_switch?: boolean
 }
 
 export interface SleepDeployment {
