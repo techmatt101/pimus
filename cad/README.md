@@ -10,7 +10,7 @@ The snap-fit office amp enclosure fits a **Raspberry Pi 4 Model B**, **HiFiBerry
 
 ## ReSpeaker Lite desk stand
 
-A slim slab for the **ReSpeaker Lite** microphone array, 115 × 40 × 14.5 mm, which leans back 20° in a low black plinth. Its white face carries the board and a halftone sound wave in dots. Only the dots over the two microphones go through. The face hooks into a black back at the top and clicks shut at the bottom, and the plinth locks the click. A right-angle USB-C cable plugs in inside, and it bends back out within the board's height. It prints in matte PLA, with no supports. This revision has not been printed yet.
+A slim slab for the **ReSpeaker Lite** microphone array, 114 × 40 × 14.5 mm, which leans back 20° in a low black plinth. Its white face carries the board and a halftone sound wave in dots. The dots over the two microphones and along the wave go through. The face hooks into a black back at the top and clicks shut at the bottom, and the plinth locks the click. A right-angle USB-C cable plugs in inside, and it bends back out within the board's height. It prints in matte PLA, with no supports and no screws. This revision has not been printed yet.
 
 [Print and assembly guide](respeaker-lite/README.md) · [Bambu Studio print plate](respeaker-lite/models/respeaker-lite.3mf)
 

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from build123d import (
-    Align, Axis, Box, CenterOf, Color, Compound, Cylinder, Edge, Face, Kind, Location, Plane, Polygon, Pos,
+    Align, Axis, Box, CenterOf, Color, Compound, Cone, Cylinder, Edge, Face, Kind, Location, Plane, Polygon, Pos,
     Rot, Shape, Solid, Sphere, Vector, Wire, export_step, export_stl, extrude, fillet, loft, offset,
 )
 
@@ -72,6 +72,8 @@ HEAD_ABOVE, HEAD_BELOW, HEAD_ROUND = 5.8, 17.5, 2.0
 CABLE_RADIUS = 2.25
 CABLE_STRAIGHT = 2.0               # cable below the head before it starts to bend
 BEND = 6.0                         # the bend's radius, to the cable's centre
+PLUG_LENGTH, PLUG_WIDTH, PLUG_THICK = 6.65, 8.4, 2.6   # the metal plug, out of the head
+PORT_CLEAR, PORT_CORNER = 0.4, 1.0  # round the plug in the window it is passed through
 
 # The board sits in the middle of the slab, so its microphones and its light
 # are centred on the face. The plug's head needs room at one end, and the
@@ -114,7 +116,8 @@ MICS = (seeed(44.40, 47.05, -92.70, -89.20, -1.28, -0.08), seeed(115.40, 118.05,
 BUTTONS = (seeed(41.47, 46.07, -103.85, -100.64, -2.58, -0.08), seeed(49.16, 53.76, -103.80, -100.59, -2.58, -0.08))
 LEDS = (seeed(80.14, 82.24, -91.90, -90.01, -0.65, -0.08),    # the WS2812, which the USB firmware leaves dark
         seeed(80.49, 82.09, -93.69, -92.88, -1.19, -0.08))    # the red mute light, lit only by the button
-SCREW_HOLES = (seeed_point(41.63, -76.38), seeed_point(99.34, -105.30))
+MOUNT_HOLES = (seeed_point(41.63, -76.38), seeed_point(99.34, -105.30))
+MOUNT_RADIUS = 1.1                 # the board's two M2 holes
 PCB_ROUND = 1.27                   # the PCB's corners
 
 PLUG_V = centre(USB_C)[1]
@@ -137,7 +140,7 @@ IN_BOTTOM = PCB.v0 - CLEAR - RIDGE - FIT
 IN_BACK = SPEAKER_JST.w0 - 0.5
 IN_CORNER, IN_FOOT = 3.2, 1.5      # the most that clears the board's rounded corners
 
-WALL = 2.2                         # the rim round the face, at the top and the ends
+WALL = 1.6                         # the rim round the face, at the top and the ends: four print lines
 BOTTOM_WALL = 2.0
 BACK_WALL = 1.6
 HALF_OUT = HALF_IN + WALL
@@ -145,14 +148,14 @@ TOP_OUT = IN_TOP + WALL
 BOTTOM_OUT = IN_BOTTOM - BOTTOM_WALL
 BACK_OUT = IN_BACK - BACK_WALL
 OUT_CORNER, OUT_FOOT = IN_CORNER + WALL, 3.5
-ROLL = 1.2                         # the front edge rolls over this far
+ROLL = WALL - 0.2                  # the front edge rolls over nearly the whole rim, so it shows as one curve
 BACK_CHAMFER = 0.6
 
 # The face hooks in at the top. A tongue along its top edge, 45 degrees on
 # its front, slides under a matching lip in the back's top wall as the face
 # is tilted in by its bottom edge; the face then swings shut about that edge.
 TONGUE_LIP = 0.6                   # the face is square to the rim this far back
-TONGUE_REACH = 1.4
+TONGUE_REACH = 0.8                 # leaves the top wall 0.8 mm over the groove
 TONGUE_BACK = -2.6
 TONGUE_HALF = HALF_IN - IN_CORNER - 1.0
 PIVOT = (IN_TOP - FIT, -TONGUE_LIP)
@@ -173,12 +176,16 @@ STOP_REACH = 0.8                   # the ribs the face shuts against, under the 
 STOP_U = (WINDOW_HALF + 0.5, HALF_IN - IN_FOOT - 0.5)
 WINDOW_BACK = TOOTH_BACK - FIT
 
-# The face. Two standoffs carry the board on its own M2 holes. Each
-# microphone hears through the dots over it, which open into a chamber sealed
-# by a ring that stands on the PCB round it. The board's buttons sit in
+# The face. Two standoffs carry the board, and a pin on each goes up through
+# one of its M2 holes, so the board is located without screws; the back holds
+# it down. The pins stop just short of the board's back, where the chips are.
+# Each microphone hears through the dots over it, which open into a chamber
+# sealed by a ring that stands on the PCB round it. The board's buttons sit in
 # shallow pockets and are enclosed: nothing reaches them.
-STANDOFF_RADIUS, PILOT_RADIUS = 2.5, 0.8
-RING_INNER, RING_OUTER = 3.5, 4.34
+STANDOFF_RADIUS = 2.5
+PIN_RADIUS = MOUNT_RADIUS - FIT
+PIN_LENGTH, PIN_TIP = PCB.w1 - PCB.w0 - 0.1, 0.4
+RING_INNER, RING_OUTER = 3.8, 4.7
 RING_END = PCB_FRONT + 0.05
 POCKET_CLEAR = 0.3
 
@@ -187,12 +194,14 @@ POCKET_CLEAR = 0.3
 # flat beyond them. The grid is spaced so that both microphones sit on a dot,
 # and the seven dots over each go through.
 MIC_SPAN = centre(MICS[0])[0] - centre(MICS[1])[0]
-PITCH = MIC_SPAN / 30
+PITCH = MIC_SPAN / 27              # 2.63 mm, so the biggest dots keep 0.68 mm between them
 ROW = PITCH * sqrt(3) / 2
-DOT_SMALL, DOT_LARGE, MIC_DOT = 0.85, 1.75, 1.3
+DOT_SMALL, DOT_LARGE, MIC_DOT = 1.0, 1.95, 1.45   # 0.85 mm blind dots did not survive the first layer
 DOT_DEPTH = 0.6
 DOT_MARGIN = 1.0                   # plain face kept round the edge
-WAVE_HEIGHT, WAVE_CYCLES, WAVE_WIDTH = 10.0, 2, 2.4
+WAVE_HEIGHT, WAVE_CYCLES, WAVE_WIDTH = 10.0, 2, 2.65
+WAVE_HOLE = 1.45                   # dots this big, along the wave, go through, so it shows dark
+RING_KEEP = 0.3                    # how far a hole stays from a microphone's ring, so the chamber stays sealed
 
 # ---------------------------------------------------------------- the plinth
 #
@@ -209,6 +218,16 @@ BASE_TOP = SEAT + (IN_BOTTOM + FIT - BOTTOM_OUT) * COS
 BASE_CORNER = 9.0
 BASE_ROLL = 2.0
 BASE_CHAMFER = 0.5
+
+# Two ribs across the slot's floor drop into grooves in the slab's bottom, so
+# the slab cannot slide along the slot or twist in it. They are outside the
+# strip that bows for the click, which has to rest on the floor. A groove is
+# open at the back and stops short of the front, its end sloping at 45
+# degrees so that it prints.
+KEY_U = 33.0                       # each key's centre, either side of the middle
+KEY_WIDTH, KEY_DEPTH = 4.0, 1.0
+KEY_FRONT = -1.5                   # the groove stops this far behind the front
+KEY_TOP_GAP = 0.2                  # the rib stops short of the groove's roof, so the slab sits on the floor
 
 SLAB = Pos(0, -BOTTOM_OUT * SIN, SEAT - BOTTOM_OUT * COS) * Rot(90 - TILT, 0, 0)
 
@@ -310,13 +329,20 @@ def face_body() -> Shape:
     """The face without its dots, which do not change how anything fits."""
     within = prism(inset(in_outline(), FIT), PCB_FRONT, 0)
     body = prism(inset(in_outline(), FIT), -PLATE, 0) + tongue() + ridge()
-    for u, v in SCREW_HOLES:      # one is close to the board's corner, so its standoff is trimmed to the face
-        body += within.intersect(peg(u, v, STANDOFF_RADIUS, PCB_FRONT, -PLATE + 0.2))
+    for u, v in MOUNT_HOLES:      # one is close to the board's corner, so its standoff is trimmed to the face
+        body += within.intersect(peg(u, v, STANDOFF_RADIUS, PCB_FRONT, -PLATE + 0.2)) + pin(u, v)
     for mic in MICS:
         body += mic_ring(*centre(mic))
-    cuts = [peg(u, v, PILOT_RADIUS, PCB_FRONT - 1, -PLATE + 1.0) for u, v in SCREW_HOLES]
-    cuts += [button_pocket(button) for button in BUTTONS]
-    return single_solid(body.cut(*cuts), 'the face')
+    return single_solid(body.cut(*(button_pocket(button) for button in BUTTONS)), 'the face')
+
+
+def pin(u: float, v: float) -> Shape:
+    """A pin up through one of the board's holes, its tip chamfered so the
+    board drops on to it."""
+    tip = PCB_FRONT - PIN_LENGTH
+    return (peg(u, v, PIN_RADIUS, tip + PIN_TIP, PCB_FRONT + 0.1)
+            + Pos(u, v, tip) * Cone(PIN_RADIUS - PIN_TIP, PIN_RADIUS, PIN_TIP + 0.01,
+                                    align=(Align.CENTER, Align.CENTER, Align.MIN)))
 
 
 def build_face() -> Shape:
@@ -375,9 +401,11 @@ def dots() -> tuple[tuple[float, float, float, bool], ...]:
             height, slope = wave(u), (wave(u + 0.01) - wave(u - 0.01)) / 0.02
             distance = abs(v - height) / sqrt(1 + slope ** 2)
             size = DOT_SMALL + (DOT_LARGE - DOT_SMALL) * exp(-(distance / WAVE_WIDTH) ** 2)
-            through = any((u - mu) ** 2 + (v - mv) ** 2 < (RING_INNER - 1) ** 2 for mu, mv in map(centre, MICS))
-            if through:
+            mic = any((u - mu) ** 2 + (v - mv) ** 2 < (RING_INNER - 1) ** 2 for mu, mv in map(centre, MICS))
+            if mic:
                 size = MIC_DOT
+            clear = min(sqrt((u - mu) ** 2 + (v - mv) ** 2) for mu, mv in map(centre, MICS)) - size / 2
+            through = mic or (size >= WAVE_HOLE and clear >= RING_OUTER + RING_KEEP)
             if all(area.is_inside(Vector(u + du, v + dv, 0)) for du, dv in
                    ((size / 2, 0), (-size / 2, 0), (0, size / 2), (0, -size / 2))):
                 found.append((u, v, size, through))
@@ -389,7 +417,7 @@ def dots() -> tuple[tuple[float, float, float, bool], ...]:
 def build_back() -> Shape:
     body = Pos(0, 0, BACK_OUT) * rolled(
         outline(-HALF_OUT, HALF_OUT, BOTTOM_OUT, TOP_OUT, OUT_CORNER, OUT_FOOT), -BACK_OUT, ROLL, BACK_CHAMFER)
-    body = body.cut(prism(in_outline(), IN_BACK, 1), groove(), window(), *cable_slot())
+    body = body.cut(prism(in_outline(), IN_BACK, 1), groove(), window(), cable_port(), *keys(0, 0, 0))
     return single_solid(body + stops(), 'the back')
 
 
@@ -425,12 +453,15 @@ def strip_region() -> Shape:
     return block(-WINDOW_HALF, WINDOW_HALF, BOTTOM_OUT - 0.5, IN_BOTTOM + 0.01, -4.3, 0.5)
 
 
-def cable_slot():
-    """A slot up the back wall to where the cable leaves, open at the bottom
-    so the cable can be laid in."""
-    half = CABLE_RADIUS + 0.2
-    return [block(CABLE_X - half, CABLE_X + half, BOTTOM_OUT - 1, CABLE_V, BACK_OUT - 1, IN_BACK + 0.5),
-            peg(CABLE_X, CABLE_V, half, BACK_OUT - 1, IN_BACK + 0.5)]
+def cable_port() -> Shape:
+    """A window through the back wall at the plug's end, which the plug is
+    passed through lying flat, with the face off, and the cable then leaves
+    by. Its sill is as high as the stop ribs, so the plug clears them on its
+    way through the slab and out of the front."""
+    sill = IN_BOTTOM + STOP_REACH
+    corner = (PORT_CORNER, PORT_CORNER)
+    return prism(outline(-HALF_IN, SOCKET_FACE - HEAD_GAP + PLUG_LENGTH + PORT_CLEAR,
+                         sill, sill + HEAD_THICKNESS + 2 * PORT_CLEAR, *corner), BACK_OUT - 1, IN_BACK + 0.5)
 
 
 # ---------------------------------------------------------------- the plinth
@@ -439,7 +470,20 @@ def build_base() -> Shape:
     body = rolled(outline(-BASE_HALF, BASE_HALF, BASE_FRONT, BASE_BACK, BASE_CORNER, BASE_CORNER),
                   BASE_TOP, BASE_ROLL, BASE_CHAMFER)
     slot = SLAB * block(-BASE_HALF - 5, BASE_HALF + 5, BOTTOM_OUT, TOP_OUT + 30, BACK_OUT - SEAT_FIT, SEAT_FIT)
-    return single_solid(body.cut(slot), 'the plinth')
+    ribs = [SLAB * rib for rib in keys(FIT, KEY_TOP_GAP, FIT * sqrt(2))]
+    return single_solid(body.cut(slot) + ribs, 'the plinth')
+
+
+def keys(side: float, top: float, end: float) -> list[Shape]:
+    """The two keys between the slab's bottom and the plinth's floor: the
+    grooves when given no gaps, and the ribs when given the gaps round them,
+    at the sides, under the groove's roof and at its sloping end."""
+    roof = BOTTOM_OUT + KEY_DEPTH - top
+    line = BOTTOM_OUT + KEY_FRONT - end            # v + w along the sloping end
+    back = BACK_OUT - (1 if not side else SEAT_FIT)
+    profile = [(BOTTOM_OUT - 1, back), (roof, back), (roof, line - roof), (BOTTOM_OUT - 1, line - BOTTOM_OUT + 1)]
+    width = KEY_WIDTH - 2 * side
+    return [yz(sign * KEY_U - width / 2, width, profile) for sign in (-1, 1)]
 
 
 # ---------------------------------------------------------------- what it holds
@@ -447,6 +491,7 @@ def build_base() -> Shape:
 def board():
     """The ReSpeaker Lite as far as the case has to clear it, in the slab's frame."""
     pcb = fillet(block(*PCB).edges().filter_by(Axis.Z), PCB_ROUND)
+    pcb = pcb.cut(*(peg(u, v, MOUNT_RADIUS, PCB.w0 - 1, PCB.w1 + 1) for u, v in MOUNT_HOLES))
     return [pcb, *(block(*part) for part in (USB_C, JACK, SPEAKER_JST, CHIPS, *MICS, *BUTTONS, *LEDS))]
 
 
@@ -455,6 +500,13 @@ def head() -> Shape:
                 PLUG_V - HEAD_BELOW, PLUG_V + HEAD_ABOVE,
                 PLUG_W - HEAD_THICKNESS / 2, PLUG_W + HEAD_THICKNESS / 2)
     return fillet(box.edges().filter_by(Axis.Z), HEAD_ROUND)
+
+
+def plug() -> Shape:
+    """The head and the metal plug out of it, as they sit in the socket."""
+    metal = block(SOCKET_FACE - HEAD_GAP, SOCKET_FACE - HEAD_GAP + PLUG_LENGTH,
+                  PLUG_V - PLUG_WIDTH / 2, PLUG_V + PLUG_WIDTH / 2, PLUG_W - PLUG_THICK / 2, PLUG_W + PLUG_THICK / 2)
+    return head() + metal
 
 
 def cable():
@@ -530,6 +582,20 @@ def check_swing(face: Shape, back: Shape):
     return bow
 
 
+def check_threading(back: Shape):
+    """With the face off, the plug passes in through the cable's window,
+    lying flat with the cable trailing, and on through the slab and out of
+    its open front without touching the back."""
+    flat = (Pos(0, IN_BOTTOM + STOP_REACH + PORT_CLEAR + HEAD_THICKNESS / 2 - PLUG_V, 0)
+            * Pos(0, PLUG_V, PLUG_W) * Rot(90, 0, 0) * Pos(0, -PLUG_V, -PLUG_W) * plug())
+    box = flat.bounding_box()
+    start, end = BACK_OUT - 0.5 - box.max.Z, 0.5 - box.min.Z
+    steps = int((end - start) / 0.5) + 1
+    for step in range(steps + 1):
+        hits = clash(Pos(0, 0, start + (end - start) * step / steps) * flat, back)
+        require(not hits, 'the plug does not pass through the slab', described(hits))
+
+
 def check_hold(face: Shape, back: Shape, base: Shape):
     """Shut, the face cannot move but by riding over the tooth, and in the
     plinth the strip cannot bow to let it."""
@@ -540,18 +606,35 @@ def check_hold(face: Shape, back: Shape, base: Shape):
     require(clash(Pos(0.4, 0, 0) * face, back), 'the face slides sideways')
     strip = single_solid(back.intersect(strip_region()), 'the strip')
     require(clash(SLAB * Pos(0, -0.3, 0) * strip, base), 'the strip can bow in the plinth')
+    for shift in (0.3, -0.3):
+        require(clash(SLAB * Pos(shift, 0, 0) * back, base), 'the slab slides along the plinth', shift)
 
 
 def check_details(face: Shape, back: Shape, base: Shape):
-    """The dots that go through open inside the sealed chambers and no others
-    do, the rings stand where they should, the top corners keep their wall,
-    the plinth keeps its floor, and the stand does not tip."""
+    """Seven holes open into each sealed chamber, and the wave's holes keep
+    clear of the rings and the standoffs; the rings stand where they should,
+    the top corners keep their wall, the plinth keeps its floor, and the
+    stand does not tip."""
+    in_chambers = 0
     for u, v, size, through in dots():
-        inside = [((u - mu) ** 2 + (v - mv) ** 2) ** 0.5 + size / 2 for mu, mv in map(centre, MICS)]
-        require(through == (min(inside) <= RING_INNER - 0.4), 'a dot through the face misses its chamber', u, v)
-    require(sum(through for *_, through in dots()) == 14, 'the microphones do not have seven holes each')
-    deepest = max(button.w1 + POCKET_CLEAR for button in BUTTONS)
-    require(-DOT_DEPTH - deepest >= 0.4, 'a dot breaks into a button pocket')
+        apart = [sqrt((u - mu) ** 2 + (v - mv) ** 2) for mu, mv in map(centre, MICS)]
+        if min(apart) + size / 2 <= RING_INNER - 0.4:
+            require(through, 'a dot over a microphone does not go through', u, v)
+            in_chambers += 1
+        elif through:
+            require(min(apart) - size / 2 >= RING_OUTER + RING_KEEP, 'a hole breaks into a microphone ring', u, v)
+            for hu, hv in MOUNT_HOLES:
+                gap = sqrt((u - hu) ** 2 + (v - hv) ** 2) - size / 2 - STANDOFF_RADIUS
+                require(gap >= 0.4, 'a hole breaks into a standoff', u, v)
+    require(in_chambers == 14, 'the microphones do not have seven holes each', in_chambers)
+    c = POCKET_CLEAR
+    for button in BUTTONS:
+        for u, v, size, through in dots():
+            over = (button.u0 - c - size / 2 < u < button.u1 + c + size / 2
+                    and button.v0 - c - size / 2 < v < button.v1 + c + size / 2)
+            if over:
+                skin = -DOT_DEPTH - (button.w1 + c)
+                require(not through and skin >= 0.4, 'a dot breaks into a button pocket', u, v)
     require(0 < RING_END - PCB_FRONT <= 0.1, 'the rings do not meet the PCB')
     wall = corner_wall()
     require(wall >= WALL - 0.25, 'the top corners are thin', wall)
@@ -589,7 +672,11 @@ def export(parts):
         part.solid.label, part.solid.color = part.name, Color(part.colour)
         printable = part.print_pose * part.solid
         require(abs(printable.bounding_box().min.Z) < 1e-5, part.name, 'is not on the print bed')
-        require(export_stl(printable, OUT / f'{part.name}.stl', tolerance=0.02), 'could not write', part.name)
+        # Within 0.02 mm of the true surface. The angle is left wide, because the default of 0.1 rad
+        # cuts each of the face's 728 dots into 63-sided circles, which is most of its mesh
+        # and most of the time it takes to slice; 0.02 mm still governs every larger curve.
+        require(export_stl(printable, OUT / f'{part.name}.stl', tolerance=0.02, angular_tolerance=0.5),
+                'could not write', part.name)
     assembly = Compound(children=[part.solid for part in parts])
     require(export_step(assembly, OUT / f'{MODEL_NAME}.step'), 'could not write the STEP assembly')
 
@@ -634,7 +721,7 @@ def pictures():
                    ("board", at(mic_u, -8, PCB_FRONT - 0.7), (28, 22))]},
         {**frame, "plane": Plane.YZ.offset(CABLE_X), "title": "Left: the plug and the cable",
          "notes": [("right-angle plug\n(an allowance)", at(CABLE_X, PLUG_V, PLUG_W), (-6, 42)),
-                   ("cable bends back\nout of the slot", at(CABLE_X, CABLE_V, BACK_OUT - 4), (24, 0))]},
+                   ("cable bends back\nout of its window", at(CABLE_X, CABLE_V, BACK_OUT - 4), (24, 0))]},
     ]
     return {"views": views, "sections": [{"name": "sections.png", "panels": panels}]}
 
@@ -644,12 +731,13 @@ def main():
     check_solids(face=plain, back=back, base=base)
     check_contents(plain, back, base)
     bow = check_swing(plain, back)
+    check_threading(back)
     check_hold(plain, back, base)
     balance = check_details(plain, back, base)
     face = build_face()
     check_solids(face=face)
     width, height, depth = 2 * HALF_OUT, TOP_OUT - BOTTOM_OUT, -BACK_OUT
-    print(f'slab {width:.1f} x {height:.1f} x {depth:.2f} mm; {len(dots())} dots, 14 through; '
+    print(f'slab {width:.1f} x {height:.1f} x {depth:.2f} mm; {len(dots())} dots, {sum(t for *_, t in dots())} through; '
           f'the strip bows {bow:.2f} mm for the tooth; '
           f'balance {balance - BASE_FRONT:.1f} mm behind the front of a {BASE_BACK - BASE_FRONT:.1f} mm plinth; '
           f'corner wall {corner_wall():.2f} mm')
