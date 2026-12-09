@@ -99,7 +99,7 @@ export class Deck {
     }
 
     face(slot: number): PageTile | null {
-        return (this.#pages.at(-1) ?? this.#home)[slot] ?? null
+        return this.#currentPage()[slot] ?? null
     }
 
     get nested(): boolean {
@@ -116,6 +116,17 @@ export class Deck {
         if (this.#disposed) return
         this.#pages.length = 0
         this.options.update()
+    }
+
+    #currentPage(): Page {
+        return this.#pages.at(-1) ?? this.#home
+    }
+
+    #updateTile(tile: PageTile, patch: Partial<Face>): void {
+        if (this.#disposed) return
+        Object.assign(tile, patch)
+        const slot = this.#currentPage().indexOf(tile)
+        if (slot >= 0) this.options.update(slot)
     }
 
     #show(tiles: Page, push: boolean): void {
@@ -153,12 +164,9 @@ export class Deck {
         const instance = activate({
             options: options ?? {},
             readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
-            setFace: (patch) => {
-                if (this.#disposed) return
-                Object.assign(tile, patch)
-                if (!this.nested) this.options.update(slot)
-            },
+            setFace: (patch) => this.#updateTile(tile, patch),
             showPage: (tiles) => this.#show(tiles, false),
+            updateTile: (pageTile, patch) => this.#updateTile(pageTile, patch),
             pushPage: (tiles) => this.#show(tiles, true),
             showHome: () => this.home(),
             openUrl: (address, chrome) => this.#disposed ? Promise.resolve() : this.options.openUrl(address, chrome),
@@ -177,9 +185,13 @@ export function tileImage(face: Face): string {
     if (!ctx) throw new Error('Could not render the tile.')
     ctx.fillStyle = face.color ?? (face.rows ? '#18202b' : '#38455e')
     ctx.fillRect(0, 0, 120, 120)
+    if (face.image) {
+        const size = Math.min(face.image.width, face.image.height)
+        ctx.drawImage(face.image, (face.image.width - size) / 2, (face.image.height - size) / 2, size, size, 0, 0, 120, 120)
+    }
     const shade = ctx.createLinearGradient(0, 0, 0, 120)
-    shade.addColorStop(0, 'rgba(0,0,0,0)')
-    shade.addColorStop(1, 'rgba(0,0,0,.52)')
+    shade.addColorStop(face.image ? .50 : 0, 'rgba(0,0,0,0)')
+    shade.addColorStop(face.image ? .84 : 1, face.image ? 'rgba(0,0,0,.85)' : 'rgba(0,0,0,.52)')
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, 120, 120)
     if (face.rows) {
@@ -188,8 +200,12 @@ export function tileImage(face: Face): string {
     }
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'center'
-    ctx.font = '600 34px system-ui'
-    ctx.fillText(face.icon ?? '•', 60, face.status ? 64 : 71, 108)
+    if (face.spinner !== undefined) {
+        drawTileSpinner(ctx, face.spinner)
+    } else if (!face.image) {
+        ctx.font = '600 34px system-ui'
+        ctx.fillText(face.icon ?? '•', 60, face.status ? 64 : 71, 108)
+    }
     ctx.font = 'bold 16px system-ui'
     ctx.fillText(face.label, 60, face.status ? 86 : 98, 108)
     if (face.status) {
@@ -204,6 +220,19 @@ export function tileImage(face: Face): string {
         ctx.fillText('DEMO', 97, 16)
     }
     return canvas.toDataURL('image/png')
+}
+
+function drawTileSpinner(ctx: CanvasRenderingContext2D, angle: number): void {
+    ctx.lineWidth = 4
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = '#ffffff40'
+    ctx.beginPath()
+    ctx.arc(60, 45, 16, 0, 2 * Math.PI)
+    ctx.stroke()
+    ctx.strokeStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(60, 45, 16, angle, angle + 1.35 * Math.PI)
+    ctx.stroke()
 }
 
 function drawStatusRows(

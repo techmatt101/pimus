@@ -1,7 +1,7 @@
 const games = ['Hades', 'Portal 2', 'Stardew Valley', 'Half-Life 2', 'Celeste']
 
 export default function ({setFace, showPage, showHome}) {
-    setFace({status: 'Recent games', demo: true})
+    setFace({demo: true})
 
     function openGames(selected) {
         showPage([

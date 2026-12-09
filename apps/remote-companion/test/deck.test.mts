@@ -108,6 +108,25 @@ test('Back pops one Remote page and showPage replaces the current subpage', asyn
     assert.equal(deck.face(0)?.label, 'Steam')
 })
 
+test('plugin updates redraw one visible tile without reopening its page after Back', async () => {
+    let updateGame = () => {}
+    const updates: (number | undefined)[] = []
+    const game = {label: 'Game'}
+    const deck = await Deck.create({tiles: [{label: 'Steam', plugin: 'test'}]}, async () => ({showPage, updateTile}) => {
+        updateGame = () => updateTile(game, {status: 'Launching…'})
+        return {press: () => showPage([null, game])}
+    }, {update: (slot) => updates.push(slot), async openUrl() {}, onError(error) { throw error }})
+    deck.press(0)
+    await Promise.resolve()
+    updateGame()
+    assert.equal(deck.face(1)?.status, 'Launching…')
+    assert.deepEqual(updates, [undefined, 1])
+    deck.back()
+    updateGame()
+    assert.equal(deck.face(0)?.label, 'Steam')
+    assert.deepEqual(updates, [undefined, 1, undefined])
+})
+
 test('status-list faces show three rows and count the remaining entries', () => {
     const text: string[] = []
     const context = {

@@ -10,6 +10,8 @@ export interface Face {
     color?: string
     status?: string
     demo?: boolean
+    image?: ImageBitmap
+    spinner?: number
     rows?: readonly StatusRow[]
 }
 
@@ -22,6 +24,7 @@ export interface PluginContext {
     readData(): Promise<unknown[]>
     setFace(patch: Partial<Face>): void
     showPage(tiles: Page): void
+    updateTile(tile: PageTile, patch: Partial<Face>): void
     pushPage(tiles: Page): void
     showHome(): void
     openUrl(url: string, chrome?: boolean): Promise<void>

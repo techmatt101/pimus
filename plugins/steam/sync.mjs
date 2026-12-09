@@ -3,6 +3,8 @@ import {existsSync, mkdirSync, renameSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {parseArgs} from 'node:util'
+import {setTimeout as delay} from 'node:timers/promises'
+import {cachedCover} from './art.mjs'
 import {recentGames} from './library.mjs'
 
 const INTERVAL_MS = 30_000
@@ -48,28 +50,40 @@ if (!steam || !existsSync(join(steam, 'steamapps')) || !config) {
     process.exit(1)
 }
 const dataDir = join(config, 'plugin-data', 'steam')
-const output = join(dataDir, 'recent.json')
-const temporary = join(dataDir, 'recent.' + process.pid + '.tmp')
-let previous
+const previous = new Map()
+mkdirSync(dataDir, {recursive: true})
 
-function sync() {
-    const games = recentGames(steam)
-    const snapshot = JSON.stringify({games})
-    if (snapshot === previous && existsSync(output)) return
-    mkdirSync(dataDir, {recursive: true})
+function writeRecord(name, value) {
+    const output = join(dataDir, name + '.json')
+    const temporary = join(dataDir, name + '.' + process.pid + '.tmp')
+    const snapshot = JSON.stringify(value)
+    if (snapshot === previous.get(name) && existsSync(output)) return false
     writeFileSync(temporary, snapshot)
     renameSync(temporary, output)
-    previous = snapshot
-    console.log('Synced %d recently played Steam games to %s', games.length, output)
+    previous.set(name, snapshot)
+    return true
 }
 
-sync()
+async function sync() {
+    const games = recentGames(steam)
+    const covers = await Promise.all(games.slice(0, 6).map(async ({id}) => ({id, jpeg: await cachedCover(steam, id)})))
+    let updated = false
+    for (let index = 0; index < 6; index++) {
+        if (writeRecord('cover-' + index, covers[index] ?? {})) updated = true
+    }
+    if (writeRecord('recent', {games}) || updated) {
+        console.log('Synced %d recently played Steam games and %d covers', games.length, covers.filter(({jpeg}) => jpeg).length)
+    }
+}
+
+await sync()
 if (values.watch) {
-    setInterval(() => {
+    while (true) {
+        await delay(INTERVAL_MS)
         try {
-            sync()
+            await sync()
         } catch (error) {
             console.error(error.message)
         }
-    }, INTERVAL_MS)
+    }
 }

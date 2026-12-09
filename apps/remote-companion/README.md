@@ -54,8 +54,9 @@ Run `PLAYGROUND_OFFLINE=1 make playground` from the repo root. Select
 **Use playground** from the tray menu and open **Remote** on the
 [browser deck](http://127.0.0.1:8787/). Your configured plugins run in the
 companion and respond to clicks on the fake deck. The mode uses a loopback
-connection and reports what a URL tile would open. Uncheck **Use playground**
-to go back to USB.
+connection and reports what a web shortcut would open. Steam tiles backed by
+your local library launch games through the Steam client. Uncheck **Use
+playground** to go back to USB.
 
 ## Build installers
 

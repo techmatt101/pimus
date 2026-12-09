@@ -3,8 +3,11 @@ import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
+import {setImmediate} from 'node:timers/promises'
+import {createCanvas} from '@napi-rs/canvas'
 
 import plugin from '../dist/steam.js'
+import {cachedCover} from './art.mjs'
 import {recentGames} from './library.mjs'
 
 test('Steam sync sorts played games from installed libraries and ignores stale manifests', (t) => {
@@ -35,9 +38,20 @@ test('Steam sync sorts played games from installed libraries and ignores stale m
     ])
 })
 
-test('Steam plugin shows recently played games and opens a launch URL from a second page', async (t) => {
+test('Steam reads artwork from a hashed library cache folder', async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'pimus-steam-art-'))
+    t.after(() => rmSync(root, {recursive: true, force: true}))
+    const folder = join(root, 'appcache', 'librarycache', '42', 'hash')
+    mkdirSync(folder, {recursive: true})
+    writeFileSync(join(folder, 'library_600x900.jpg'), createCanvas(300, 450).toBuffer('image/jpeg'))
+    const cover = await cachedCover(root, '42')
+    assert.equal(Buffer.from(cover, 'base64').readUInt16BE(0), 0xffd8)
+    assert.equal(await cachedCover(root, '43'), undefined)
+})
+
+test('Steam fills all six slots and shows launch feedback on the pressed game', async (t) => {
     let page
-    let status
+    const statuses = []
     const addresses = []
     const games = Array.from({length: 7}, (_, index) => ({
         id: String(index + 1),
@@ -47,19 +61,44 @@ test('Steam plugin shows recently played games and opens a launch URL from a sec
     const instance = plugin({
         options: {},
         async readData() { return [{games}] },
-        setFace(face) { status = face.status },
+        setFace(face) { statuses.push(face.status) },
         showPage(tiles) { page = tiles },
-        pushPage(tiles) { page = tiles },
+        updateTile(tile, patch) { Object.assign(tile, patch) },
         async openUrl(url) { addresses.push(url) },
     })
     t.after(() => instance.dispose())
-    await Promise.resolve()
-    assert.equal(status, 'Recent games')
+    await setImmediate()
+    assert.deepEqual(statuses, ['Sync Steam', undefined])
     instance.press()
-    assert.equal(page[0].label, 'Game 7')
-    assert.equal(page[5].label, 'More games')
-    page[5].press()
-    assert.equal(page.length, 2)
-    await page[0].press()
+    assert.deepEqual(page.map(({label}) => label), ['Game 7', 'Game 6', 'Game 5', 'Game 4', 'Game 3', 'Game 2'])
+    const game = page[5]
+    const initialStatus = game.status
+    const launch = game.press()
+    assert.equal(game.status, 'Launching…')
+    assert.equal(game.spinner, 0)
+    await game.press()
+    await launch
     assert.deepEqual(addresses, ['steam://rungameid/2'])
+    assert.equal(game.status, initialStatus)
+    assert.equal(game.spinner, undefined)
+})
+
+test('Steam sample games show feedback without opening the Steam client', async () => {
+    let page
+    const addresses = []
+    const instance = plugin({
+        options: {demo: true},
+        setFace() {},
+        showPage(tiles) { page = tiles },
+        updateTile(tile, patch) { Object.assign(tile, patch) },
+        async openUrl(url) { addresses.push(url) },
+    })
+    instance.press()
+    const launch = page[0].press()
+    assert.equal(page[0].status, 'Launching…')
+    assert.deepEqual(addresses, [])
+    await launch
+    assert.equal(page[0].status, 'Sample game')
+    assert.deepEqual(addresses, [])
+    instance.dispose()
 })

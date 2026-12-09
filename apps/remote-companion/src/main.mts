@@ -80,7 +80,7 @@ async function reload(requested?: string): Promise<void> {
             else usb.send({type: 'tile', slot, revision, face: render(slot)})
         },
         async openUrl(url, chrome = false) {
-            if (sandbox) {
+            if (sandbox && !url.startsWith('steam://rungameid/')) {
                 await invoke('tray_status', {status: `Playground · Would open ${url}`})
             } else {
                 await invoke('open_url', {url, chrome})
