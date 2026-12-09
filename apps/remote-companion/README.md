@@ -32,38 +32,9 @@ that layout. The list fills the six available slots in reading order. Use
 for a dynamic tile. A URL opens in your default browser unless you set
 `browser: chrome`.
 
-A plugin is a local JavaScript module. Save this as `plugins/counter.js`:
-
-```js
-export default function ({options, setFace}) {
-    let count = Number(options.start ?? 0)
-    const draw = () => setFace({status: String(count)})
-    draw()
-    return {
-        press() {
-            count += 1
-            draw()
-        },
-    }
-}
-```
-
-Add the tile to your layout:
-
-```yaml
-- plugin: counter
-  label: Counter
-  options:
-    start: 5
-```
-
-The handler receives the tile's `options`. Call `setFace` to update any of
-`label`, `icon`, `color`, `status` or `demo`. Return an optional `press()`
-handler and a `dispose()` callback to cancel timers or subscriptions on reload.
-Use `showPage(tiles)` for a submenu with per-tile `press()` handlers, and
-`showHome()` to go back. `openUrl(url)` opens an HTTP or HTTPS URL from a press
-handler. Keep plugins self-contained and install code you trust. See the
-[cycle](examples/plugins/cycle.js) and [Steam](examples/plugins/steam.js) demos.
+Use `@pimus/remote-plugin` to write plugins and build them into standalone
+files. The [plugin guide](../../docs/remote-plugins.md) covers installation, the
+API and examples for a counter, stopwatch, submenu and JSON status tile.
 
 ## Try it without hardware
 

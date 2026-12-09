@@ -1,32 +1,7 @@
 import {parse} from 'yaml'
+import type {Face, Page, PageTile, Plugin, PluginContext, PluginInstance} from '@pimus/remote-plugin'
 import {REMOTE_SLOT_COUNT} from '../../controller/src/remote/usb-protocol.mjs'
 
-export interface Face {
-    label: string
-    icon?: string
-    color?: string
-    status?: string
-    demo?: boolean
-}
-
-type Press = () => void | Promise<void>
-export type PageTile = Face & {press?: Press}
-export type Page = (PageTile | null)[]
-
-interface PluginContext {
-    options: Record<string, unknown>
-    setFace: (patch: Partial<Face>) => void
-    showPage: (tiles: Page) => void
-    showHome: () => void
-    openUrl: (url: string, chrome?: boolean) => Promise<void>
-}
-
-interface PluginInstance {
-    press?: Press
-    dispose?: () => void
-}
-
-export type Plugin = (context: PluginContext) => PluginInstance | void
 type LoadPlugin = (name: string) => Promise<Plugin>
 
 interface TileConfig extends Face {

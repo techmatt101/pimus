@@ -92,8 +92,10 @@ jobs:
           cache: pnpm
       - name: Install the locked workspace
         run: pnpm install --frozen-lockfile
-      - name: Test companion tile behaviour
-        run: pnpm --filter pimus-remote-companion test
+      - name: Test the plugin API and companion tiles
+        run: |
+          pnpm --filter @pimus/remote-plugin test
+          pnpm --filter pimus-remote-companion test
       - name: Build the installer
         run: pnpm --filter pimus-remote-companion tauri build --bundles ${{ matrix.bundle }} -- --locked
       - uses: actions/upload-artifact@v7

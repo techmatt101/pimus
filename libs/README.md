@@ -11,3 +11,8 @@ and event-monitor helpers, the JSON control server, status publication and
 volume arithmetic. Both Python apps use these primitives; neither imports the
 other app's policy or daemon. Ansible installs an exact package tree and removes
 obsolete modules during an upgrade.
+
+## `remote-plugin`
+
+`@pimus/remote-plugin` provides types, lifecycle helpers and a CLI that bundles
+a plugin into a file for Pimus Remote. See the [plugin guide](../docs/remote-plugins.md).

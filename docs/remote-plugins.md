@@ -1,0 +1,124 @@
+# Pimus Remote plugins
+
+Plugins run in the Pimus Remote companion on your computer. A tile can
+show changing state, respond to a press, or replace your layout with a submenu.
+Choose which plugins run and configure them in your local `config.yml`.
+
+## Write your first plugin
+
+Use Node.js 22 or newer to build plugins. Install `@pimus/remote-plugin` in
+your plugin project from the package tarball. From the Pimus checkout you can
+make the tarball with `pnpm --dir libs/remote-plugin pack`.
+
+```sh
+npm install /path/to/pimus-remote-plugin-0.1.0.tgz
+```
+
+Save this as `counter.mts`.
+
+```ts
+import {definePlugin} from '@pimus/remote-plugin'
+
+export default definePlugin(({setFace, onPress}) => {
+    let count = 0
+    setFace({status: '0'})
+    onPress(() => {
+        count += 1
+        setFace({status: String(count)})
+    })
+})
+```
+
+Run `npx pimus-plugin build counter.mts` to bundle the plugin and its imports
+into `dist/counter.js`. The build accepts JavaScript and TypeScript. Add
+`--out <path>.js` to choose where it writes the file.
+
+Copy the resulting `.js` file into **Open plugins folder** in the Pimus Remote
+tray menu. Use letters, digits, hyphens or underscores in the filename. Add this
+entry to the active layout in **Open config.yml**, then choose
+**Reload configuration**.
+
+```yaml
+- plugin: counter
+  label: Counter
+  icon: '#'
+  color: '#28534c'
+```
+
+Open **Remote** and press the counter. It starts at **0** and increments on
+each press. The top-level `layout` selects a list under `layouts`. Each list
+holds up to six tiles in reading order. Use `null` for an empty slot. A plugin
+tile needs a `label` and a `plugin` name without the `.js` extension. For a
+simple website shortcut, use a `url` tile.
+
+## Plugin API
+
+Call `definePlugin` with a synchronous setup function. Pimus calls it once
+per configured tile, including after a layout reload. Keep state inside
+that function so two tiles can use the same plugin independently.
+
+| Helper | Behaviour |
+| --- | --- |
+| `options` | The tile's YAML `options` mapping, or an empty object. Validate any options your plugin requires. |
+| `setFace(patch)` | Update the tile. Fields omitted from the patch keep their current values. If a submenu is open, the update appears on return to the main layout. |
+| `onPress(handler)` | Register a callback for key presses. Return a promise for asynchronous actions so the companion can report failures. |
+| `every(ms, callback)` | Repeat a synchronous callback at the given interval. Returns a stop function. |
+| `pollJson(url, settings)` | Fetch JSON immediately and poll again after each request finishes. Pass `onData` and optionally `onError`, `intervalMs` and `timeoutMs`. Defaults are 30 seconds between requests and a 5-second timeout. Returns a stop function. |
+| `onDispose(cleanup)` | Run cleanup when the layout is replaced. The package already stops its own timers and aborts polling. Use this for resources you create. |
+| `showPage(tiles)` | Display up to six faces, with `null` for empty slots. Each face can include a `press()` callback. Add a Back tile with `press: showHome`. |
+| `showHome()` | Return to the configured Remote layout. |
+| `openUrl(url, chrome?)` | Open an HTTP or HTTPS URL. Pass `true` for Chrome. Returns a promise. In playground mode the tray reports the URL it would open. |
+
+A face has a `label` and can have an `icon` (a text symbol), a hex background
+`color`, a `status` line and a `demo` flag that adds a **DEMO** badge. Keep the
+text short enough to read on a 120 × 120 key.
+
+Existing standalone JavaScript plugins can still export a plain default
+function that receives `options`, `setFace`, `showPage`, `showHome` and
+`openUrl`, and returns optional `press()` and `dispose()` callbacks.
+
+## Copyable examples
+
+[The demo layout](../apps/remote-companion/examples/plugin-demo.yml) groups
+examples you can try without accounts or a live service. Build the `.mts`
+examples with `pimus-plugin` and copy the generated files to your plugins folder.
+
+| Example | What it demonstrates |
+| --- | --- |
+| [Counter](../apps/remote-companion/examples/plugins/counter.mts) | Read a YAML option, keep state per tile and redraw on press. |
+| [Stopwatch](../apps/remote-companion/examples/plugins/stopwatch.mts) | Update every second. One press starts the timer and the next resets it. Reloading clears the interval. |
+| [Cycle](../apps/remote-companion/examples/plugins/cycle.js) | Reuse one plugin with different sample states for CI, Slack or Discord. Shipped with the default config. |
+| [Steam](../apps/remote-companion/examples/plugins/steam.js) | Build a submenu with sample games, press feedback and a Back action. Shipped with the default config. |
+| [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
+
+The JSON example expects a response such as `{"status":"Passed"}`. It shows
+**Unavailable** on a failed request and retries at the configured interval. The
+endpoint must allow cross-origin requests from the companion's webview.
+
+```yaml
+- plugin: json-status
+  label: CI
+  icon: ↗
+  options:
+    endpoint: https://ci.example.com/status.json
+    dashboard: https://ci.example.com/
+    intervalSeconds: 30
+```
+
+## Test on the playground
+
+From the repo root, start the [controller playground](playground.md#try-the-pimus-remote-companion).
+
+```sh
+PLAYGROUND_OFFLINE=1 make playground
+```
+
+Select **Use playground** in the companion, then open **Remote** on the
+[browser deck](http://127.0.0.1:8787/). Press the examples and check their faces
+update. Edit a label or an option, save the file and reload to check the change.
+The playground replaces the deck connection. Plugins still run on your computer,
+so a plugin that fetches a URL continues to contact that service.
+
+If a plugin fails to load, check the tray status for the error. Verify the
+active layout, the filename and the default export. The companion keeps the
+last valid layout if a reload fails. Run only plugin code you trust.

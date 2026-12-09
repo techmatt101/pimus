@@ -1,0 +1,42 @@
+export interface Face {
+    label: string
+    icon?: string
+    color?: string
+    status?: string
+    demo?: boolean
+}
+
+export type Press = () => void | Promise<void>
+export type PageTile = Face & {press?: Press}
+export type Page = (PageTile | null)[]
+
+export interface PluginContext {
+    options: Record<string, unknown>
+    setFace(patch: Partial<Face>): void
+    showPage(tiles: Page): void
+    showHome(): void
+    openUrl(url: string, chrome?: boolean): Promise<void>
+}
+
+export interface PluginInstance {
+    press?: Press
+    dispose?(): void
+}
+
+export type Plugin = (context: PluginContext) => PluginInstance | void
+
+export interface JsonPoll {
+    intervalMs?: number
+    timeoutMs?: number
+    onData(value: unknown): void
+    onError?(error: unknown): void
+}
+
+export interface TileContext extends PluginContext {
+    onPress(handler: Press): void
+    onDispose(cleanup: () => void): void
+    every(milliseconds: number, tick: () => void): () => void
+    pollJson(url: string, settings: JsonPoll): () => void
+}
+
+export function definePlugin(setup: (tile: TileContext) => void): Plugin

@@ -76,7 +76,8 @@ tray menu and open **Remote** at <http://127.0.0.1:8787/>. The companion supplie
 faces from its local YAML and plugins. Clicking the fake keys sends presses
 back to the companion. The sandbox uses the same tile messages as USB over a
 loopback-only WebSocket on port 8471. Offline mode skips Home Assistant even
-if credentials are available.
+if credentials are available. Try the [plugin examples](remote-plugins.md#copyable-examples)
+to see changing faces, press actions and submenus.
 
 ## Using it
 

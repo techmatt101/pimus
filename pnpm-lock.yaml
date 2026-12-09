@@ -49,6 +49,9 @@ importers:
 
   apps/remote-companion:
     dependencies:
+      '@pimus/remote-plugin':
+        specifier: workspace:*
+        version: link:../../libs/remote-plugin
       '@tauri-apps/api':
         specifier: 2.13.0
         version: 2.13.0
@@ -62,6 +65,12 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+
+  libs/remote-plugin:
+    dependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   tools/playground:
     dependencies:

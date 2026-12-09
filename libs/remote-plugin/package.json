@@ -1,0 +1,22 @@
+{
+    "name": "@pimus/remote-plugin",
+    "version": "0.1.0",
+    "description": "Author and bundle desktop tile plugins for Pimus Remote.",
+    "license": "MIT",
+    "type": "module",
+    "exports": {
+        ".": {
+            "types": "./index.d.ts",
+            "default": "./index.mjs"
+        }
+    },
+    "bin": {
+        "pimus-plugin": "./build.mjs"
+    },
+    "scripts": {"test": "node --test test.mjs"},
+    "files": ["index.mjs", "index.d.ts", "build.mjs"],
+    "engines": {"node": ">=22"},
+    "dependencies": {
+        "esbuild": "0.28.2"
+    }
+}

@@ -1,0 +1,31 @@
+# Add plugin-demo under layouts in your config.yml, then set layout: plugin-demo.
+# Build counter.mts and stopwatch.mts with pimus-plugin, then copy the resulting
+# .js files into the directory opened by Open plugins folder.
+# The cycle and steam plugins are installed with the companion's default config.
+layout: plugin-demo
+
+layouts:
+  plugin-demo:
+    - plugin: counter
+      label: Counter
+      icon: '#'
+      color: '#28534c'
+      options:
+        start: 5
+    - plugin: stopwatch
+      label: Stopwatch
+      icon: ◷
+    - plugin: cycle
+      label: CI Demo
+      icon: ↗
+      color: '#38455e'
+      options:
+        states: [Running, Passed, Failed]
+    - plugin: steam
+      label: Steam
+      icon: ◈
+      color: '#31445e'
+    - label: Website
+      icon: ◎
+      url: https://example.com/
+    - null
