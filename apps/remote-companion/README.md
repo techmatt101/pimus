@@ -37,6 +37,10 @@ profiles. Their `tiles` lists fill up to six slots in reading order. Use
 `color`. Add `url` for a shortcut or `plugin` for a dynamic tile. A URL uses
 your default browser unless you set `browser: chrome`.
 
+A plugin tile can have a keyboard `shortcut` such as `Ctrl+Alt+Shift+M`.
+Use one letter or digit with one or more modifiers (`Ctrl`, `Alt`, `Shift`,
+or `Cmd`/`Win`). See the [Discord example](../../plugins/discord/README.md).
+
 On first launch, the app creates settings and the example profiles. It imports
 layouts and the selected startup profile from an existing `config.yml` and
 keeps that original file.
@@ -54,9 +58,9 @@ Run `PLAYGROUND_OFFLINE=1 make playground` from the repo root. Select
 **Use playground** from the tray menu and open **Remote** on the
 [browser deck](http://127.0.0.1:8787/). Your configured plugins run in the
 companion and respond to clicks on the fake deck. The mode uses a loopback
-connection and reports what a web shortcut would open. Steam tiles backed by
-your local library launch games through the Steam client. Uncheck **Use
-playground** to go back to USB.
+connection and previews web and standalone keyboard shortcuts. The Discord
+plugin and Steam tiles backed by your local library use their desktop apps.
+Uncheck **Use playground** to go back to USB.
 
 ## Build installers
 

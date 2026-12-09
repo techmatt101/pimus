@@ -19,6 +19,11 @@ export type Press = () => void | Promise<void>
 export type PageTile = Face & {press?: Press}
 export type Page = (PageTile | null)[]
 
+export interface ShortcutOptions {
+    app?: 'discord'
+    onOpening?(): void
+}
+
 export interface PluginContext {
     options: Record<string, unknown>
     readData(): Promise<unknown[]>
@@ -28,6 +33,7 @@ export interface PluginContext {
     pushPage(tiles: Page): void
     showHome(): void
     openUrl(url: string, chrome?: boolean): Promise<void>
+    pressShortcut?(options?: ShortcutOptions): Promise<boolean>
 }
 
 export interface PluginInstance {

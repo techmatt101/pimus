@@ -86,6 +86,16 @@ async function reload(requested?: string): Promise<void> {
                 await invoke('open_url', {url, chrome})
             }
         },
+        async pressShortcut(shortcut, {app, onOpening} = {}) {
+            if (sandbox && !app) {
+                await invoke('tray_status', {status: `Playground · Would press ${shortcut}`})
+                return false
+            }
+            const opening = new Channel<null>()
+            opening.onmessage = () => onOpening?.()
+            await invoke('press_shortcut', {shortcut, app, opening})
+            return true
+        },
         onError: showError,
     })
     deck?.dispose()

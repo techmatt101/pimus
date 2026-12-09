@@ -2,6 +2,8 @@
 
 mod agents;
 mod config;
+mod desktop;
+mod shortcuts;
 mod usb;
 
 use std::sync::Mutex;
@@ -232,6 +234,7 @@ fn main() {
             config::initialize_profiles,
             config::read_plugins,
             config::read_plugin_data,
+            shortcuts::press_shortcut,
             register_tray,
             tray_status,
             tray_profiles,

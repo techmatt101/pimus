@@ -1,5 +1,5 @@
 import {parse} from 'yaml'
-import type {Face, Page, PageTile, Plugin, PluginContext, PluginInstance} from '@pimus/remote-plugin'
+import type {Face, Page, PageTile, Plugin, PluginContext, PluginInstance, ShortcutOptions} from '@pimus/remote-plugin'
 import {REMOTE_SLOT_COUNT} from '../../controller/src/remote/usb-protocol.mjs'
 
 import {record} from './profiles.mjs'
@@ -10,6 +10,7 @@ interface TileConfig extends Face {
     url?: string
     browser?: 'chrome'
     plugin?: string
+    shortcut?: string
     options?: Record<string, unknown>
 }
 
@@ -30,16 +31,17 @@ function tileConfig(raw: unknown, index: number): TileConfig | null {
     if (!record(raw) || typeof raw.label !== 'string' || !raw.label.trim()) {
         throw new Error(`Tile ${index + 1} needs a label.`)
     }
-    const {label, icon, color, url, browser, plugin, options} = raw
+    const {label, icon, color, url, browser, plugin, options, shortcut} = raw
     if ((icon !== undefined && typeof icon !== 'string') ||
         (color !== undefined && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) ||
         (url !== undefined && (typeof url !== 'string' || !/^https?:\/\//i.test(url))) ||
         (browser !== undefined && browser !== 'chrome') ||
         (plugin !== undefined && (typeof plugin !== 'string' || !/^[a-z0-9_-]+$/i.test(plugin))) ||
+        (shortcut !== undefined && (typeof shortcut !== 'string' || !shortcut.trim() || !plugin)) ||
         (options !== undefined && !record(options)) || (url && plugin)) {
         throw new Error(`Check the options for tile ${index + 1} (${label}).`)
     }
-    return {label, icon, color, url, browser, plugin, options}
+    return {label, icon, color, url, browser, plugin, options, shortcut}
 }
 
 export function pluginLoader(sources: [string, string][]): LoadPlugin {
@@ -73,6 +75,7 @@ async function loadModule(name: string, source: string): Promise<Plugin> {
 interface DeckOptions {
     update: (slot?: number) => void
     openUrl: PluginContext['openUrl']
+    pressShortcut?: (shortcut: string, options?: ShortcutOptions) => Promise<boolean>
     readData?: (plugin: string) => Promise<unknown[]>
     onError: (error: unknown) => void
 }
@@ -154,13 +157,14 @@ export class Deck {
         this.#instances = []
     }
 
-    async #activate(slot: number, {plugin, options, url, browser, ...face}: TileConfig, load: LoadPlugin): Promise<void> {
+    async #activate(slot: number, {plugin, options, url, browser, shortcut, ...face}: TileConfig, load: LoadPlugin): Promise<void> {
         const tile: PageTile = {...face}
         this.#home[slot] = tile
         if (url) tile.press = () => this.options.openUrl(url, browser === 'chrome')
         if (!plugin) return
 
         const activate = await load(plugin)
+        const {pressShortcut} = this.options
         const instance = activate({
             options: options ?? {},
             readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
@@ -170,6 +174,9 @@ export class Deck {
             pushPage: (tiles) => this.#show(tiles, true),
             showHome: () => this.home(),
             openUrl: (address, chrome) => this.#disposed ? Promise.resolve() : this.options.openUrl(address, chrome),
+            pressShortcut: shortcut && pressShortcut
+                ? (options) => this.#disposed ? Promise.resolve(false) : pressShortcut(shortcut, options)
+                : undefined,
         })
         if (instance) {
             this.#instances.push(instance)

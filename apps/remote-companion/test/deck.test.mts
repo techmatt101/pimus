@@ -127,6 +127,27 @@ test('plugin updates redraw one visible tile without reopening its page after Ba
     assert.deepEqual(updates, [undefined, 1, undefined])
 })
 
+test('a plugin can only send the shortcut configured on its tile', async () => {
+    const config = configuration('gaming', 'tiles: [{label: Discord, plugin: test, shortcut: Ctrl+Alt+Shift+M}, {label: Other, plugin: test}]')
+    const configured: string[] = []
+    const available: boolean[] = []
+    const deck = await Deck.create(config, async () => ({pressShortcut}) => {
+        available.push(!!pressShortcut)
+        return {press: async () => { await pressShortcut?.() }}
+    }, {
+        update() {},
+        async openUrl() {},
+        async pressShortcut(shortcut) { configured.push(shortcut); return true },
+        onError(error) { throw error },
+    })
+    deck.press(0)
+    deck.press(1)
+    await Promise.resolve()
+    assert.deepEqual(available, [true, false])
+    assert.deepEqual(configured, ['Ctrl+Alt+Shift+M'])
+    assert.throws(() => configuration('gaming', 'tiles: [{label: Other, shortcut: Ctrl+M}]'), /Check the options/)
+})
+
 test('status-list faces show three rows and count the remaining entries', () => {
     const text: string[] = []
     const context = {

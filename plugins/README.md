@@ -7,8 +7,8 @@ repository root:
 pnpm --filter pimus-plugins dev
 ```
 
-The watcher builds [AI Agents](ai-agents/README.md), [Slack](slack/README.md)
-and [Steam](steam/README.md)
+The watcher builds [AI Agents](ai-agents/README.md), [Discord](discord/README.md),
+[Slack](slack/README.md) and [Steam](steam/README.md)
 into `plugins/dist`. In the companion's **Open settings.yml**, set
 `plugins_dir` to the absolute path of the repo's `plugins/dist` directory.
 The path can also be relative to `settings.yml`. Files in this directory take

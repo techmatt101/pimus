@@ -3,16 +3,18 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "pnpm run build:agents && pnpm run build:slack && pnpm run build:steam",
+        "build": "pnpm run build:agents && pnpm run build:discord && pnpm run build:slack && pnpm run build:steam",
         "build:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
+        "build:discord": "pimus-plugin build discord/tile.mts --out dist/discord.js",
         "build:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js",
         "build:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js",
         "dev": "pnpm run --parallel \"/^watch:/\"",
         "watch:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js --watch",
+        "watch:discord": "pimus-plugin build discord/tile.mts --out dist/discord.js --watch",
         "watch:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js --watch",
         "watch:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js --watch",
         "steam:sync": "node steam/sync.mjs",
-        "test": "pnpm run build && node --test ai-agents/*.test.mjs slack/*.test.mjs steam/*.test.mjs"
+        "test": "pnpm run build && node --test ai-agents/*.test.mjs discord/*.test.mjs slack/*.test.mjs steam/*.test.mjs"
     },
     "devDependencies": {
         "@napi-rs/canvas": "1.2.1",

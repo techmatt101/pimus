@@ -70,6 +70,7 @@ that function so two tiles can use the same plugin independently.
 | `pushPage(tiles)` | Open another level. The deck's Back key pops one level at a time. |
 | `showHome()` | Return to the configured Remote layout. |
 | `openUrl(url, chrome?)` | Open an HTTP or HTTPS URL, or a Steam game launch URL (`steam://rungameid/<appid>`). Pass `true` for Chrome with a web URL. In Playground the tray reports web shortcuts and hands Steam launch URLs to the Steam client. |
+| `pressShortcut?.(options?)` | Send the keyboard shortcut configured in the profile's `shortcut` field. Set `app: 'discord'` to wait for Discord, opening it when needed. The optional `onOpening()` callback runs when the app needs time to start. App shortcuts run in Playground too. Standalone shortcuts return `false` when previewed in Playground. |
 
 A face has a `label` and can have an `icon` (a text symbol), a hex background
 `color`, a `status` line and a `demo` flag that adds a **DEMO** badge. Keep the
@@ -98,6 +99,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Stopwatch](../apps/remote-companion/examples/plugins/stopwatch.mts) | Update every second. One press starts the timer and the next resets it. Reloading clears the interval. |
 | [Cycle](../apps/remote-companion/examples/plugins/cycle.js) | Reuse one plugin with different sample states for CI, Slack or Discord. Shipped with the default config. |
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
+| [Discord](../plugins/discord/README.md) | Open Discord when needed, then trigger its Toggle Mute keybind. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 
 The JSON example expects a response such as `{"status":"Passed"}`. It shows
