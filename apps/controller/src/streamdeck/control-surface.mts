@@ -21,6 +21,7 @@ import {AutoBrightness} from './auto-brightness.mjs'
 import {runDeckLoop} from './deck.mjs'
 import {createLayout, createProvisioningLayout} from './layout.mjs'
 import {PanelReport} from './panel-report.mjs'
+import {remotePagePreference} from './remote-page-preference.mjs'
 import {DeckRenderer} from './renderer.mjs'
 import {SleepController} from './sleep.mjs'
 import {WifiRadio} from './wifi-radio.mjs'
@@ -98,7 +99,7 @@ export function createControlSurface({
         remote: remote ?? undefined,
     })
 
-    const renderer = new DeckRenderer({layout, model})
+    const renderer = new DeckRenderer({layout, model, ...(remote ? remotePagePreference() : {})})
 
     const panelReport = new PanelReport({model, lva, brightness})
 

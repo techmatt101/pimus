@@ -8,6 +8,7 @@ export function remoteTiles({ha, remote}: Pick<ControllerServices, 'ha' | 'remot
         key: folder(ha, 'REMOTE', {icon: 'computer', color: '#283593'}),
         pages: [{
             name: 'REMOTE',
+            retainOnStandby: true,
             grid: [
                 row(back(), ...[0, 1, 2].map((slot) => new RemoteTile(remote, {slot}))),
                 row(...[3, 4, 5].map((slot) => new RemoteTile(remote, {slot}))),

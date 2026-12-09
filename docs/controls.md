@@ -175,9 +175,10 @@ filled to the same height still reads lit or resting.
 
 There is no scrolling between pages and no history: a page is opened by name
 (`TileHost.openPage`), a folder key names the page it opens, and a back key
-names the page it returns to. The deck goes back to `HOME` by itself when the
-panel dims after three idle minutes, and when it switches off, so you always
-walk up to the same page.
+names the page it returns to. The deck goes back to `HOME` when the panel dims
+after three idle minutes or switches off. The `REMOTE` page stays selected
+through dimming and sleep, and the controller restores it if the Pi shuts down
+and starts again. Use its Back key to return to `HOME`.
 
 A page is a 2×4 array laid out like the panel — the top row of four
 keys, then the bottom — so you read where each tile sits directly. Any cell may

@@ -30,6 +30,8 @@ const SETTLE_REPAINT_MILLISECONDS = 5_000
 export interface DeckRendererOptions {
     layout: StreamDeckLayout
     model: ControlModel
+    initialPage?: string
+    onPageChange?: (name: string) => void
     dimPercent?: number
     dimFadeMilliseconds?: number
     wakeFadeMilliseconds?: number
@@ -43,6 +45,7 @@ export class DeckRenderer {
     readonly #dimFadeMilliseconds: number
     readonly #wakeFadeMilliseconds: number
     readonly #logger: Pick<Logger, 'debug' | 'error'>
+    readonly #onPageChange?: (name: string) => void
     #deck: StreamDeck | null = null
     #asleep = false
     #repaintThrottled = false
@@ -72,6 +75,8 @@ export class DeckRenderer {
     constructor({
         layout,
         model,
+        initialPage,
+        onPageChange,
         dimPercent = SLEEP.dimPercent,
         dimFadeMilliseconds = SLEEP.dimFadeMilliseconds,
         wakeFadeMilliseconds = SLEEP.wakeFadeMilliseconds,
@@ -79,6 +84,8 @@ export class DeckRenderer {
     }: DeckRendererOptions) {
         this.layout = layout
         this.#model = model
+        this.#pageIndex = Math.max(0, layout.pages.findIndex((page) => page.name === initialPage))
+        this.#onPageChange = onPageChange
         this.#dimFraction = Math.min(100, Math.max(0, dimPercent)) / 100
         this.#dimFadeMilliseconds = dimFadeMilliseconds
         this.#wakeFadeMilliseconds = wakeFadeMilliseconds
@@ -90,7 +97,7 @@ export class DeckRenderer {
             const wasAsleep = this.#asleep
             void this.#applyAwake()
             if (!this.#asleep && this.#asleep === wasAsleep) void this.#applyBrightness()
-            if (model.state.panel === 'dim') this.#openHome()
+            if (model.state.panel === 'dim' && !this.#currentPage()?.retainOnStandby) this.#openHome()
             this.schedule()
         })
     }
@@ -152,8 +159,9 @@ export class DeckRenderer {
         if (!this.#deck) return
         if (asleep) {
             await this.#applyBrightness()
+            if (!this.#asleep) return
             this.#unmountVisible()
-            this.#pageIndex = 0
+            if (!this.#currentPage()?.retainOnStandby) this.#pageIndex = 0
         } else {
             this.#mountVisible()
             await this.render()
@@ -271,6 +279,7 @@ export class DeckRenderer {
         }
         if (index === this.#pageIndex) return
         this.#pageIndex = index
+        this.#onPageChange?.(name)
         this.#mountPage()
         void this.render()
     }
