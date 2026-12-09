@@ -7,8 +7,8 @@ repository root:
 pnpm --filter pimus-plugins dev
 ```
 
-The watcher builds the [AI Agents tile](ai-agents/README.md) into
-`plugins/dist/ai-agents.js`. In the companion's **Open settings.yml**, set
+The watcher builds [AI Agents](ai-agents/README.md) and [Slack](slack/README.md)
+into `plugins/dist`. In the companion's **Open settings.yml**, set
 `plugins_dir` to the absolute path of the repo's `plugins/dist` directory.
 The path can also be relative to `settings.yml`. Files in this directory take
 precedence when a plugin has the same name as one in the standard folder.
@@ -17,7 +17,7 @@ precedence when a plugin has the same name as one in the standard folder.
 plugins_dir: "/absolute/path/to/pimus/plugins/dist"
 ```
 
-Add `plugin: ai-agents` to the active profile and choose **Reload
+Add `plugin: ai-agents` or `plugin: slack` to the active profile and choose **Reload
 configuration**. Reload again after a rebuild to pick up code changes. The
 [playground](../docs/playground.md#try-the-pimus-remote-companion) can display
 the same tile without a physical Stream Deck.

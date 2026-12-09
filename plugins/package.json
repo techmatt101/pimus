@@ -3,9 +3,13 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
-        "dev": "pnpm run build && pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js --watch",
-        "test": "pnpm run build && node --test ai-agents/*.test.mjs"
+        "build": "pnpm run build:agents && pnpm run build:slack",
+        "build:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
+        "build:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js",
+        "dev": "pnpm run --parallel \"/^watch:/\"",
+        "watch:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js --watch",
+        "watch:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js --watch",
+        "test": "pnpm run build && node --test ai-agents/*.test.mjs slack/*.test.mjs"
     },
     "devDependencies": {
         "@pimus/remote-plugin": "workspace:*"

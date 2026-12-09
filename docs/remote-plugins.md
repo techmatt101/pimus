@@ -58,7 +58,7 @@ that function so two tiles can use the same plugin independently.
 
 | Helper | Behaviour |
 | --- | --- |
-| `readData()` | Read local JSON records from `plugin-data/<plugin-name>/` in the companion configuration directory. Returns a promise for an array. The AI Agents tile receives the companion’s local Claude and Codex session summaries. |
+| `readData()` | Read local JSON records from `plugin-data/<plugin-name>/` in the companion configuration directory. Returns a promise for an array. AI Agents receives local Claude and Codex summaries. Slack receives unread counts for configured DMs. |
 | `options` | The tile's YAML `options` mapping, or an empty object. Validate any options your plugin requires. |
 | `setFace(patch)` | Update the tile. Fields omitted from the patch keep their current values. If a submenu is open, the update appears on return to the main layout. |
 | `onPress(handler)` | Register a callback for key presses. Return a promise for asynchronous actions so the companion can report failures. |
