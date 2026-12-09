@@ -10,7 +10,8 @@
   "echo_reference": {
     "enabled": {{ smartamp_aec_reference_enabled | bool | to_json }},
     "sink_match": {{ smartamp_aec_reference_match | to_json }},
-    "latency_ms": {{ smartamp_loopback_latency_ms | int }}
+    "latency_ms": {{ smartamp_loopback_latency_ms | int }},
+    "channels": {{ smartamp_aec_reference_channels | int }}
   },
 {# The music bus. Every music input plays into it, and its own sink volume is
      the music level's public face - a real PipeWire control anything can read,

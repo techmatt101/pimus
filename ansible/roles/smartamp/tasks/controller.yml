@@ -2,7 +2,7 @@
 # The Node usb library sends the array's vendor-control transfers directly (LED
 # frames and DSP readouts). Grant only the service account's plugdev group
 # instead of running the app as root. The ids are the configured array's, from
-# vars/boards.yml; only an array with a host-driven ring reaches this task,
+# vars/boards.yml; only an array with a host-driven LED reaches this task,
 # because preflight refuses the LED flag on any other.
 - name: Install ReSpeaker USB permissions
   ansible.builtin.copy:

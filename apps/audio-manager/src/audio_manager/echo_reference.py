@@ -25,18 +25,10 @@ LOG = logging.getLogger(__name__)
 
 REFERENCE_ROLE = "_aec"
 
-# The echo canceller reads one reference channel (the XVF3800 takes the left
-# and ignores the right). A stereo loopback would hand it only the left half
-# of the room's playback, so anything panned right was never cancelled; a mono
-# loopback has PipeWire mix both output channels into the one reference and
-# play it on both endpoint channels. Measured on office-amp: centred content
-# reaches the DSP at the same level as before, one-sided content 5.7 dB lower.
-REFERENCE_CHANNELS = 1
-
-
 class EchoReference:
-    """The output's monitor, mixed to mono and looped into the reference sink
-    at unity."""
+    """The output's monitor looped into the reference sink at unity, in as
+    many channels as the device's canceller reads (`channels` in the
+    configuration, where the choice is explained)."""
 
     def __init__(
         self, config: EchoReferenceConfig, view: Graph, registry: ModuleRegistry
@@ -65,7 +57,7 @@ class EchoReference:
                 monitor["name"],
                 reference_sink["name"],
                 self.config.latency_ms,
-                channels=REFERENCE_CHANNELS,
+                channels=self.config.channels,
             )
             if created:
                 LOG.info("Enabled the echo-cancellation far-end reference")

@@ -297,9 +297,11 @@ to measure) is the deployed one. Keep only the lines that differ from
 WirePlumber rules and the registers the tuning service's environment, so both
 need the provision, and `make tune` again confirms them.
 
-A ReSpeaker Lite has no control interface, so it has no mux and no registers,
-and no raw microphone either: both its capture channels carry the same
-processed output ([respeaker-lite](respeaker-lite.md#what-the-pi-sees)). The
+A ReSpeaker Lite has nothing `xvf_host` can speak to, so for `make tune` it
+has no mux and no registers, and no raw microphone either: both its capture
+channels carry the same processed output
+([respeaker-lite](respeaker-lite.md#what-the-pi-sees); the custom firmware can
+supply a raw microphone, which `make tune` does not use yet). The
 delay, level and verify phases skip themselves by name, and the reference
 check is the whole of its run: about two minutes, 45 s of it silence, with
 nothing written to the array and nothing rebooted. Its headroom could only be
@@ -386,7 +388,9 @@ it is in the first seconds, and the two are different amps:
   powered and holds it until it is powered again
   ([respeaker-lite](respeaker-lite.md#measured-on-office-amp-29-and-30-november-2026)),
   and an amp that sleeps cuts the array's power, so the first music after a
-  wake is that estimate being made.
+  wake is that estimate being made. It takes 2 to 6 s and landed well on
+  each of six power-ups on office-amp
+  ([respeaker-lite](respeaker-lite.md#measured-on-9-december-2026-on-the-custom-firmware)).
 - **The loudspeaker here sleeps too.** A powered loudspeaker left silent for
   a few minutes swallows the first words that wake it. Each run plays it six
   seconds of soft noise first, and a quiet scene reports a phrase that never

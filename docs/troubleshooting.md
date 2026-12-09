@@ -211,11 +211,17 @@ sudo -u smartamp XDG_RUNTIME_DIR=/run/user/$(id -u smartamp) timeout 15 \
 
 ## The ReSpeaker Lite's LED is dark
 
-By design. The Lite's USB firmware releases its WS2812 at boot and offers no control interface over USB, so the Pi
-cannot light it; `respeaker_led_enabled` is off on such a unit and the deck carries the voice state. The same absence
-of a control path means there is no `xvf_host` on a Lite unit and no convergence flag to read: judge its echo
-cancellation by recording both capture channels under noise and comparing them, as [respeaker-lite](respeaker-lite.md)
-describes.
+By design on Seeed's firmware, which releases the WS2812 at boot and offers no control interface over USB:
+`respeaker_led_enabled` is off on such a unit and the deck carries the voice state. On the
+[custom firmware](respeaker-lite.md#the-custom-firmware) the LED is dark while the assistant is idle and lit in every
+other state, once the unit's `host_vars` turns `respeaker_led_enabled` on. If it stays dark there, `make doctor`
+says which it is: `refuses host control` in the controller's log means the board is on Seeed's firmware or a
+development build still in its first 20 s, and `LIBUSB_ERROR_ACCESS` means the array has not re-enumerated since the
+flag was turned on (unplug it and plug it back in, or provision again).
+
+There is no `xvf_host` on a Lite unit on either firmware. On Seeed's there is no convergence flag to read, and its
+echo cancellation is judged with `make listen`; on the custom firmware `smartamp-doctor` prints the echo reduction
+while something plays, as [respeaker-lite](respeaker-lite.md) describes.
 
 ## Stopping the audio manager stops voice and music too
 

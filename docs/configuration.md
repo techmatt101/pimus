@@ -484,7 +484,8 @@ running something else. `make firmware LIMIT=<unit>` flashes one unit, and on
 an XVF3800 `make tune` follows it — see [xvf3800](xvf3800.md#firmware). A
 unit's own pin, `respeaker_firmware_version`, is its array's entry unless its
 `host_vars` names another, which is how one unit goes first
-([respeaker-lite](respeaker-lite.md#firmware)). The upstream setup script installs its declared Python dependencies into
+([respeaker-lite](respeaker-lite.md#firmware)). A unit whose array runs a firmware with no published image
+sets `respeaker_firmware_check: false`, and its version is then shown without being compared with the pin. The upstream setup script installs its declared Python dependencies into
 `/opt/smartamp/linux-voice-assistant/.venv`; no container runtime is used.
 `voice_assistant_wake_model` defaults to `okay_nabu`, and is only the first start's choice: the wake word chosen on
 the satellite in Home Assistant is stored in its preferences and wins from then on. Wake words live under one root,
@@ -556,9 +557,11 @@ have been checked; then compare gain and sensitivity against repeatable wake and
 `respeaker_board` names the microphone array — `xvf3800` or `lite`, with no default, so each unit sets it in its
 `host_vars` — and it is the one array setting a
 unit normally touches: the device match expressions, the capture channel, the controller's USB ids, the doctor's bus
-check, the firmware pin, and whether `xvf_host` is installed all follow from its row in
+check, the firmware pin, whether the echo reference is sent in mono or stereo (`smartamp_aec_reference_channels`), and
+whether `xvf_host` is installed all follow from its row in
 `ansible/roles/smartamp/vars/boards.yml`. So does `respeaker_led_enabled`: it is on where the array has a ring the Pi
-can drive and off on a Lite, which has none, and preflight refuses a unit that turns it on there. See [hardware](hardware.md#which-microphone-array), [xvf3800](xvf3800.md), and
+can drive and off on a Lite, whose one LED the Pi can light only on the custom firmware; a unit whose Lite runs it
+turns the flag on in its `host_vars`. See [hardware](hardware.md#which-microphone-array), [xvf3800](xvf3800.md), and
 [respeaker-lite](respeaker-lite.md).
 
 Either array's USB capture channels are separate DSP outputs, not a stereo pair. On the XVF3800 channel 0 is the
@@ -639,8 +642,10 @@ Inventory carries only `respeaker_led_enabled` and `respeaker_led_brightness`.
 Which face each voice state shows is compiled into the controller and edited in
 `apps/controller/src/voice/led-states.mts`, exactly as the deck layout is: one
 line per state, so restyling the ring is an edit and a redeploy rather than an
-inventory change. The ring is the XVF3800's; a unit with a ReSpeaker Lite has no
-LED the Pi can reach and keeps the flag off.
+inventory change. The ring is the XVF3800's. A ReSpeaker Lite has one LED, which
+shows the first of the twelve colours each face paints, and only on the
+[custom firmware](respeaker-lite.md#the-custom-firmware): the flag is off for a
+Lite unless its `host_vars` turns it on.
 
 ```ts
 thinking: new Spin('#7c4dff'),

@@ -470,8 +470,11 @@ runtime validation, and relevant documentation together.
 
 **ReSpeaker ring and DSP**
 
-- Keep `voice/xvf3800-device.mts` limited to the vendor protocol and USB
-  transport; which face a voice state should show belongs in
+- Keep `voice/xvf3800-device.mts` and `voice/lite-device.mts` limited to
+  their array's vendor protocol, and `voice/usb-control.mts` to the USB
+  transport the two share; `voice/array-device.mts` chooses between them
+  from `respeaker.array` in `controller.json`, and nothing else branches on
+  the array. Which face a voice state should show belongs in
   `voice/respeaker.mts`. The state-to-face map itself is compiled in at
   `voice/led-states.mts`, exactly as the deck layout is; only the
   `respeaker_led_enabled` flag and `respeaker_led_brightness` live in
@@ -846,18 +849,32 @@ the audio manager sends the reference to whichever sink matches, and the
 controller opens whichever USB ids it is given.
 
 - **ReSpeaker Lite** (`respeaker_board: lite`, `docs/respeaker-lite.md`): two
-  microphones, the same processed output on both capture channels (no raw
-  microphone, so nothing on the device to measure its canceller against), a stereo
-  playback endpoint that is the echo reference, 16 kHz, no host control over
-  USB, and a WS2812 the USB firmware releases at boot. A Lite unit's
-  `respeaker_led_enabled` is off, following its row — preflight refuses it
-  on — and it gets no
-  `xvf_host`, no ring, and no listening ripples. Do not add a Lite LED driver
-  or DSP reader; there is no interface to build one on. Its firmware is
-  pinned, checked, and flashed like the XVF3800's, with no tuning to follow:
+  microphones, the same processed output on both capture channels, a stereo
+  playback endpoint that is the echo reference, and 16 kHz. Its canceller
+  reads both reference channels, so its row sets `reference_channels: 2` and
+  the audio manager sends it stereo; do not put it back on the mono mix,
+  which held it to 4 to 9 dB on stereo music (office-amp, December 2026).
+  What else it offers depends on its firmware. Seeed's has no host control
+  over USB and releases the WS2812 at boot, so there is nothing to drive or
+  read. The custom firmware (3.0.0 and later, office-amp's board) answers
+  vendor requests in the XVF3800's framing: the controller lights the one
+  LED through `voice/lite-device.mts` when the unit's `host_vars` turns
+  `respeaker_led_enabled` on, and `smartamp-doctor` reads the canceller with
+  `files/smartamp_lite_control.py`. Code against that firmware's README
+  table and nothing else; detect it by its `VERSION` answering, treat a
+  board that stalls as Seeed's, read back what is written (a refused write is
+  still acknowledged), and write nothing that has to survive a power cycle
+  without writing it again. The flag's default stays off, following the row,
+  and a Lite gets no `xvf_host`, no ring, and no direction of arrival on any
+  firmware. Its pin is still Seeed's v2.0.7, checked and flashed like the
+  XVF3800's, because the custom firmware has no released image: do not move
+  the `lite` entry of `respeaker_firmware_versions` until it has one.
+  office-amp turns the comparison off meanwhile with
+  `respeaker_firmware_check: false`, which is a unit's flag, not the array's.
   `make tune` on a Lite is only the reference check, the processed output
-  with the reference and with it withheld, which is the one way its canceller
-  can be measured from the Pi.
+  with the reference and with it withheld, and its level comparison is not
+  to be trusted there; `make listen`, and on the custom firmware the
+  doctor's echo-reduction readout while music plays, are.
 - **ReSpeaker XVF3800** (`respeaker_board: xvf3800`):
   `docs/xvf3800.md` is the guide — the pipeline, what the Pi sees, which module
   owns each part, the AEC health check, the measurement traps, the wake-word
@@ -874,7 +891,7 @@ controller opens whichever USB ids it is given.
 - The XVF3800 playback endpoint carries the far-end AEC reference even though
   its physical speaker jack is unused. Do not remove that route as "unused."
   The DSP uses only the left channel, so the audio manager mixes the reference
-  to mono; the reference must precede the acoustic echo, which two buffer
+  to mono (`reference_channels: 1` in the array's row); the reference must precede the acoustic echo, which two buffer
   sizes (`smartamp_output_headroom_frames`, `smartamp_aec_reference_period_frames`)
   and the delay register (`respeaker_sys_delay_samples`) hold together as one
   measured set. The audio manager pins the whole host path at 100% when active.

@@ -33,7 +33,7 @@ Environment=SMARTAMP_AUDIO_SOCKET=/run/user/{{ smartamp_uid }}/smartamp-audio.so
 Environment="SMARTAMP_SERVICE_UNITS={{ smartamp_ha_units | join(' ') }}"
 Environment=SMARTAMP_BUILD_FILE={{ smartamp_config_dir }}/build.json
 Environment="SMARTAMP_RESPEAKER_USB_ID={{ smartamp_respeaker_caps.usb_vendor_id }} {{ smartamp_respeaker_caps.usb_product_id }}"
-Environment=SMARTAMP_RESPEAKER_FIRMWARE_PIN={{ respeaker_firmware_version }}
+Environment=SMARTAMP_RESPEAKER_FIRMWARE_PIN={{ respeaker_firmware_version if (respeaker_firmware_check | bool) else '' }}
 {% if streamdeck_enabled | bool %}
 Environment=SMARTAMP_DECK_FIRMWARE_PIN={{ streamdeck_firmware_version }}
 {% if home_assistant_url and room.illuminance | default('', true) %}

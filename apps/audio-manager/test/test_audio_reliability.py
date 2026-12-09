@@ -114,7 +114,7 @@ class AudioReliabilityTests(ManagerTestCase):
                 {
                     "index": 4,
                     "name": "module-loopback",
-                    "argument": "source=hifi.monitor sink=xvf",
+                    "argument": "source=hifi.monitor sink=xvf channels=1",
                 }
             ],
             "sink-inputs": [],

@@ -109,18 +109,31 @@
       It comes from respeaker_firmware_versions.{{ respeaker_board }} in
       group_vars/all.yml unless this unit's host_vars sets its own.
 
-# The ring is painted over USB vendor commands the XVF3800 firmware answers. An
-# array without that interface would leave the controller retrying a device it
-# can never open, so the flag is refused rather than quietly doing nothing.
-- name: Require a host-driven LED ring for the ReSpeaker LEDs
+# The LEDs are painted over USB vendor commands: a ring of twelve on the
+# XVF3800, one colour on a Lite running the custom firmware. An array with
+# neither would leave the controller retrying a device that can never answer,
+# so the flag is refused rather than quietly doing nothing. Which firmware a
+# Lite runs cannot be known here; on Seeed's the controller says so in its log
+# and the LED stays dark.
+- name: Require a host-driven LED for the ReSpeaker LEDs
   ansible.builtin.assert:
-    that: smartamp_respeaker_caps.led_ring | bool
+    that: (smartamp_respeaker_caps.led_ring | bool) or (smartamp_respeaker_caps.led_single | bool)
     fail_msg: >-
       respeaker_led_enabled is on but the {{ smartamp_respeaker_caps.label }} has
       no LED the Pi can drive over USB. Take respeaker_led_enabled out of this
-      unit's host_vars: it is off for this array unless a unit says otherwise,
-      and voice-state feedback comes from the Stream Deck alone there.
+      unit's host_vars: voice-state feedback comes from the Stream Deck alone
+      there.
   when: respeaker_led_enabled | bool
+
+# The reference loopback is mono or stereo, nothing else: the arrays' playback
+# endpoints are stereo pairs.
+- name: Require a mono or stereo echo reference
+  ansible.builtin.assert:
+    that: (smartamp_aec_reference_channels | int) in [1, 2]
+    fail_msg: >-
+      smartamp_aec_reference_channels is {{ smartamp_aec_reference_channels }}:
+      use 1 to send the array a mono mix of the room's playback, or 2 to send
+      it the stereo.
 
 # The aux route is the board's ADC. A board without one has no capture device
 # to bridge and no ADC mixer controls to set, so enabling the route would leave

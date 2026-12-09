@@ -13,9 +13,18 @@
 hifiberry_board: dac2adcpro
 
 # The two-microphone ReSpeaker Lite, fitted in November 2026 in place of the
-# XVF3800 this unit was built with. It has no LED the Pi can drive, so there is
-# no ring here and the deck alone shows the voice state (docs/respeaker-lite.md).
+# XVF3800 this unit was built with (docs/respeaker-lite.md).
 respeaker_board: lite
+
+# This board runs the custom firmware (3.4.0 since 2026-12-09), which lets the
+# Pi light its one LED, so the controller shows the voice state on it as well
+# as on the deck.
+respeaker_led_enabled: true
+# Its image has no release to pin yet, so the pin is still Seeed's v2.0.7 and
+# every provision and doctor run warned about it. Switched off on 2026-12-09
+# until the custom firmware can be pinned; take this line out then. Until
+# then "make firmware LIMIT=office-amp" would put Seeed's firmware back.
+respeaker_firmware_check: false
 
 # The echo canceller's delay register, re-measured with `make tune` on
 # 2026-11-28, after this unit moved to firmware 2.1.1 and its output became

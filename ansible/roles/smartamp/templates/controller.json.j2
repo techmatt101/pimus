@@ -43,9 +43,12 @@
      (voice/led-states.mts), as the deck layout is; only the flag and the
      room's brightness deploy from here. #}
   {# The USB ids come from the array's row in vars/boards.yml, as decimal
-     integers because that is what the Node usb library's findByIds takes. #}
+     integers because that is what the Node usb library's findByIds takes. The
+     array's name chooses which firmware's requests the controller sends: a
+     ring of twelve on the XVF3800, one colour on the Lite. #}
   "respeaker": {
     "enabled": {{ respeaker_led_enabled | bool | to_json }},
+    "array": {{ respeaker_board | to_json }},
     "vendor_id": {{ smartamp_respeaker_caps.usb_vendor_id | int(base=16) }},
     "product_id": {{ smartamp_respeaker_caps.usb_product_id | int(base=16) }},
     "brightness": {{ respeaker_led_brightness | int }}

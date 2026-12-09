@@ -115,12 +115,53 @@ lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp
    measured on the pinned firmware, so say which commands settle it. An array
    that is not on the bus has already been reported above. #}
 if RESPEAKER_FIRMWARE="$({{ (smartamp_app_dir ~ '/usb-firmware-version.sh') | quote }} {{ smartamp_respeaker_caps.usb_vendor_id | quote }} {{ smartamp_respeaker_caps.usb_product_id | quote }} 2>/dev/null)"; then
+{% if not (respeaker_firmware_check | bool) %}
+    pass "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE (not compared with a pin: respeaker_firmware_check is off for this unit)"
+{% else %}
     if [ "$RESPEAKER_FIRMWARE" = {{ respeaker_firmware_version | string | quote }} ]; then
         pass "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE, as pinned"
     else
         warn "{{ smartamp_respeaker_caps.label }} firmware is $RESPEAKER_FIRMWARE but inventory pins {{ respeaker_firmware_version }}: make firmware LIMIT={{ inventory_hostname }}{{ (', then make tune LIMIT=' ~ inventory_hostname) if smartamp_respeaker_caps.host_control else '' }}"
     fi
+{% endif %}
 fi
+{% if respeaker_board == 'lite' %}
+{# The custom firmware's readouts, where the board runs it. Nothing here is a
+   measurement of how well it cancels: the echo reduction is only worth
+   reading while something plays. What can be wrong now is a capture channel
+   left on a diagnostic source, which the assistant would be listening to. #}
+if LITE="$({{ (smartamp_app_dir ~ '/smartamp_lite_control.py') | quote }} 2>/dev/null)"; then
+    lite() { printf '%s\n' "$LITE" | awk -v name="$1" -v field="$2" '$1 == name { print $(field + 1) }'; }
+    pass "ReSpeaker Lite answers host control (custom firmware $(lite VERSION 1).$(lite VERSION 2).$(lite VERSION 3))"
+    case "$(lite AEC_DELAY_STATE 1)" in
+        0) pass 'ReSpeaker Lite echo delay: not estimated yet (nothing has played since it powered up)' ;;
+        1) pass 'ReSpeaker Lite echo delay: an estimate is running' ;;
+        2) pass "ReSpeaker Lite echo delay: estimated at $(lite AEC_DELAY_STATE 2) samples" ;;
+        3) pass 'ReSpeaker Lite echo delay: the last estimate found no echo, so the delay is 0, which cancels as well on this amp' ;;
+        4) pass "ReSpeaker Lite echo delay: fixed at $(lite AEC_DELAY_STATE 2) samples" ;;
+        *) warn 'ReSpeaker Lite echo delay could not be read' ;;
+    esac
+    if [ "$(lite AEC_STATUS 2)" = 1 ]; then
+        pass "ReSpeaker Lite echo canceller in use: $(lite AEC_ERLE_DB 1) dB of echo reduction, converged $(lite AEC_AECCONVERGED 1)"
+    else
+        pass 'ReSpeaker Lite echo canceller idle (nothing is playing)'
+    fi
+    pass "ReSpeaker Lite gain x$(lite PP_AGCGAIN 1) of at most x$(lite PP_AGCMAXGAIN 1)"
+    [ "$(lite MUTE_STATE 1)" = 1 ] && warn 'ReSpeaker Lite is muted by its button: the assistant hears silence'
+    [ "$(lite OUTPUT_CH{{ smartamp_voice_capture_channel | default(0, true) | int }}_SOURCE 1)" = 0 ] \
+        && pass 'ReSpeaker Lite gives the assistant its processed channel' \
+        || fail 'ReSpeaker Lite capture channel {{ smartamp_voice_capture_channel | default(0, true) | int }} is on a diagnostic source: the assistant is not hearing the processed microphone until the array is power-cycled'
+else
+    case $? in
+{% if respeaker_led_enabled %}
+        3) fail 'respeaker_led_enabled is on but the ReSpeaker Lite refuses host control: its LED needs the custom firmware' ;;
+{% else %}
+        3) pass "ReSpeaker Lite runs Seeed's firmware: no host control, no LED" ;;
+{% endif %}
+        *) warn 'ReSpeaker Lite host control could not be read (asleep or unplugged?)' ;;
+    esac
+fi
+{% endif %}
 {% if streamdeck_enabled %}
 lsusb 2>/dev/null | grep -qi '0fd9:0084' && pass 'Elgato Stream Deck+ connected' || fail 'Required Elgato Stream Deck+ is not connected'
 {# Nothing here can flash a deck: Elgato updates one only through its own app.

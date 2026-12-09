@@ -40,7 +40,7 @@ independent DSP outputs — channel 0 is the Conference stream (post-processed f
 ASR stream (tuned for wake-word and speech recognition). The chip's pipeline, its reference requirements, and which
 module owns each part of it are in [xvf3800](xvf3800.md). A unit may carry a ReSpeaker Lite instead
 ([respeaker-lite](respeaker-lite.md)): the same remap then lifts its channel 0, the processed output, and the AEC
-reference lands on its playback endpoint the same way. Which array is fitted is a row in `boards.yml` that inventory
+reference lands on its playback endpoint the same way, in stereo, because its canceller reads both channels. Which array is fitted is a row in `boards.yml` that inventory
 reads its defaults from; nothing in either daemon branches on it. Recording the device in mono would downmix the two, so
 Ansible deploys two pieces of PipeWire configuration: a WirePlumber rule
 (`60-smartamp-voice-input.conf`) that renames the array's capture node to the fixed `smartamp_voice_input` and starts

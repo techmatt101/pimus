@@ -13,17 +13,25 @@ I2S build for a XIAO ESP32-S3 riding on the board, and a USB build that makes
 it a UAC2 sound card. Only the USB build is any use to a Pi, and it is the
 default one; the I2S build's I2C command service does not exist over USB.
 
+Seeed's USB firmware gives the Pi a sound card and nothing else. office-amp's
+board runs a [custom build](#the-custom-firmware) of the same source that
+also answers control requests over USB, which is what lets the Pi light its
+LED and read its echo canceller. This page says which firmware each statement
+is true of.
+
 ## What the Pi sees
 
 One USB audio device, ids `2886:0019`, product string `ReSpeaker Lite`, at
-16 kHz. The current USB firmware is v2.0.7 (`ffva_ua`).
+16 kHz, on either firmware. Seeed's current USB firmware is v2.0.7
+(`ffva_ua`); the custom build reports 3.x.
 
 | Endpoint | Channels | What it carries |
 | --- | --- | --- |
-| Capture | 2 | Both channels are the same processed output: echo cancellation, interference cancellation, noise suppression, and gain control. There is no raw microphone on either. |
-| Playback | 2 | Whatever the Pi plays is the DSP's far-end echo reference, and is also played out of the speaker connector or the jack. |
+| Capture | 2 | Both channels are the same processed output: echo cancellation, interference cancellation, noise suppression, and gain control. On Seeed's firmware there is no raw microphone on either; the custom firmware can put one on a channel when asked, and rests with both processed. |
+| Playback | 2 | Whatever the Pi plays is the DSP's far-end echo reference, both channels of it, and is also played out of the speaker connector or the jack. |
 
-The two capture channels are one signal twice. Seeed's forum answer describes
+On Seeed's firmware the two capture channels are one signal twice. Seeed's
+forum answer describes
 channel 1 as a raw microphone, but a recording from office-amp on v2.0.7 has
 the two sample for sample identical, and the firmware's source says why:
 `usb_audio.c` in Seeed's `sln_voice_respeaker_lite` fills both from the
@@ -33,18 +41,21 @@ microphone pair left as a commented-out test line.
 The voice capture loopback lifts capture channel 0 into the mono
 `smartamp_voice_capture` source (the XVF3800 uses channel 1), and the audio
 manager's AEC reference loopback lands on the same playback sink it would on
-an XVF3800. Nothing in the audio manager, the PipeWire configuration, or the
+an XVF3800, in stereo where the XVF3800 is sent a mono mix
+([why](#measured-on-9-december-2026-on-the-custom-firmware)). Nothing in the
+audio manager, the PipeWire configuration, or the
 voice assistant branches on which array is fitted; the difference is entirely
 in the `boards.yml` row that inventory reads its defaults from.
 
-There is no host control over USB. The DSP's parameters cannot be read or
-tuned from the Pi, so `xvf_host` is not installed, and the WS2812 is released
+On Seeed's firmware there is no host control over USB. The DSP's parameters
+cannot be read or tuned from the Pi, and the WS2812 is released
 by the USB firmware at boot (v2.0.6 and later), so nothing on the Pi can light
-it. `respeaker_led_enabled` is therefore off on a unit with a Lite, and
-preflight refuses one that turns it on; voice-state feedback is the Stream
-Deck's alone.
+it. `respeaker_led_enabled` is therefore off on a unit with a Lite unless its
+`host_vars` turns it on, which is only worth doing on the custom firmware;
+without it voice-state feedback is the Stream Deck's alone. `xvf_host` is not
+installed for either firmware: it speaks to the XVF3800 only.
 The listening ripples that follow a talker round the XVF3800's ring have no
-equivalent either, because the Lite reports no direction of arrival.
+equivalent on any firmware, because the Lite reports no direction of arrival.
 
 ## Switching a unit
 
@@ -54,12 +65,14 @@ In the unit's `host_vars`:
 respeaker_board: lite
 ```
 
-That one line is the switch. The ring's flag and the firmware pin both follow
-the array: `respeaker_led_enabled` is off for a Lite, and
+That one line is the switch. The ring's flag, the echo reference's channel
+count and the firmware pin all follow
+the array: `respeaker_led_enabled` is off for a Lite, the reference is
+stereo, and
 `respeaker_firmware_version` is the `lite` entry of
 `respeaker_firmware_versions` in `all.yml`, since the two arrays share no
 versions. Take out any `respeaker_led_enabled: true` the unit set for its old
-array, which preflight would refuse. Then `make provision LIMIT=<unit>`. Provisioning removes the XVF3800 host tool
+array, unless the Lite runs the custom firmware. Then `make provision LIMIT=<unit>`. Provisioning removes the XVF3800 host tool
 and its udev rule, points the device match and the capture channel at the Lite,
 and `smartamp-doctor` looks for `2886:0019` on the bus. Placement matters more
 than on the four-microphone array: the Lite is directional, so face the
@@ -72,13 +85,74 @@ XVF3800's ASR stream, so the [wake word over music](xvf3800.md#wake-word-over-mu
 levers apply unchanged; they are voice assistant preferences, not array
 settings.
 
+## The custom firmware
+
+office-amp's Lite runs a build of Seeed's published source
+([sln_voice_respeaker_lite](https://github.com/respeaker/sln_voice_respeaker_lite))
+with vendor control requests added, version 3.4.0 since 9 December 2026. It
+is kept in its own repository, `respeaker-lite-firmware`, whose `README.md`
+holds the command table this side is written against. With no request sent
+it behaves as Seeed's does, apart from giving up an echo-delay estimate that
+finds no echo after ten seconds. What it adds:
+
+| | Seeed v2.0.7 | Custom 3.4.0 |
+| --- | --- | --- |
+| The LED | Dark; nothing can light it | One colour, a brightness, on or off |
+| The echo canceller's delay | Estimated once a power-up, unreadable | Readable, settable, and estimated again on request |
+| How well the canceller is doing | Unreadable | Echo reduction in dB, a converged flag that is not held, the reference's and microphone's levels |
+| The capture channels | Processed on both | Either can carry a raw microphone, the reference, or the canceller's output |
+| The gain control | Unreadable | Readable and settable; the mute button's state too |
+
+The requests are the XVF3800's framing (endpoint 0, `bRequest` 0, the
+resource in `wIndex`, the command in `wValue`, a status byte before a read's
+values), with the XVF3800's own numbers where a command means the same and
+resource 100 for the rest. Nothing is stored on the board: every setting is
+back at its default after a power cycle, and the amp cuts the array's power
+whenever the room empties. A write is acknowledged even when the firmware
+refuses it, so anything that matters is read back.
+
+What Pimus does with it:
+
+- **The LED.** With `respeaker_led_enabled: true` in the unit's `host_vars`,
+  the controller shows the voice state on the board's one LED
+  (`apps/controller/src/voice/lite-device.mts`). The faces are the ring's
+  own, from `voice/led-states.mts`: the LED is the first of the twelve each
+  face paints, so a pulse pulses, a spinning face blinks in its two colours
+  as the comet passes, and idle is dark. While the assistant listens the LED
+  swells with the firmware's voice detector (`AGC_VOICE`) where the ring
+  rides the XVF3800's speech energy. The controller asks for the firmware's
+  version first; on Seeed's firmware every request stalls, the controller
+  logs that the board refuses host control (once, then every half minute),
+  asks again every five seconds, and the LED stays dark. The red mute indicator is the board's own
+  and is not the Pi's to drive.
+- **The echo reference in stereo.** See the measurements below.
+- **The doctor.** `smartamp-doctor` prints the firmware's version, the delay
+  and how it was arrived at, the echo reduction while something plays, the
+  gain, and the mute button, and fails if the channel the assistant records
+  has been left on a diagnostic source. It reads them with
+  `/opt/smartamp/smartamp_lite_control.py`, which only reads and can be run
+  by hand: `sudo /opt/smartamp/smartamp_lite_control.py AEC_ERLE_DB`.
+- **Nothing is written at power-up but the LED.** The measurements below
+  found no setting worth pinning: the board's own delay estimate succeeded
+  on every power-up, and a delay of 0 did as well.
+
+What it does not do yet: `make tune` and `make listen` still treat a Lite as
+having no microphone before its canceller, although the custom firmware can
+supply one; and the firmware's image is not pinned, because it has no
+release to pin. `respeaker_firmware_versions.lite` still names Seeed's
+v2.0.7, so office-amp's `host_vars` turns the comparison off
+(`respeaker_firmware_check: false`, since 9 December 2026): a provision and
+the doctor show that the board reports 3.4.0 and say nothing about the pin.
+`make firmware LIMIT=office-amp` does not read that flag and would put
+Seeed's firmware back.
+
 ## Echo cancellation caveat
 
 Seeed states the AEC is active in the USB firmware and needs no enabling, and
 their own recordings show it working. Several users on Seeed's forum, testing
 with a speaker on the board's own connector, report the processed channel
-cancelling nothing at all on v2.0.6 and v2.0.7. Nobody has measured it on an
-amp yet, and it cannot be measured the way the XVF3800's is: with no raw
+cancelling nothing at all on v2.0.6 and v2.0.7. On Seeed's firmware it cannot
+be measured the way the XVF3800's is: with no raw
 microphone on the device there is nothing to compare the processed channel
 against, so a test that sets channel 1 beside channel 0 reads 0 dB whatever
 the canceller is doing. `make listen` still makes that comparison on a Lite:
@@ -152,6 +226,33 @@ of the pipeline (`audio_pipeline_t1.c` and `_t0.c` under
 - Nothing can be read back: not the delay it chose, not whether the estimate
   succeeded, not how well it has converged.
 
+### Measured again on 6 December 2026
+
+The same ladder (`make listen --ladder`, macOS voices, "Okay Nabu", the same
+loudspeaker at the same volume), with Linux Voice Assistant 2.1.0 and the
+array powered two hours earlier:
+
+| Music level | Mono, 30 Nov | Mono, 6 Dec | Stereo, 30 Nov | Stereo, 6 Dec | Stereo, 6 Dec, reference withheld |
+| --- | --- | --- | --- | --- | --- |
+| Quiet | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 |
+| 40% | 6 of 6 | 6 of 6 | 6 of 6 | 5 of 5 (one busy) | 4 of 6 |
+| 50% | 2 of 6 | 6 of 6 | 4 of 6 | 6 of 6 | 0 of 6 |
+| 60% | 0 of 6 | 5 of 6 | 1 of 6 | 3 of 6 | 0 of 6 |
+
+Where the assistant listens, the phrase stood 7 to 18 dB over the music with
+the reference and −1 to +4 dB over it without: the canceller was worth 8 to 10
+dB, where on 30 November it was worth 6 to 9 dB and had run out by 60%. Every
+follow-up but one ("Never hide.") was understood.
+
+The voice assistant's version does not explain it: these margins are read off
+the array's own output, before Linux Voice Assistant has anything to do with
+it. The guess made at the time was the one the firmware's source points at,
+the delay estimated once a power-up from the first sound the array is sent,
+landing better this time than on 30 November. The custom firmware made that
+readable, and [six power-ups on 9 December](#measured-on-9-december-2026-on-the-custom-firmware)
+do not support it: every estimate succeeded, and the two delays it landed on
+cancelled alike. What differed between the two days is still not known.
+
 **The level check of `make tune` does not work on this array.** Its reference
 check compares how loud the processed output is with the reference and
 without it, and the Lite's own gain moves by ten decibels between identical
@@ -163,6 +264,88 @@ not depend on the array's gain, which is why `make listen` is the test to
 believe here. The `--headrooms` sweep run on the 30th (480 to 5760 frames,
 nothing over 2 dB) is void for the same reason and one more: it moved the
 output's timing after the Lite had already fixed its delay for that power-up.
+
+### Measured on 9 December 2026, on the custom firmware
+
+Firmware 3.4.0, read through its own requests while the amp played the
+synthetic programme at a music level of 40% through the music bus, as
+`make listen` plays it. Everything here was measured on office-amp unless it
+says it was read from source. The array had been moved since the ladders
+above, so its wake counts do not compare with theirs.
+
+**The Pi's two sound cards run on one clock.** The firmware's own tests,
+playing to the two cards from two `aplay` processes, had them 150 parts per
+million apart and the canceller held to 6 dB by it. Under PipeWire, with the
+reference on capture channel 0 and a raw microphone on channel 1, the echo's
+lag behind the reference stayed at 36 samples for 75 s: a drift of under one
+part per million. The HiFiBerry is the graph's clock driver and the Lite's
+playback follows it, so nothing needs changing there.
+
+**The board is ready 1.2 s after its power returns, and its delay estimate
+works.** Across six USB power cycles, three with music already playing and
+three with the music started 15 s after, the firmware's version and the
+canceller's readouts answered at the first request, 1.2 to 1.5 s after the
+ports were switched on. Every estimate finished (2 to 6 s of music), at
+−480 samples five times and −240 once, and the echo reduction was the same
+at either. Fixing the delay at 0 or at −480 by hand gave what the estimate
+gave, so a failed estimate, which leaves the delay at 0, costs nothing on
+this amp, and there is no delay worth pinning.
+
+**A mono reference was what limited it on stereo music.** The canceller
+runs one microphone against two reference channels while music plays
+(`num_x_channels = 2` in the firmware's pipeline: read from source), and the
+audio manager sent it the mono mix it sends the XVF3800. Echo reduction
+(`AEC_ERLE_DB`, the median of 20 s after the canceller settled):
+
+| Programme | Mono reference | Stereo reference |
+| --- | --- | --- |
+| The same on both channels (`--width 0`) | 25 dB | 22 dB |
+| A typical mix (`--width 0.5`) | 9.5 dB | 21 to 26 dB |
+| Two unrelated channels (`--width 1`) | 4 to 5 dB | 17 dB |
+
+So a Lite is sent the room's playback in stereo (`reference_channels: 2` in
+its `boards.yml` row, `echo_reference.channels` in `audio.json`). The stereo
+canceller takes longer to settle after a change: the first half-minute on
+the stereo reference read 3 to 13 dB and rising, where every later reading
+was over 17.
+
+**Reading the board does not disturb it, as far as was checked.** 499 of 499
+reads of the voice detector at 25 a second were answered, the slowest in
+4 ms, with no error counted on the capture stream. Dropouts at the USB
+packet level were not looked for under Pimus; the firmware's own tests
+looked for them with the LED written fifty times a second and found none.
+
+Three things were seen once and not explained or not measured:
+
+- With the delay at 0 from the firmware's bench tests and the mono reference
+  on fully-wide music, the canceller read 0.1 dB for 45 s and its filter did
+  not move, before the first power cycle. The same delay cancelled normally
+  when written later.
+- The gain control was anywhere from 85 to 1000 between otherwise identical
+  takes. That is the ten-decibel swing the November tests ran into; the
+  firmware can now hold or cap it (`PP_AGCONOFF`, `PP_AGCMAXGAIN`), and
+  whether the wake word is better for it has not been tried.
+- A request that Seeed's firmware refuses is expected to reach the
+  controller as libusb's stall error; that is read from the usb library's
+  source, since no board here runs Seeed's firmware now.
+
+**With the stereo reference it woke every time to a music level of 60%.**
+`make listen --ladder --levels 50,60`, macOS voices, "Okay Nabu", this
+computer's loudspeaker at volume 88, the array powered 36 minutes earlier:
+
+| Music level | Mono music | Stereo music (`--width 0.5`) |
+| --- | --- | --- |
+| Quiet | 6 of 6 | 6 of 6 |
+| 50% | 6 of 6 | 6 of 6 |
+| 60% | 6 of 6 | 6 of 6 |
+
+Every follow-up was understood, and after each scene's first phrase the wake
+phrase stood 6 to 16 dB over the music where the assistant listens. The
+array stood somewhere else than for the ladders above, and no ladder was run
+on the mono reference from this position, so the table does not say how much
+of this is the reference and how much the placement; the echo-reduction
+figures above, taken minutes apart at one position, are the comparison of
+the two references.
 
 ## Firmware
 

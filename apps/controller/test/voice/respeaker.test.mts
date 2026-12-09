@@ -17,6 +17,7 @@ const quiet: Logger = {debug: ignore, info: ignore, warn: ignore, error: ignore}
 
 const CONFIG: ReSpeakerConfig = {
     enabled: true,
+    array: 'xvf3800',
     vendor_id: 0x2886,
     product_id: 0x001a,
     brightness: 64,

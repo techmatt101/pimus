@@ -42,8 +42,11 @@ export interface SleepDeployment {
     usb_ports: string[]
 }
 
+export type ReSpeakerArray = 'xvf3800' | 'lite'
+
 export interface ReSpeakerConfig {
     enabled: boolean
+    array: ReSpeakerArray
     vendor_id: number
     product_id: number
     brightness: number

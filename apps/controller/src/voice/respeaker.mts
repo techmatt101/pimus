@@ -1,3 +1,4 @@
+import {createArrayDevice} from './array-device.mjs'
 import type {LedAnimation} from './leds/animation.mjs'
 import {NO_SIGNALS} from './leds/animation.mjs'
 import {Dark} from './leds/dark.mjs'
@@ -5,7 +6,6 @@ import type {Flash} from './leds/flash.mjs'
 import {LedRenderer} from './led-renderer.mjs'
 import {conversationEndedFace, VOICE_LED_STATES} from './led-states.mjs'
 import {MicSensor, silentSensor} from './mic-sensor.mjs'
-import {Xvf3800Device} from './xvf3800-device.mjs'
 import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {LedDevice, LedSignals, LvaMessage, ReSpeakerConfig, VoiceSensor} from '../types.mjs'
 
@@ -53,10 +53,7 @@ export class ReSpeakerController {
         this.config = config
         this.#onSpeechMeter = onSpeechMeter
         this.#now = now ?? Date.now
-        const hardware = new Xvf3800Device({
-            vendorId: Number(config.vendor_id),
-            productId: Number(config.product_id),
-        })
+        const hardware = createArrayDevice(config)
         // The array and the ring are one device: replacing the ring replaces the sensor too.
         this.#mic = new MicSensor({
             sensor: sensor ?? (device ? silentSensor : hardware),

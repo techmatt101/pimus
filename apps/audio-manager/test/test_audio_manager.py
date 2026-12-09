@@ -697,6 +697,47 @@ class ReconcileTests(ManagerTestCase):
         self.assertIn(("pactl", "set-sink-mute", "xvf_playback", "0"), commands)
         self.assertIn(("pactl", "set-sink-input-volume", "55", "100%"), commands)
 
+    def test_aec_reference_is_stereo_for_a_canceller_that_reads_both_channels(self) -> None:
+        manager = self.make_manager(
+            {
+                "echo_reference": {
+                    "enabled": True,
+                    "sink_match": "ReSpeaker.?Lite",
+                    "latency_ms": 40,
+                    "channels": 2,
+                },
+            }
+        )
+        loaded: list[tuple[str, tuple[str, ...]]] = []
+        listings: Listings = {
+            "sinks": [
+                {"name": "hifiberry", "description": "HiFiBerry DAC2 ADC Pro"},
+                {"name": "lite_playback", "description": "ReSpeaker Lite"},
+            ],
+            "sources": [{"name": "hifiberry.monitor", "monitor_of_sink": 0}],
+            "sink-inputs": [],
+            "cards": [],
+            # The mono loopback this unit ran before it was told the canceller
+            # reads two channels: the same two nodes, so it would be adopted.
+            "modules": [
+                {
+                    "index": 30,
+                    "name": "module-loopback",
+                    "argument": "source=hifiberry.monitor sink=lite_playback latency_msec=40 channels=1",
+                }
+            ],
+        }
+
+        with self._patched_graph(listings, fake_run) as run, mock.patch.object(
+            pactl, "load_module", side_effect=self._recording_loader(loaded)
+        ), mock.patch("smartamp_audio.status.write"):
+            manager.reconcile()
+
+        self.assertIn(
+            ("pactl", "unload-module", "30"), [call.args for call in run.call_args_list]
+        )
+        self.assertEqual([arguments[3] for _, arguments in loaded], ["channels=2"])
+
     def test_aec_reference_is_released_when_the_xvf3800_disappears(self) -> None:
         manager = self.make_manager(
             {

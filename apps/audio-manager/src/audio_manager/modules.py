@@ -116,12 +116,15 @@ class ModuleRegistry:
     ) -> bool:
         """`channels` narrows the loopback's own streams: a mono loopback from
         a stereo source has PipeWire mix both channels into one, and plays
-        that one mix on every channel of the sink."""
+        that one mix on every channel of the sink. A loopback a previous run
+        left between the same two nodes with another channel count is
+        replaced, not adopted."""
         return self._ensure(
             role,
             "module-loopback",
             binding=(source, sink),
             adopt_arguments=(f"source={source}", f"sink={sink}"),
+            layout=() if channels is None else (f"channels={channels}",),
             arguments=(
                 f"source={source}",
                 f"sink={sink}",
@@ -142,9 +145,12 @@ class ModuleRegistry:
         binding: Binding,
         adopt_arguments: Binding,
         arguments: Binding,
+        layout: Binding = (),
         before_load: Callable[[], None] | None = None,
     ) -> bool:
-        """Load the module for a role unless an equivalent one already runs."""
+        """Load the module for a role unless an equivalent one already runs.
+        `layout` is what an adopted module must also have been loaded with;
+        one bound the same way without it is unloaded and loaded afresh."""
         if self._bindings.get(role) not in (None, binding):
             self.unload(role)
         if role not in self._ids:
@@ -153,6 +159,9 @@ class ModuleRegistry:
             )
             if existing is not None:
                 self.adopt(role, int(existing["index"]), binding)
+                loaded_with = str(existing.get("argument", "")).split()
+                if not all(argument in loaded_with for argument in layout):
+                    self.unload(role)
         if role in self._ids:
             return False
         if before_load is not None:

@@ -194,6 +194,11 @@ smartamp_respeaker_boards:
     # the listening ripples from. Both need the udev rule controller.yml
     # installs.
     led_ring: true
+    led_single: false
+    # Its canceller reads the left reference channel and ignores the right,
+    # so the audio manager mixes the room's playback to mono for it
+    # (echo_reference.channels in audio.json).
+    reference_channels: 1
     # Seeed's xvf_host tool speaks this device's control protocol, so voice.yml
     # installs it for reading and tuning the DSP.
     host_control: true
@@ -205,15 +210,30 @@ smartamp_respeaker_boards:
     # The USB firmware puts the same processed output (echo cancellation,
     # interference cancellation, noise suppression, gain control) on both
     # capture channels, so either would do; there is no raw microphone, whatever
-    # Seeed's forum says (recorded on office-amp, v2.0.7). See
-    # docs/respeaker-lite.md.
+    # Seeed's forum says (recorded on office-amp, v2.0.7). The custom firmware
+    # can put a diagnostic source on either, and rests with both processed;
+    # channel 0 is the one the assistant is given. See docs/respeaker-lite.md.
     asr_channel: 0
-    # One WS2812 LED that the USB firmware releases at boot (v2.0.6 and later)
-    # and no vendor-control interface over USB, so nothing on the Pi can drive
-    # a light or read the DSP. respeaker_led_enabled follows this, so it is
-    # off here, preflight refuses a unit that turns it on, and voice-state
-    # feedback is the deck's alone.
+    # No ring. respeaker_led_enabled follows led_ring, so it is off here
+    # unless a unit turns it on.
     led_ring: false
-    # Its command protocol exists only over I2C in the I2S firmware, so there is
-    # no host tool to install.
+    # One WS2812 LED. Seeed's USB firmware releases it at boot (v2.0.6 and
+    # later) and has no vendor-control interface, so nothing on the Pi can
+    # light it; the custom firmware (3.0.0 and later, docs/respeaker-lite.md)
+    # answers the XVF3800's single-colour requests, and the controller shows
+    # each voice state in one colour there. A unit whose board runs it turns
+    # respeaker_led_enabled on in its host_vars; on Seeed's firmware the
+    # controller finds the requests refused and the LED stays dark.
+    led_single: true
+    # In music the canceller runs one microphone against both reference
+    # channels (num_x_channels 2 in the firmware's pipeline), so it is sent
+    # the room's playback in stereo. A mono mix left it nothing to say about
+    # the side of a stereo mix: measured on office-amp at 40 %, 25 dB of echo
+    # reduction on mono music, 9.5 dB at a typical width and 4 to 5 dB on two
+    # unrelated channels.
+    reference_channels: 2
+    # xvf_host does not speak to it: on Seeed's firmware the command protocol
+    # exists only over I2C in the I2S build, and the custom firmware's
+    # requests have their own reader (smartamp_lite_control.py), so there is
+    # no host tool to install and no registers for make tune to write.
     host_control: false

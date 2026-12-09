@@ -7,8 +7,14 @@
 
 # Reloading rules affects future device opens; unplug/replug may still be needed
 # if a peripheral was already present before its permission rule was installed.
+# A new rule is read by the reload, but a device already on the bus keeps
+# the permissions it enumerated with until udev sees it again: an array whose
+# LED flag had just been turned on stayed root-only, and the controller was
+# refused it until the next power cycle (office-amp, December 2026). The
+# change event re-applies the rules to what is plugged in; the rules that run
+# a command are bound to "add", so nothing is started twice.
 - name: Reload udev
-  ansible.builtin.command: udevadm control --reload-rules
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --action=change --subsystem-match=usb --subsystem-match=hidraw
   changed_when: true
 
 # tmpfiles normally applies at boot; apply the new entries now so the

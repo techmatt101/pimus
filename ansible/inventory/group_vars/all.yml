@@ -209,6 +209,12 @@ respeaker_firmware_versions:
 # first on a newer firmware by setting this in its host_vars, and the entry
 # above follows once the rest have been flashed.
 respeaker_firmware_version: "{{ respeaker_firmware_versions[respeaker_board] }}"
+# Whether provisioning, smartamp-doctor and the Home Assistant firmware sensor
+# compare the array's firmware with that pin. A unit whose array runs a
+# firmware with no published image to pin turns it off in its host_vars: the
+# version is still read and shown, with nothing said about the pin. "make
+# firmware" does not read this, and would still flash the pinned image.
+respeaker_firmware_check: true
 # The three settings below default to the chosen array's own row in boards.yml
 # and rarely need touching; override them only if a firmware exposes different
 # names or a different channel layout. The input match is what WirePlumber
@@ -217,6 +223,10 @@ respeaker_firmware_version: "{{ respeaker_firmware_versions[respeaker_board] }}"
 # manager sends the echo reference to.
 smartamp_voice_input_match: "{{ smartamp_respeaker_caps.match }}"
 smartamp_aec_reference_match: "{{ smartamp_respeaker_caps.match }}"
+# How many channels of the room's playback the array's canceller reads: 1 has
+# the audio manager mix the output to mono for it, 2 sends it the stereo. The
+# XVF3800 reads only the left; the Lite reads both.
+smartamp_aec_reference_channels: "{{ smartamp_respeaker_caps.reference_channels }}"
 # The array's USB capture is a set of DSP outputs, not a stereo pair. On the
 # XVF3800 channel 0 carries its Conference stream (post-processed for human
 # listeners) and channel 1 its ASR stream (tuned for wake-word and speech
@@ -468,13 +478,15 @@ voice_assistant_restart_button_enabled: true
 # the Pi 5's power button or cutting and restoring its power (a smart plug).
 voice_assistant_shutdown_button_enabled: true
 
-# Whether this unit drives the ReSpeaker LED ring, and how bright it runs in
+# Whether this unit drives the ReSpeaker's LEDs, and how bright they run in
 # this room. Which appearance each voice state shows is compiled into the
 # controller and edited in apps/controller/src/voice/led-states.mts, exactly
 # as the deck layout is; see docs/configuration.md. On by default wherever the
 # array has a ring the Pi can drive, which only the XVF3800 does: a unit turns
-# it off in its host_vars to leave a ring dark, and preflight refuses one that
-# turns it on for an array with nothing to light.
+# it off in its host_vars to leave a ring dark. A Lite has one LED, which the
+# Pi can light only on the custom firmware (docs/respeaker-lite.md), so it is
+# off there unless the unit turns it on; preflight refuses the flag for an
+# array with nothing to light.
 respeaker_led_enabled: "{{ smartamp_respeaker_caps.led_ring }}"
 respeaker_led_brightness: 128 # 0 - 255
 

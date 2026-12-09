@@ -55,6 +55,16 @@ class EchoReferenceConfig:
     # properties; the array's row in boards.yml is the usual source.
     sink_match: str
     latency_ms: int
+    # How many reference channels the device's canceller reads, which is the
+    # array's row in boards.yml. The XVF3800 takes the left and ignores the
+    # right: a stereo loopback would hand it only the left half of the
+    # room's playback, so anything panned right was never cancelled, and a
+    # mono loopback has PipeWire mix both output channels into the one
+    # reference and play it on both endpoint channels (measured on
+    # office-amp: centred content reaches the DSP at the same level as
+    # before, one-sided content 5.7 dB lower). A canceller that reads both,
+    # as the ReSpeaker Lite's does, is sent the stereo it can describe.
+    channels: int = 1
 
 
 @dataclass(frozen=True)
@@ -181,7 +191,14 @@ def _echo_reference(raw: Mapping[str, Any]) -> EchoReferenceConfig:
         # reports no candidate sink.
         sink_match=str(raw.get("sink_match", "a^")),
         latency_ms=int(raw.get("latency_ms", DEFAULT_LATENCY_MS)),
+        channels=_reference_channels(raw.get("channels", 1)),
     )
+
+
+def _reference_channels(value: object) -> int:
+    if isinstance(value, bool) or value not in (1, 2):
+        raise ValueError("echo_reference.channels must be 1 or 2")
+    return int(cast(int, value))
 
 
 def _section(raw: Mapping[str, Any], key: str) -> Mapping[str, Any]:

@@ -174,6 +174,7 @@ await fs.promises.writeFile(configPath, JSON.stringify({
     remote: {enabled: true, port: 8470},
     respeaker: {
         enabled: true,
+        array: 'xvf3800',
         vendor_id: 0x2886,
         product_id: 0x001a,
         brightness: 64,

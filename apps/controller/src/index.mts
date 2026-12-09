@@ -9,10 +9,10 @@ import {logger} from './log.mjs'
 import {ProvisioningWatch, runProvisioning} from './provisioning.mjs'
 import {ControlModel, createState} from './state.mjs'
 import {SystemPower} from './system-power.mjs'
+import {createArrayDevice} from './voice/array-device.mjs'
 import {LedRenderer} from './voice/led-renderer.mjs'
 import {LvaClient} from './voice/lva-client.mjs'
 import {ReSpeakerController} from './voice/respeaker.mjs'
-import {Xvf3800Device} from './voice/xvf3800-device.mjs'
 
 const log = logger('main')
 
@@ -35,10 +35,7 @@ if (provisioning.status()) {
         watch: provisioning,
         ring: config.respeaker?.enabled
             ? new LedRenderer({
-                device: new Xvf3800Device({
-                    vendorId: Number(config.respeaker.vendor_id),
-                    productId: Number(config.respeaker.product_id),
-                }),
+                device: createArrayDevice(config.respeaker),
                 brightness: config.respeaker.brightness ?? 64,
             })
             : null,

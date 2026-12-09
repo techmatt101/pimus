@@ -41,9 +41,13 @@ own:
   WebSocket; `respeaker.mts` maps voice state to a ring face; `led-states.mts`
   is the compiled state-to-face map; `leds/` holds one `LedAnimation` class per
   file; `led-renderer.mts` draws the current face into frames and rewrites the
-  ring after a power cycle; `xvf3800-device.mts` is the XMOS vendor-control protocol and USB
-  transport; `mic-sensor.mts` levels the DSP's speech energy and direction
-  readouts. See [docs/xvf3800.md](../docs/xvf3800.md).
+  ring after a power cycle; `usb-control.mts` is the USB transport both
+  arrays' vendor requests share, `xvf3800-device.mts` the XVF3800's protocol
+  and `lite-device.mts` the ReSpeaker Lite custom firmware's (one LED, a
+  voice detector), chosen by `array-device.mts` from the configured array;
+  `mic-sensor.mts` levels the DSP's speech energy and direction
+  readouts. See [docs/xvf3800.md](../docs/xvf3800.md) and
+  [docs/respeaker-lite.md](../docs/respeaker-lite.md).
 - `streamdeck/` — the deck addon, entered only through `control-surface.mts`:
   `layout.mts` (the compiled pages, composed from one module per `HOME`
   feature under `features/`), `grid.mts`, `deck.mts` (discovery, reconnects,

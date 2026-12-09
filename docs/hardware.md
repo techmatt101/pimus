@@ -66,19 +66,20 @@ detection, and only one unit in the fleet even has one.
 `respeaker_board` in each unit's `host_vars` names the array, with no shared
 default, because the two need different capture channels and offer the Pi
 different things. The ring follows the choice: `respeaker_led_enabled` is on
-for an XVF3800 and off for a Lite, and preflight refuses it turned on for an
-array with no LED the Pi can drive.
+for an XVF3800 and off for a Lite, whose one LED the Pi can light only when
+the board runs the [custom firmware](respeaker-lite.md#the-custom-firmware).
 
 | `respeaker_board` | Array | Microphones | ASR channel | LED ring and listening ripples | `xvf_host` tuning | USB id |
 | --- | --- | --- | --- | --- | --- | --- |
 | `xvf3800` | ReSpeaker XVF3800 USB 4-Mic Array | 4, 360° beamforming | 1 | ✅ 12 LEDs, direction of arrival | ✅ | `2886:001a` |
-| `lite` | ReSpeaker Lite | 2, directional | 0 | ❌ nothing host-driven | ❌ no USB control | `2886:0019` |
+| `lite` | ReSpeaker Lite | 2, directional | 0 | ❌ no ring; one LED on the custom firmware | ❌ readouts only, on the custom firmware | `2886:0019` |
 
 Both are USB audio devices with an XMOS DSP that cancels the amp's own output
 against the reference the audio manager plays back into them, so the voice
 path, the ducking, and the deck behave the same on either. What a Lite unit
-loses is the ring — voice-state feedback becomes the deck's job — and any way
-to read or tune the DSP from the Pi. The device match, capture channel, USB
+loses is the ring — voice-state feedback becomes the deck's job, with one LED
+beside it on the custom firmware — and `make tune`'s way of measuring and
+setting the DSP from the Pi. The device match, capture channel, USB
 ids, and doctor check all follow from the row in
 [`boards.yml`](../ansible/roles/smartamp/vars/boards.yml); the two guides are
 [XVF3800](xvf3800.md) and [ReSpeaker Lite](respeaker-lite.md).

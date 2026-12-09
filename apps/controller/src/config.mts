@@ -88,6 +88,12 @@ function validateControllerConfig(value: unknown): asserts value is ControllerCo
         throw new Error('audio_socket must be defined')
     }
 
+    if (isRecord(value.respeaker) && value.respeaker.enabled) {
+        if (value.respeaker.array !== 'xvf3800' && value.respeaker.array !== 'lite') {
+            throw new Error('respeaker.array must be "xvf3800" or "lite"')
+        }
+    }
+
     if (isRecord(value.home_assistant) && value.home_assistant.enabled) {
         const {url, token} = value.home_assistant
         if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {

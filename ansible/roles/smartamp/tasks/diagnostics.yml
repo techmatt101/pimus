@@ -34,6 +34,25 @@
     group: root
     mode: "0755"
 
+# The Lite's custom firmware answers vendor control requests that xvf_host
+# cannot send, so the doctor's readouts of its canceller have their own
+# reader. It goes with the array, and is harmless on Seeed's firmware, which
+# refuses the requests and is reported as such.
+- name: Install the ReSpeaker Lite control reader
+  ansible.builtin.copy:
+    src: smartamp_lite_control.py
+    dest: "{{ smartamp_app_dir }}/smartamp_lite_control.py"
+    owner: root
+    group: root
+    mode: "0755"
+  when: respeaker_board == 'lite'
+
+- name: Remove the ReSpeaker Lite control reader from a unit with another array
+  ansible.builtin.file:
+    path: "{{ smartamp_app_dir }}/smartamp_lite_control.py"
+    state: absent
+  when: respeaker_board != 'lite'
+
 # The deck's firmware version is a HID feature report, which nothing in the
 # shell can ask for; this reads it for the doctor and for provisioning's
 # firmware check (firmware.yml). It goes with the deck: a unit without one has

@@ -45,9 +45,12 @@
     respeaker_fix: >-
       {{ 'run "make firmware LIMIT=' ~ inventory_hostname ~ '"'
          ~ (', then "make tune LIMIT=' ~ inventory_hostname ~ '"' if (smartamp_respeaker_caps.host_control | bool) else '') }}
+    # A unit that has switched its array's check off (respeaker_firmware_check)
+    # is read and not compared.
     respeaker_finding: >-
       {{
-        (smartamp_respeaker_caps.label ~ ' firmware could not be read (asleep or unplugged?); pinned at ' ~ respeaker_firmware_version)
+        '' if not (respeaker_firmware_check | bool)
+        else (smartamp_respeaker_caps.label ~ ' firmware could not be read (asleep or unplugged?); pinned at ' ~ respeaker_firmware_version)
           if (smartamp_respeaker_firmware_read.rc | default(1)) != 0 or not respeaker_running
         else '' if respeaker_running == (respeaker_firmware_version | string)
         else (smartamp_respeaker_caps.label ~ ' firmware is ' ~ respeaker_running ~ ' but inventory pins ' ~ respeaker_firmware_version
