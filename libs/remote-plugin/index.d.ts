@@ -1,9 +1,16 @@
+export interface StatusRow {
+    label: string
+    detail: string
+    color: string
+}
+
 export interface Face {
     label: string
     icon?: string
     color?: string
     status?: string
     demo?: boolean
+    rows?: readonly StatusRow[]
 }
 
 export type Press = () => void | Promise<void>
@@ -12,6 +19,7 @@ export type Page = (PageTile | null)[]
 
 export interface PluginContext {
     options: Record<string, unknown>
+    readData(): Promise<unknown[]>
     setFace(patch: Partial<Face>): void
     showPage(tiles: Page): void
     showHome(): void

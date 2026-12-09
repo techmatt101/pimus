@@ -1,8 +1,8 @@
 # Pimus Remote
 
 Pimus Remote runs in the Windows system tray or the macOS menu bar. Its menu
-shows the connection status and opens the local YAML file or plugins folder.
-Use **Reload configuration** after editing either. Invalid changes leave the
+shows the connection status and opens settings, profiles or the plugins folder.
+Use **Reload configuration** after editing files. Invalid changes leave the
 last valid layout active and show the error in the menu.
 
 ## Setup
@@ -22,19 +22,31 @@ the data cable with VBUS isolated on a Pi 4B. Start the app and open **Remote**
 on the deck. The app finds the USB serial interface automatically. Only the
 computer attached to the Pi can supply faces and receive presses in USB mode.
 
-## Configuration and plugins
+## Profiles and plugins
 
-The app creates [config.yml](examples/config.yml) and the example plugins on
-first run. Set `layout: work` or `layout: gaming` on each computer, then edit
-that layout. The list fills the six available slots in reading order. Use
-`null` to leave a slot empty. A tile needs a `label` and can have an `icon`
-(text or a symbol) and a hex `color`. Add `url` for a shortcut or `plugin`
-for a dynamic tile. A URL opens in your default browser unless you set
-`browser: chrome`.
+Choose **Profiles** from the tray menu to switch immediately. The selected
+profile is marked in the menu. Set `startup_profile` in
+[settings.yml](examples/settings.yml) to choose the profile for the next launch.
+The tray switch applies for the current run.
+
+Each `.yml` file in **Open profiles folder** defines one profile. The file
+name identifies it and an optional `label` is what appears in the tray.
+See the [Work](examples/profiles/work.yml) and [Gaming](examples/profiles/gaming.yml)
+profiles. Their `tiles` lists fill up to six slots in reading order. Use
+`null` for an empty slot. A tile needs a `label` and can have an `icon` and a hex
+`color`. Add `url` for a shortcut or `plugin` for a dynamic tile. A URL uses
+your default browser unless you set `browser: chrome`.
+
+On first launch, the app creates settings and the example profiles. It imports
+layouts and the selected startup profile from an existing `config.yml` and
+keeps that original file.
 
 Use `@pimus/remote-plugin` to write plugins and build them into standalone
 files. The [plugin guide](../../docs/remote-plugins.md) covers installation, the
 API and examples for a counter, stopwatch, submenu and JSON status tile.
+
+For plugins built in this repository, point `plugins_dir` at the
+[plugins workspace output](../../plugins/README.md).
 
 ## Try it without hardware
 

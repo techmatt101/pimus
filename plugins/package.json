@@ -1,0 +1,13 @@
+{
+    "name": "pimus-plugins",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
+        "dev": "pnpm run build && pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js --watch",
+        "test": "pnpm run build && node --test ai-agents/*.test.mjs"
+    },
+    "devDependencies": {
+        "@pimus/remote-plugin": "workspace:*"
+    }
+}

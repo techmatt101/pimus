@@ -2521,12 +2521,16 @@ dependencies = [
 name = "pimus-remote"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "open",
  "serde",
+ "serde_json",
  "serialport",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,11 +1,13 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_SLOT_COUNT, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
 import {configuration, Deck, pluginLoader, tileImage} from './deck.mjs'
+import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
 import {Usb} from './usb.mjs'
 
 let revision = 0
 let deck: Deck | undefined
 let layout = ''
+let activeProfile: string | undefined
 let connection = 'Starting…'
 let configError = ''
 let sandbox = false
@@ -49,11 +51,26 @@ function publishPage(): void {
     usb.send({type: 'page', revision, tiles})
 }
 
-async function reload(): Promise<void> {
-    const files = await invoke<{yaml: string; plugins: [string, string][]}>('read_config')
-    const config = configuration(files.yaml)
+async function readProfiles(): Promise<Exclude<ConfigFiles, {legacy: string}>> {
+    let files = await invoke<ConfigFiles>('read_config')
+    if ('legacy' in files) {
+        await invoke('initialize_profiles', migrateLegacy(files.legacy))
+        files = await invoke<ConfigFiles>('read_config')
+    }
+    if ('legacy' in files) throw new Error('Could not migrate config.yml to profiles.')
+    return files
+}
+
+async function reload(requested?: string): Promise<void> {
+    const {settings: yaml, profiles} = await readProfiles()
+    const prefs = settings(yaml)
+    const [id, source] = selectProfile(profiles, prefs.startupProfile, activeProfile, requested)
+    const config = configuration(id, source)
+    const choices = profileChoices(profiles)
+    const plugins = await invoke<[string, string][]>('read_plugins', {pluginsDir: prefs.pluginsDir})
     let next: Deck | undefined
-    next = await Deck.create(config, pluginLoader(files.plugins), {
+    next = await Deck.create(config, pluginLoader(plugins), {
+        readData: (plugin) => invoke<unknown[]>('read_plugin_data', {plugin}),
         update(slot) {
             if (!next || next !== deck) return
             if (slot === undefined) publishPage()
@@ -70,19 +87,22 @@ async function reload(): Promise<void> {
     })
     deck?.dispose()
     deck = next
-    layout = config.name
+    activeProfile = id
+    layout = choices.find((choice) => choice.id === id)?.label ?? id
     configError = ''
     publishPage()
     updateStatus()
+    await invoke('tray_profiles', {profiles: choices, active: id})
 }
 
-function queueReload(): void {
-    reloads = reloads.then(reload).catch(showError)
+function queueReload(profile?: string): void {
+    reloads = reloads.then(() => reload(profile)).catch(showError)
 }
 
 const events = new Channel<string>()
 events.onmessage = (action) => {
     if (action === 'reload') queueReload()
+    else if (action.startsWith('profile:')) queueReload(action.slice('profile:'.length))
     else if (action === 'usb' || action === 'playground') {
         sandbox = action === 'playground'
         void usb.configure(sandbox)

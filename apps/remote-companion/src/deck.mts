@@ -2,6 +2,8 @@ import {parse} from 'yaml'
 import type {Face, Page, PageTile, Plugin, PluginContext, PluginInstance} from '@pimus/remote-plugin'
 import {REMOTE_SLOT_COUNT} from '../../controller/src/remote/usb-protocol.mjs'
 
+import {record} from './profiles.mjs'
+
 type LoadPlugin = (name: string) => Promise<Plugin>
 
 interface TileConfig extends Face {
@@ -12,21 +14,15 @@ interface TileConfig extends Face {
 }
 
 export interface Configuration {
-    name: string
     tiles: (TileConfig | null)[]
 }
 
-export function configuration(yaml: string): Configuration {
+export function configuration(name: string, yaml: string): Configuration {
     const raw: unknown = parse(yaml)
-    if (!record(raw) || typeof raw.layout !== 'string' || !record(raw.layouts) ||
-        !Object.hasOwn(raw.layouts, raw.layout)) {
-        throw new Error('Choose a layout defined under layouts in config.yml.')
+    if (!record(raw) || !Array.isArray(raw.tiles) || raw.tiles.length > REMOTE_SLOT_COUNT) {
+        throw new Error(`Profile ${name}.yml needs a list of up to six tiles.`)
     }
-    const layout = raw.layouts[raw.layout]
-    if (!Array.isArray(layout) || layout.length > REMOTE_SLOT_COUNT) {
-        throw new Error(`The ${raw.layout} layout must contain up to six tiles.`)
-    }
-    return {name: raw.layout, tiles: layout.map((tile: unknown, index) => tileConfig(tile, index))}
+    return {tiles: raw.tiles.map((tile: unknown, index) => tileConfig(tile, index))}
 }
 
 function tileConfig(raw: unknown, index: number): TileConfig | null {
@@ -44,10 +40,6 @@ function tileConfig(raw: unknown, index: number): TileConfig | null {
         throw new Error(`Check the options for tile ${index + 1} (${label}).`)
     }
     return {label, icon, color, url, browser, plugin, options}
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function pluginLoader(sources: [string, string][]): LoadPlugin {
@@ -81,6 +73,7 @@ async function loadModule(name: string, source: string): Promise<Plugin> {
 interface DeckOptions {
     update: (slot?: number) => void
     openUrl: PluginContext['openUrl']
+    readData?: (plugin: string) => Promise<unknown[]>
     onError: (error: unknown) => void
 }
 
@@ -141,6 +134,7 @@ export class Deck {
         const activate = await load(plugin)
         const instance = activate({
             options: options ?? {},
+            readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
             setFace: (patch) => {
                 if (this.#disposed) return
                 Object.assign(tile, patch)
@@ -167,17 +161,21 @@ export function tileImage(face: Face): string {
     canvas.width = canvas.height = 120
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Could not render the tile.')
-    ctx.fillStyle = face.color ?? '#38455e'
+    ctx.fillStyle = face.color ?? (face.rows ? '#18202b' : '#38455e')
     ctx.fillRect(0, 0, 120, 120)
     const shade = ctx.createLinearGradient(0, 0, 0, 120)
     shade.addColorStop(0, 'rgba(0,0,0,0)')
     shade.addColorStop(1, 'rgba(0,0,0,.52)')
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, 120, 120)
+    if (face.rows) {
+        drawStatusRows(ctx, face.label, face.rows, face.status)
+        return canvas.toDataURL('image/png')
+    }
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'center'
     ctx.font = '600 34px system-ui'
-    ctx.fillText(face.icon ?? '•', 60, face.status ? 64 : 71)
+    ctx.fillText(face.icon ?? '•', 60, face.status ? 64 : 71, 108)
     ctx.font = 'bold 16px system-ui'
     ctx.fillText(face.label, 60, face.status ? 86 : 98, 108)
     if (face.status) {
@@ -192,4 +190,66 @@ export function tileImage(face: Face): string {
         ctx.fillText('DEMO', 97, 16)
     }
     return canvas.toDataURL('image/png')
+}
+
+function drawStatusRows(
+    ctx: CanvasRenderingContext2D,
+    title: string,
+    entries: NonNullable<Face['rows']>,
+    empty?: string,
+): void {
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#edf1f8'
+    ctx.font = '700 12px system-ui'
+    drawFittedText(ctx, title, 8, 12, 104)
+    ctx.fillStyle = '#ffffff28'
+    ctx.fillRect(8, 22, 104, 1)
+
+    const rows = entries.slice(0, 3)
+    if (!rows.length) {
+        ctx.fillStyle = '#bbc7d8'
+        ctx.font = '600 13px system-ui'
+        drawFittedText(ctx, empty ?? 'No activity', 8, 64, 104)
+        return
+    }
+
+    const compact = rows.length === 3
+    const rowHeight = compact ? 26 : 40
+    for (const [index, row] of rows.entries()) {
+        const top = 24 + rowHeight * index + (compact ? 0 : 5)
+        ctx.fillStyle = row.color
+        ctx.fillRect(8, top + 4, 3, compact ? 17 : 23)
+        ctx.fillStyle = '#f5f7fc'
+        ctx.font = `700 ${compact ? 11 : 13}px system-ui`
+        drawFittedText(ctx, row.label, 15, top + 7, 97)
+        ctx.fillStyle = '#bbc7d8'
+        ctx.font = `600 ${compact ? 9 : 11}px system-ui`
+        drawFittedText(ctx, row.detail, 15, top + (compact ? 19 : 23), 97)
+    }
+
+    const hidden = entries.length - rows.length
+    if (hidden > 0) {
+        ctx.fillStyle = '#bbc7d8'
+        ctx.font = '700 10px system-ui'
+        ctx.textAlign = 'right'
+        ctx.fillText(`+${hidden} more`, 112, 111)
+    }
+}
+
+function drawFittedText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    width: number,
+): void {
+    if (ctx.measureText(text).width <= width) {
+        ctx.fillText(text, x, y)
+        return
+    }
+    const characters = [...text].slice(0, 32)
+    while (ctx.measureText(`${characters.join('')}…`).width > width && characters.length) {
+        characters.pop()
+    }
+    ctx.fillText(`${characters.join('')}…`, x, y)
 }

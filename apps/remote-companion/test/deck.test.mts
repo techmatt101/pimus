@@ -4,19 +4,50 @@ import test from 'node:test'
 
 import cycle from '../examples/plugins/cycle.js'
 import steam from '../examples/plugins/steam.js'
-import {configuration, Deck} from '../src/deck.mts'
+import {configuration, Deck, tileImage} from '../src/deck.mts'
+import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/profiles.mts'
 
-const yaml = readFileSync('examples/config.yml', 'utf8')
+const work = readFileSync('examples/profiles/work.yml', 'utf8')
+const gaming = readFileSync('examples/profiles/gaming.yml', 'utf8')
 const plugins = {cycle, steam}
 
-test('YAML selects the local layout and rejects malformed tiles', () => {
-    assert.equal(configuration(yaml).tiles[0]?.label, 'CI')
-    assert.equal(configuration(yaml.replace('layout: work', 'layout: gaming')).tiles[0]?.label, 'Chrome')
-    assert.throws(() => configuration('layout: work\nlayouts: {work: [{plugin: cycle}]}'), /needs a label/)
+test('separate profiles load and malformed tiles are rejected', () => {
+    assert.equal(configuration('work', work).tiles[0]?.label, 'CI')
+    assert.equal(configuration('gaming', gaming).tiles[0]?.label, 'Chrome')
+    assert.throws(() => configuration('work', 'tiles: [{plugin: cycle}]'), /needs a label/)
+})
+
+test('the tray can switch profiles without changing the next startup choice', () => {
+    const profiles = [['work', work], ['gaming', gaming]] as [string, string][]
+    const startup = settings('startup_profile: work').startupProfile
+    const [active] = selectProfile(profiles, startup)
+    assert.equal(active, 'work')
+    const [switched] = selectProfile(profiles, startup, active, 'gaming')
+    assert.equal(switched, 'gaming')
+    assert.equal(selectProfile(profiles, startup, switched)[0], 'gaming')
+    assert.equal(selectProfile(profiles, startup)[0], 'work')
+})
+
+test('legacy migration preserves startup choice, plugin path and tiles', () => {
+    const legacy = [
+        'layout: Gaming Night',
+        'plugins_dir: /tmp/plugins',
+        'layouts:',
+        '  work: [{label: CI, plugin: cycle}]',
+        '  Gaming Night: [{label: Steam, plugin: steam}]',
+    ].join('\n')
+    const migrated = migrateLegacy(legacy)
+    assert.deepEqual(settings(migrated.settings), {startupProfile: 'gaming-night', pluginsDir: '/tmp/plugins'})
+    assert.deepEqual(profileChoices(migrated.profiles), [
+        {id: 'work', label: 'Work'},
+        {id: 'gaming-night', label: 'Gaming Night'},
+    ])
+    const [id, yaml] = migrated.profiles[1] ?? []
+    assert.equal(configuration(id, yaml).tiles[0]?.plugin, 'steam')
 })
 
 test('plugins publish faces, handle presses and open subpages', async () => {
-    const config = configuration(yaml.replace('layout: work', 'layout: gaming'))
+    const config = configuration('gaming', gaming)
     const updates: (number | string | undefined)[] = []
     const deck = await Deck.create(config, async (name) => plugins[name], {
         update: (slot) => updates.push(slot),
@@ -44,7 +75,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
 test('disposing a layout stops the old plugin lifecycle and face updates', async () => {
     let update = () => {}
     let stopped = false
-    const deck = await Deck.create({name: 'test', tiles: [{label: 'Clock', plugin: 'test'}]}, async () => ({setFace}) => {
+    const deck = await Deck.create({tiles: [{label: 'Clock', plugin: 'test'}]}, async () => ({setFace}) => {
         update = () => setFace({status: 'tick'})
         return {dispose: () => { stopped = true }}
     }, {update() {}, async openUrl() {}, onError(error) { throw error }})
@@ -52,4 +83,33 @@ test('disposing a layout stops the old plugin lifecycle and face updates', async
     update()
     assert.equal(stopped, true)
     assert.equal(deck.face(0)?.status, undefined)
+})
+
+
+test('status-list faces show three rows and count the remaining entries', () => {
+    const text: string[] = []
+    const context = {
+        createLinearGradient: () => ({addColorStop() {}}),
+        fillRect() {},
+        measureText: () => ({width: 10}),
+        fillText: (content: string) => text.push(content),
+    }
+    const canvas = {getContext: () => context, toDataURL: () => 'data:image/png;base64,PNG'}
+    const original = globalThis.document
+    Object.defineProperty(globalThis, 'document', {configurable: true, value: {createElement: () => canvas}})
+    try {
+        tileImage({
+            label: 'AI Agents',
+            rows: ['One', 'Two', 'Three', 'Four', 'Five'].map((label) => ({
+                label, detail: 'Claude · Working', color: '#fd9865',
+            })),
+        })
+        assert.deepEqual(text, [
+            'AI Agents', 'One', 'Claude · Working', 'Two', 'Claude · Working',
+            'Three', 'Claude · Working', '+2 more',
+        ])
+    } finally {
+        if (original === undefined) Reflect.deleteProperty(globalThis, 'document')
+        else Object.defineProperty(globalThis, 'document', {configurable: true, value: original})
+    }
 })

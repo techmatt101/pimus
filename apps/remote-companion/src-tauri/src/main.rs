@@ -1,18 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
 mod config;
 mod usb;
 
 use std::sync::Mutex;
 use tauri::{
     ipc::Channel,
-    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
     AppHandle, Manager, State,
 };
 
 struct Tray {
     status: MenuItem<tauri::Wry>,
+    profiles: Submenu<tauri::Wry>,
     playground: CheckMenuItem<tauri::Wry>,
     events: Mutex<Option<Channel<String>>>,
 }
@@ -30,6 +32,44 @@ fn tray_status(tray: State<'_, Tray>, status: String) -> Result<(), String> {
     tray.status
         .set_text(status)
         .map_err(|error| error.to_string())
+}
+
+#[derive(serde::Deserialize)]
+struct ProfileChoice {
+    id: String,
+    label: String,
+}
+
+#[tauri::command]
+fn tray_profiles(
+    app: AppHandle,
+    tray: State<'_, Tray>,
+    profiles: Vec<ProfileChoice>,
+    active: String,
+) -> tauri::Result<()> {
+    let mut items = Vec::new();
+    for profile in profiles {
+        let label = if profile.id == active {
+            format!("✓ {}", profile.label)
+        } else {
+            profile.label
+        };
+        items.push(MenuItem::with_id(
+            &app,
+            format!("profile:{}", profile.id),
+            label.replace('&', "&&"),
+            true,
+            None::<&str>,
+        )?);
+    }
+    for item in tray.profiles.items()? {
+        tray.profiles.remove(&item)?;
+    }
+    for item in items {
+        tray.profiles.append(&item)?;
+    }
+    tray.profiles.set_enabled(true)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -79,16 +119,16 @@ fn open_chrome(_url: &str) -> Result<(), String> {
 fn on_menu(app: &AppHandle, event: tauri::menu::MenuEvent) {
     let tray = app.state::<Tray>();
     match event.id.as_ref() {
-        "config" | "plugins" => {
-            if let Err(error) = config::open(app, event.id.as_ref() == "plugins") {
+        "settings" | "profiles" | "plugins" => {
+            if let Err(error) = config::open(app, event.id.as_ref()) {
                 let _ = tray.status.set_text(error);
             }
         }
-        "reload" | "playground" => {
+        action if action.starts_with("profile:") || matches!(action, "reload" | "playground") => {
             if let Ok(events) = tray.events.lock() {
                 if let Some(events) = events.as_ref() {
-                    let action = if event.id.as_ref() == "reload" {
-                        "reload"
+                    let action = if action != "playground" {
+                        action
                     } else if tray.playground.is_checked().unwrap_or(false) {
                         let _ = open::that_detached("http://127.0.0.1:8787/");
                         "playground"
@@ -108,13 +148,19 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .manage(usb::Connection::default())
+        .manage(config::PluginDirectory::default())
+        .manage(agents::AgentSessions::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let status =
                 MenuItem::with_id(app, "status", "Starting Pimus Remote…", false, None::<&str>)?;
-            let config = MenuItem::with_id(app, "config", "Open config.yml", true, None::<&str>)?;
+            let profiles = Submenu::with_id(app, "switch-profile", "Profiles", false)?;
+            let settings =
+                MenuItem::with_id(app, "settings", "Open settings.yml", true, None::<&str>)?;
+            let open_profiles =
+                MenuItem::with_id(app, "profiles", "Open profiles folder", true, None::<&str>)?;
             let plugins =
                 MenuItem::with_id(app, "plugins", "Open plugins folder", true, None::<&str>)?;
             let reload =
@@ -133,8 +179,10 @@ fn main() {
                 app,
                 &[
                     &status,
+                    &profiles,
                     &separator,
-                    &config,
+                    &settings,
+                    &open_profiles,
                     &plugins,
                     &reload,
                     &playground,
@@ -143,12 +191,16 @@ fn main() {
             )?;
             app.manage(Tray {
                 status,
+                profiles,
                 playground,
                 events: Mutex::new(None),
             });
-            TrayIconBuilder::new()
-                .icon(app.default_window_icon().expect("bundled app icon").clone())
-                .tooltip("Pimus Remote")
+            let tray = TrayIconBuilder::new();
+            #[cfg(target_os = "macos")]
+            let tray = tray.icon_templated(tauri::include_image!("./icons/tray-template.png"));
+            #[cfg(not(target_os = "macos"))]
+            let tray = tray.icon(app.default_window_icon().expect("bundled app icon").clone());
+            tray.tooltip("Pimus Remote")
                 .menu(&menu)
                 .show_menu_on_left_click(true)
                 .on_menu_event(on_menu)
@@ -161,8 +213,12 @@ fn main() {
             usb::disconnect,
             usb::send,
             config::read_config,
+            config::initialize_profiles,
+            config::read_plugins,
+            config::read_plugin_data,
             register_tray,
             tray_status,
+            tray_profiles,
             open_url
         ])
         .run(tauri::generate_context!())

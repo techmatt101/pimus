@@ -2,7 +2,7 @@
 
 Plugins run in the Pimus Remote companion on your computer. A tile can
 show changing state, respond to a press, or replace your layout with a submenu.
-Choose which plugins run and configure them in your local `config.yml`.
+Choose which plugins run and configure them in the YAML files under **Open profiles folder**.
 
 ## Write your first plugin
 
@@ -35,7 +35,7 @@ into `dist/counter.js`. The build accepts JavaScript and TypeScript. Add
 
 Copy the resulting `.js` file into **Open plugins folder** in the Pimus Remote
 tray menu. Use letters, digits, hyphens or underscores in the filename. Add this
-entry to the active layout in **Open config.yml**, then choose
+entry to the active profile's `tiles` list in **Open profiles folder**, then choose
 **Reload configuration**.
 
 ```yaml
@@ -46,8 +46,7 @@ entry to the active layout in **Open config.yml**, then choose
 ```
 
 Open **Remote** and press the counter. It starts at **0** and increments on
-each press. The top-level `layout` selects a list under `layouts`. Each list
-holds up to six tiles in reading order. Use `null` for an empty slot. A plugin
+each press. The profile's `tiles` list holds up to six tiles in reading order. Use `null` for an empty slot. A plugin
 tile needs a `label` and a `plugin` name without the `.js` extension. For a
 simple website shortcut, use a `url` tile.
 
@@ -59,6 +58,7 @@ that function so two tiles can use the same plugin independently.
 
 | Helper | Behaviour |
 | --- | --- |
+| `readData()` | Read local JSON records from `plugin-data/<plugin-name>/` in the companion configuration directory. Returns a promise for an array. The AI Agents tile receives the companion’s local Claude and Codex session summaries. |
 | `options` | The tile's YAML `options` mapping, or an empty object. Validate any options your plugin requires. |
 | `setFace(patch)` | Update the tile. Fields omitted from the patch keep their current values. If a submenu is open, the update appears on return to the main layout. |
 | `onPress(handler)` | Register a callback for key presses. Return a promise for asynchronous actions so the companion can report failures. |
@@ -71,7 +71,10 @@ that function so two tiles can use the same plugin independently.
 
 A face has a `label` and can have an `icon` (a text symbol), a hex background
 `color`, a `status` line and a `demo` flag that adds a **DEMO** badge. Keep the
-text short enough to read on a 120 × 120 key.
+text short enough to read on a 120 × 120 key. For a compact status list, pass
+`rows` with a `label`, `detail`, and accent `color` for each row. The renderer
+draws the first three rows and counts the rest as **+N more**. Pass an empty
+array to show the tile's `status` as an empty-state message.
 
 Existing standalone JavaScript plugins can still export a plain default
 function that receives `options`, `setFace`, `showPage`, `showHome` and

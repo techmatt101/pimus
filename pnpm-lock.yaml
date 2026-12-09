@@ -72,6 +72,12 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
 
+  plugins:
+    devDependencies:
+      '@pimus/remote-plugin':
+        specifier: workspace:*
+        version: link:../libs/remote-plugin
+
   tools/playground:
     dependencies:
       '@elgato-stream-deck/node':

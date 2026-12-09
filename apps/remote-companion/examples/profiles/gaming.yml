@@ -1,0 +1,23 @@
+label: Gaming
+tiles:
+  - label: Chrome
+    icon: ◎
+    color: '#28534c'
+    url: https://www.google.com/
+    browser: chrome
+  - plugin: steam
+    label: Steam
+    icon: ◈
+    color: '#31445e'
+  - plugin: cycle
+    label: Discord Mute
+    icon: ♪
+    color: '#494675'
+    options:
+      states: [Unmuted, Muted]
+  - plugin: cycle
+    label: Hue Sync
+    icon: ☼
+    color: '#5f3e65'
+    options:
+      states: [Sync off, Sync on]

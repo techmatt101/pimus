@@ -30,7 +30,7 @@ npx pimus-plugin build counter.mts
 ```
 
 Copy `dist/counter.js` into the directory opened by **Open plugins folder** in
-Pimus Remote. Add the tile to your active layout in `config.yml`, then choose
+Pimus Remote. Add the tile to your active profile's `tiles` list, then choose
 **Reload configuration**.
 
 ```yaml
