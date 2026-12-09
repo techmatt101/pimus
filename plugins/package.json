@@ -3,13 +3,16 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "pnpm run build:agents && pnpm run build:slack",
+        "build": "pnpm run build:agents && pnpm run build:slack && pnpm run build:steam",
         "build:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
         "build:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js",
+        "build:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js",
         "dev": "pnpm run --parallel \"/^watch:/\"",
         "watch:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js --watch",
         "watch:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js --watch",
-        "test": "pnpm run build && node --test ai-agents/*.test.mjs slack/*.test.mjs"
+        "watch:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js --watch",
+        "steam:sync": "node steam/sync.mjs",
+        "test": "pnpm run build && node --test ai-agents/*.test.mjs slack/*.test.mjs steam/*.test.mjs"
     },
     "devDependencies": {
         "@pimus/remote-plugin": "workspace:*"

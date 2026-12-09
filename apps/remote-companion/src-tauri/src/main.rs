@@ -74,13 +74,29 @@ fn tray_profiles(
 
 #[tauri::command]
 fn open_url(url: String, chrome: bool) -> Result<(), String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("Enter an http:// or https:// address.".into());
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    if !web && (chrome || !steam_game_url(&url)) {
+        return Err("Enter a web address or a Steam game launch URL.".into());
     }
     if chrome {
         return open_chrome(&url);
     }
     open::that_detached(url).map_err(|error| error.to_string())
+}
+
+fn steam_game_url(url: &str) -> bool {
+    url.strip_prefix("steam://rungameid/").is_some_and(|id| {
+        id.bytes().all(|byte| byte.is_ascii_digit()) && id.parse::<u32>().is_ok_and(|id| id > 0)
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn steam_launch_only_accepts_a_numeric_app_id() {
+    assert!(steam_game_url("steam://rungameid/427520"));
+    assert!(!steam_game_url("steam://rungameid/0"));
+    assert!(!steam_game_url("steam://rungameid/427520?arg=value"));
+    assert!(!steam_game_url("steam://install/427520"));
 }
 
 #[cfg(target_os = "macos")]

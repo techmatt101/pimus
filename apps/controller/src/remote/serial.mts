@@ -48,6 +48,10 @@ export class RemoteSerial implements RemoteTileFeed {
         this.#session.press(slot)
     }
 
+    back(): boolean {
+        return this.#session.back()
+    }
+
     #connect(): void {
         execFile('/usr/bin/stty', ['-F', DEVICE, 'raw', '-echo', '-hupcl', 'clocal', '115200'], {timeout: 2000}, (error) => {
             try {

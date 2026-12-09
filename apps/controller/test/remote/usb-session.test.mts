@@ -5,6 +5,7 @@ import {createCanvas} from '@napi-rs/canvas'
 
 import {USB_REMOTE_TIMEOUT_MS, USB_REMOTE_VERSION, type UsbRemoteReply} from '../../src/remote/usb-protocol.mjs'
 import {UsbRemoteSession} from '../../src/remote/usb-session.mjs'
+import {BackTile} from '../../src/streamdeck/tiles/back-tile.mjs'
 
 const face = {image: createCanvas(120, 120).toBuffer('image/png').toString('base64')}
 const page = {type: 'page', revision: 1, tiles: [face, null, null, null, null, null]}
@@ -72,4 +73,31 @@ test('heartbeat expiry and a new host clear faces and invalidate older updates',
     await once(events, 'protocol-error')
     assert.deepEqual(replies.pop(), {type: 'error', code: 'message'})
     assert.equal(session.tile(0), undefined)
+})
+
+test('Back targets the displayed nested page and falls through on Remote home or disconnect', {timeout: 2000}, async () => {
+    const {session, replies, send, hello, events} = connect()
+    const opened: string[] = []
+    const back = new BackTile('HOME', () => session.back(), 'BACK')
+    back.mount({openPage: (name) => opened.push(name), invalidate() {}})
+    send(hello)
+    send(page)
+    await once(events, 'change')
+    back.press()
+    assert.deepEqual(opened, ['HOME'])
+
+    send({...page, revision: 2, nested: true})
+    await once(events, 'change')
+    back.press()
+    assert.deepEqual(replies.pop(), {type: 'back', revision: 2})
+    assert.deepEqual(opened, ['HOME'])
+
+    send({...page, revision: 3})
+    await once(events, 'change')
+    back.press()
+    send({...page, revision: 4, nested: true})
+    await once(events, 'change')
+    session.reset()
+    back.press()
+    assert.deepEqual(opened, ['HOME', 'HOME', 'HOME'])
 })

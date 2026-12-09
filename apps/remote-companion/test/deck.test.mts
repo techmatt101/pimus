@@ -85,6 +85,28 @@ test('disposing a layout stops the old plugin lifecycle and face updates', async
     assert.equal(deck.face(0)?.status, undefined)
 })
 
+test('Back pops one Remote page and showPage replaces the current subpage', async () => {
+    const deck = await Deck.create({tiles: [{label: 'Steam', plugin: 'test'}]}, async () => ({showPage, pushPage}) => ({
+        press: () => showPage([{label: 'Recent games', press: () => pushPage([{
+            label: 'More games', press: () => showPage([{label: 'Refreshed games'}]),
+        }])}]),
+    }), {update() {}, async openUrl() {}, onError(error) { throw error }})
+    assert.equal(deck.nested, false)
+    deck.press(0)
+    await Promise.resolve()
+    assert.equal(deck.face(0)?.label, 'Recent games')
+    deck.press(0)
+    await Promise.resolve()
+    deck.press(0)
+    await Promise.resolve()
+    assert.equal(deck.face(0)?.label, 'Refreshed games')
+    deck.back()
+    assert.equal(deck.nested, true)
+    assert.equal(deck.face(0)?.label, 'Recent games')
+    deck.back()
+    assert.equal(deck.nested, false)
+    assert.equal(deck.face(0)?.label, 'Steam')
+})
 
 test('status-list faces show three rows and count the remaining entries', () => {
     const text: string[] = []

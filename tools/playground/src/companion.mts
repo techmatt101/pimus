@@ -58,6 +58,10 @@ export class PlaygroundCompanion implements RemoteTileFeed {
         this.#feed()?.press(slot)
     }
 
+    back(): boolean {
+        return this.#feed()?.back?.() ?? false
+    }
+
     close(): void {
         this.#socket?.terminate()
         this.#server.close()

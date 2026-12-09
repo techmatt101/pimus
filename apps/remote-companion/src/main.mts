@@ -27,6 +27,9 @@ const usb = new Usb({
             deck?.press(slot)
         }
     },
+    back(pageRevision) {
+        if (revision === pageRevision) deck?.back()
+    },
 })
 
 function updateStatus(): void {
@@ -48,7 +51,7 @@ function render(slot: number): UsbTileFace | null {
 function publishPage(): void {
     revision++
     const tiles = Array.from({length: REMOTE_SLOT_COUNT}, (_, slot) => render(slot))
-    usb.send({type: 'page', revision, tiles})
+    usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false})
 }
 
 async function readProfiles(): Promise<Exclude<ConfigFiles, {legacy: string}>> {

@@ -185,6 +185,7 @@ export interface RemoteTileFeed {
     tile(slot: number): RemoteTileFace | undefined
 
     press(slot: number): void
+    back?(): boolean
 }
 
 export interface NotificationFeed {

@@ -1047,6 +1047,10 @@ keys and receives their presses. Layouts are saved on each computer, and the key
 clear when the connection drops. See [configuration](configuration.md#remote-tiles)
 to enable USB mode.
 
+In a Remote plugin submenu, the deck's **Back** key returns to the previous
+Remote page. From the profile's main Remote page, **Back** returns to the
+dashboard.
+
 ### LAN WebSocket clients
 
 With `remote_tiles_enabled` set, `remote_tiles_transport: lan`, and a `REMOTE_TILES_TOKEN` in the Pi's secrets

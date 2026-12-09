@@ -79,7 +79,7 @@ interface DeckOptions {
 
 export class Deck {
     readonly #home: Page = Array.from({length: REMOTE_SLOT_COUNT}, () => null)
-    #page: Page = this.#home
+    readonly #pages: Page[] = []
     #disposed = false
     #instances: PluginInstance[] = []
 
@@ -99,12 +99,30 @@ export class Deck {
     }
 
     face(slot: number): PageTile | null {
-        return this.#page[slot] ?? null
+        return (this.#pages.at(-1) ?? this.#home)[slot] ?? null
+    }
+
+    get nested(): boolean {
+        return this.#pages.length > 0
+    }
+
+    back(): void {
+        if (this.#disposed || !this.nested) return
+        this.#pages.pop()
+        this.options.update()
     }
 
     home(): void {
         if (this.#disposed) return
-        this.#page = this.#home
+        this.#pages.length = 0
+        this.options.update()
+    }
+
+    #show(tiles: Page, push: boolean): void {
+        if (this.#disposed) return
+        if (tiles.length > REMOTE_SLOT_COUNT) throw new Error('A page holds up to six tiles.')
+        if (push || !this.nested) this.#pages.push(tiles)
+        else this.#pages[this.#pages.length - 1] = tiles
         this.options.update()
     }
 
@@ -138,14 +156,10 @@ export class Deck {
             setFace: (patch) => {
                 if (this.#disposed) return
                 Object.assign(tile, patch)
-                if (this.#page === this.#home) this.options.update(slot)
+                if (!this.nested) this.options.update(slot)
             },
-            showPage: (tiles) => {
-                if (this.#disposed) return
-                if (tiles.length > REMOTE_SLOT_COUNT) throw new Error('A page holds up to six tiles.')
-                this.#page = tiles
-                this.options.update()
-            },
+            showPage: (tiles) => this.#show(tiles, false),
+            pushPage: (tiles) => this.#show(tiles, true),
             showHome: () => this.home(),
             openUrl: (address, chrome) => this.#disposed ? Promise.resolve() : this.options.openUrl(address, chrome),
         })

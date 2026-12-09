@@ -10,11 +10,12 @@ export interface UsbTileFace {
 export type UsbRemoteRequest =
     | {type: 'hello'; version: number}
     | {type: 'ping'}
-    | {type: 'page'; revision: number; tiles: (UsbTileFace | null)[]}
+    | {type: 'page'; revision: number; tiles: (UsbTileFace | null)[]; nested?: boolean}
     | {type: 'tile'; revision: number; slot: number; face: UsbTileFace | null}
 
 export type UsbRemoteReply =
     | {type: 'welcome'; version: number; slots: number}
     | {type: 'pong'}
     | {type: 'press'; revision: number; slot: number}
+    | {type: 'back'; revision: number}
     | {type: 'error'; code: 'version' | 'message'}

@@ -22,6 +22,7 @@ export interface PluginContext {
     readData(): Promise<unknown[]>
     setFace(patch: Partial<Face>): void
     showPage(tiles: Page): void
+    pushPage(tiles: Page): void
     showHome(): void
     openUrl(url: string, chrome?: boolean): Promise<void>
 }

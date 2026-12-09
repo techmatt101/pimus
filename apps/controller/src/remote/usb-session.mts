@@ -22,6 +22,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
     readonly #options: UsbRemoteSessionOptions
     #lastPing: number | null = null
     #revision = 0
+    #nested = false
     #tiles: (RemoteTileFace | undefined)[] = []
     #generation = 0
     #pending = 0
@@ -39,10 +40,17 @@ export class UsbRemoteSession implements RemoteTileFeed {
         if (this.#tiles[slot]) this.#options.send({type: 'press', slot, revision: this.#revision})
     }
 
+    back(): boolean {
+        if (!this.#nested) return false
+        this.#options.send({type: 'back', revision: this.#revision})
+        return true
+    }
+
     reset(): void {
         this.#generation++
         this.#lastPing = null
         this.#revision = 0
+        this.#nested = false
         if (this.#tiles.length) {
             this.#tiles = []
             this.#options.onChange()
@@ -103,6 +111,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             const tiles = await Promise.all(message.tiles.map(decodeFace))
             if (generation !== this.#generation) return
             this.#revision = revision
+            this.#nested = message.nested === true
             this.#tiles = tiles
             this.#options.onChange()
         } else if (message.type === 'tile' && revision === this.#revision) {

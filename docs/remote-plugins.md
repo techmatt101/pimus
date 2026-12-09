@@ -65,9 +65,10 @@ that function so two tiles can use the same plugin independently.
 | `every(ms, callback)` | Repeat a synchronous callback at the given interval. Returns a stop function. |
 | `pollJson(url, settings)` | Fetch JSON immediately and poll again after each request finishes. Pass `onData` and optionally `onError`, `intervalMs` and `timeoutMs`. Defaults are 30 seconds between requests and a 5-second timeout. Returns a stop function. |
 | `onDispose(cleanup)` | Run cleanup when the layout is replaced. The package already stops its own timers and aborts polling. Use this for resources you create. |
-| `showPage(tiles)` | Display up to six faces, with `null` for empty slots. Each face can include a `press()` callback. Add a Back tile with `press: showHome`. |
+| `showPage(tiles)` | Open the first subpage or replace the current subpage. A page holds up to six faces with optional `press()` callbacks. Use `null` for an empty slot. |
+| `pushPage(tiles)` | Open another level. The deck's Back key pops one level at a time. |
 | `showHome()` | Return to the configured Remote layout. |
-| `openUrl(url, chrome?)` | Open an HTTP or HTTPS URL. Pass `true` for Chrome. Returns a promise. In playground mode the tray reports the URL it would open. |
+| `openUrl(url, chrome?)` | Open an HTTP or HTTPS URL, or a Steam game launch URL (`steam://rungameid/<appid>`). Pass `true` for Chrome with a web URL. In playground mode the tray reports the URL it would open. |
 
 A face has a `label` and can have an `icon` (a text symbol), a hex background
 `color`, a `status` line and a `demo` flag that adds a **DEMO** badge. Keep the
@@ -77,7 +78,7 @@ draws the first three rows and counts the rest as **+N more**. Pass an empty
 array to show the tile's `status` as an empty-state message.
 
 Existing standalone JavaScript plugins can still export a plain default
-function that receives `options`, `setFace`, `showPage`, `showHome` and
+function that receives `options`, `setFace`, `showPage`, `pushPage`, `showHome` and
 `openUrl`, and returns optional `press()` and `dispose()` callbacks.
 
 ## Copyable examples
@@ -91,7 +92,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Counter](../apps/remote-companion/examples/plugins/counter.mts) | Read a YAML option, keep state per tile and redraw on press. |
 | [Stopwatch](../apps/remote-companion/examples/plugins/stopwatch.mts) | Update every second. One press starts the timer and the next resets it. Reloading clears the interval. |
 | [Cycle](../apps/remote-companion/examples/plugins/cycle.js) | Reuse one plugin with different sample states for CI, Slack or Discord. Shipped with the default config. |
-| [Steam](../apps/remote-companion/examples/plugins/steam.js) | Build a submenu with sample games, press feedback and a Back action. Shipped with the default config. |
+| [Steam](../plugins/steam/README.md) | Show recently played Steam games and launch them from a paginated submenu. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 
 The JSON example expects a response such as `{"status":"Passed"}`. It shows

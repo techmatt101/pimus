@@ -12,6 +12,7 @@ interface Options {
     status: (message: string, connected?: boolean) => void
     welcome: () => void
     press: (slot: number, revision: number) => void
+    back: (revision: number) => void
 }
 
 export class Usb {
@@ -97,6 +98,8 @@ export class Usb {
             this.options.welcome()
         } else if (reply?.type === 'press' && this.#ready) {
             this.options.press(reply.slot, reply.revision)
+        } else if (reply?.type === 'back' && this.#ready) {
+            this.options.back(reply.revision)
         } else if (reply?.type === 'error') {
             if (reply.code === 'version') this.#failed(id, 'Update Pimus and the companion to matching versions.', false)
             if (reply.code === 'message') this.#failed(id, 'Pimus rejected a tile update.', true)
