@@ -36,6 +36,9 @@ Environment="SMARTAMP_RESPEAKER_USB_ID={{ smartamp_respeaker_caps.usb_vendor_id 
 Environment=SMARTAMP_RESPEAKER_FIRMWARE_PIN={{ respeaker_firmware_version }}
 {% if streamdeck_enabled | bool %}
 Environment=SMARTAMP_DECK_FIRMWARE_PIN={{ streamdeck_firmware_version }}
+{% if home_assistant_url and room.illuminance | default('', true) %}
+Environment=SMARTAMP_DECK_AUTO_BRIGHTNESS=true
+{% endif %}
 {% endif %}
 Environment=SMARTAMP_RESTART_ENABLED={{ 'true' if (voice_assistant_restart_button_enabled | bool) else 'false' }}
 Environment=SMARTAMP_SHUTDOWN_ENABLED={{ 'true' if (voice_assistant_shutdown_button_enabled | bool) else 'false' }}

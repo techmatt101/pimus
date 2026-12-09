@@ -12,6 +12,7 @@ second device:
 - whether the audio output is active or has been released as idle, and on a
   unit with a deck whether its panel is lit, dimmed or asleep, so the history
   says when the amp went quiet and when it woke;
+- the deck's brightness and, with an illuminance sensor, its automatic mode;
 - what is deployed: the repository commit, the pinned releases, and the
   firmware the microphone array and the deck report;
 - a Restart button that reboots the Pi, as an ESPHome device's does, and a
@@ -31,12 +32,14 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import queue
 import socket
 import subprocess
 import threading
 import time
+from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -45,10 +48,13 @@ from aioesphomeapi.api_pb2 import (  # type: ignore[attr-defined]  # pylint: dis
     ListEntitiesButtonResponse,
     ListEntitiesNumberResponse,
     ListEntitiesRequest,
+    ListEntitiesSwitchResponse,
     ListEntitiesTextSensorResponse,
     NumberCommandRequest,
     NumberStateResponse,
     SubscribeHomeAssistantStatesRequest,
+    SwitchCommandRequest,
+    SwitchStateResponse,
     TextSensorStateResponse,
 )
 from aioesphomeapi.model import EntityCategory, NumberMode
@@ -56,6 +62,7 @@ from google.protobuf import message
 
 from linux_voice_assistant.entity import ESPHomeEntity
 from linux_voice_assistant.models import ServerState
+from linux_voice_assistant.peripheral_api import PeripheralAPIServer
 from linux_voice_assistant.peripheral_api.v1 import PeripheralApiV1
 from linux_voice_assistant.satellite import VoiceSatelliteProtocol
 
@@ -74,17 +81,20 @@ FIRMWARE_INTERVAL_SECONDS = 600
 AUDIO_RECONNECT_SECONDS = 5
 COMMAND_TIMEOUT_SECONDS = 15
 
-# What the controller sends over the peripheral socket to say what its panel
-# is doing, and the three things it can say (PanelState in the controller's
-# types.mts). It is ours, not upstream's, so it is taken off the socket here
-# and never reaches upstream's own dispatcher.
+# The controller reports the panel's sleep state, lit level and automatic mode
+# over the peripheral socket. The adapter handles these reports before LVA's dispatcher.
 PANEL_COMMAND = "smartamp_panel"
 PANEL_STATES = frozenset({"lit", "dim", "off"})
+MIN_DECK_BRIGHTNESS = 5
 
 # The deployed readers sit beside this module in the app directory.
 APP_DIR = Path(__file__).resolve().parent
 USB_FIRMWARE_READER = APP_DIR / "usb-firmware-version.sh"
 DECK_FIRMWARE_READER = APP_DIR / "smartamp_deck_firmware.py"
+
+
+class PanelEvent(str, Enum):
+    SET_BRIGHTNESS = "smartamp_set_panel_brightness"
 
 
 class DeviceEntity(ESPHomeEntity):
@@ -140,11 +150,7 @@ class TextSensor(DeviceEntity):
 
 
 class Slider(DeviceEntity):
-    """A 0-100% level, whose value comes back from what it controls.
-
-    A move is passed on and the slider then shows whatever the audio manager
-    reports, so a refused or clamped value never lingers on the page.
-    """
+    """A percentage slider that takes its state from what it controls."""
 
     def __init__(
         self,
@@ -153,9 +159,12 @@ class Slider(DeviceEntity):
         name: str,
         icon: str,
         on_set: Callable[[float], None],
+        *,
+        minimum: float = 0.0,
     ) -> None:
         super().__init__(key, object_id, name, icon, EntityCategory.NONE)
         self._on_set = on_set
+        self._minimum = minimum
         self._value: float | None = None
 
     def set(self, value: float | None) -> None:
@@ -171,7 +180,8 @@ class Slider(DeviceEntity):
 
     def handle_message(self, msg: message.Message) -> Iterable[message.Message]:
         if isinstance(msg, NumberCommandRequest) and msg.key == self.key:
-            self._on_set(float(msg.state))
+            if math.isfinite(msg.state):
+                self._on_set(float(msg.state))
         elif isinstance(msg, ListEntitiesRequest):
             yield ListEntitiesNumberResponse(
                 object_id=self.object_id,
@@ -179,11 +189,43 @@ class Slider(DeviceEntity):
                 name=self.name,
                 icon=self.icon,
                 entity_category=self.category,
-                min_value=0.0,
+                min_value=self._minimum,
                 max_value=100.0,
                 step=1.0,
                 unit_of_measurement="%",
                 mode=NumberMode.SLIDER,
+            )
+        elif isinstance(msg, SubscribeHomeAssistantStatesRequest):
+            yield self._state()
+
+
+class Switch(DeviceEntity):
+    def __init__(self, key: int, object_id: str, name: str, icon: str, on_set: Callable[[bool], None]) -> None:
+        super().__init__(key, object_id, name, icon, EntityCategory.NONE)
+        self._on_set = on_set
+        self._value: bool | None = None
+
+    def set(self, value: bool) -> None:
+        if value == self._value:
+            return
+        self._value = value
+        self.send(self._state())
+
+    def _state(self) -> SwitchStateResponse:
+        if self._value is None:
+            return SwitchStateResponse(key=self.key, missing_state=True)
+        return SwitchStateResponse(key=self.key, state=self._value)
+
+    def handle_message(self, msg: message.Message) -> Iterable[message.Message]:
+        if isinstance(msg, SwitchCommandRequest) and msg.key == self.key:
+            self._on_set(msg.state)
+        elif isinstance(msg, ListEntitiesRequest):
+            yield ListEntitiesSwitchResponse(
+                object_id=self.object_id,
+                key=self.key,
+                name=self.name,
+                icon=self.icon,
+                entity_category=self.category,
             )
         elif isinstance(msg, SubscribeHomeAssistantStatesRequest):
             yield self._state()
@@ -304,8 +346,8 @@ def describe_audio_output(state: dict[str, Any]) -> str | None:
     return "idle" if idle else "active"
 
 
-def panel_report(raw: str) -> str | None:
-    """The panel state a peripheral message reports, or None if it is not one."""
+def panel_report(raw: str) -> dict[str, Any] | None:
+    """The data from a panel report, including the original state-only reports."""
     try:
         msg = json.loads(raw)
     except ValueError:
@@ -313,8 +355,7 @@ def panel_report(raw: str) -> str | None:
     if not isinstance(msg, dict) or msg.get("command") != PANEL_COMMAND:
         return None
     data = msg.get("data")
-    state = data.get("state") if isinstance(data, dict) else None
-    return state if state in PANEL_STATES else None
+    return data if isinstance(data, dict) else {}
 
 
 def voice_bus_volume(state: dict[str, Any]) -> float | None:
@@ -470,6 +511,7 @@ class Device:
         keys = iter(range(KEY_BASE, KEY_BASE + 100))
         self.entities: list[DeviceEntity] = []
         self._started = False
+        self._peripheral: PeripheralAPIServer | None = None
 
         voice_level = Slider(next(keys), "voice_level", "Voice level", "mdi:account-voice", self._set_voice_volume)
         audio_output = TextSensor(next(keys), "audio_output", "Audio output", "mdi:speaker")
@@ -509,6 +551,8 @@ class Device:
         # The deck's firmware pin is in the environment only on a unit with a
         # deck, which is also the only unit with a panel to report.
         self._panel: TextSensor | None = None
+        self._deck_brightness: Slider | None = None
+        self._deck_auto: Switch | None = None
         deck_pin = os.environ.get("SMARTAMP_DECK_FIRMWARE_PIN")
         if deck_pin is not None:
             sensor = TextSensor(next(keys), "stream_deck_firmware", "Stream Deck firmware", "mdi:chip")
@@ -517,17 +561,42 @@ class Device:
             self.entities.append(self._panel)
         self.entities.extend(sensor for sensor, _, _ in firmware)
 
+        if deck_pin is not None:
+            self._deck_brightness = Slider(
+                next(keys), "stream_deck_brightness", "Stream Deck brightness", "mdi:brightness-6",
+                lambda percent: self._set_panel_brightness(percent=percent), minimum=MIN_DECK_BRIGHTNESS,
+            )
+            self.entities.append(self._deck_brightness)
+            if os.environ.get("SMARTAMP_DECK_AUTO_BRIGHTNESS") == "true":
+                self._deck_auto = Switch(
+                    next(keys), "stream_deck_auto_brightness", "Stream Deck auto brightness", "mdi:brightness-auto",
+                    lambda auto: self._set_panel_brightness(auto=auto),
+                )
+                self.entities.append(self._deck_auto)
+
         self._sampler = Sampler(services, firmware)
 
     def _set_voice_volume(self, percent: float) -> None:
         self._audio.set_voice_volume(percent)
 
-    def set_panel(self, state: str) -> None:
-        if self._panel is not None:
+    def _set_panel_brightness(self, **data: Any) -> None:
+        if self._peripheral is not None:
+            self._peripheral.emit_event_sync(PanelEvent.SET_BRIGHTNESS, data)  # type: ignore[arg-type]
+
+    def set_panel(self, data: dict[str, Any]) -> None:
+        state = data.get("state")
+        if self._panel is not None and isinstance(state, str) and state in PANEL_STATES:
             self._panel.set(state)
+        level = data.get("brightness")
+        if self._deck_brightness is not None and type(level) is int and MIN_DECK_BRIGHTNESS <= level <= 100:
+            self._deck_brightness.set(level)
+        auto = data.get("auto")
+        if self._deck_auto is not None and isinstance(auto, bool):
+            self._deck_auto.set(auto)
 
     def attach(self, server: VoiceSatelliteProtocol, state: ServerState) -> None:
         """Hand the entities to a newly built protocol, once per connection."""
+        self._peripheral = state.peripheral_api
         for entity in self.entities:
             entity.server = server
             if entity not in state.entities:
@@ -569,10 +638,10 @@ def install_ha_device_adapter() -> None:
     original_dispatch = PeripheralApiV1._dispatch_command  # pylint: disable=protected-access
 
     async def dispatch(self: PeripheralApiV1, raw: str) -> None:
-        state = panel_report(raw)
-        if state is None:
+        data = panel_report(raw)
+        if data is None:
             await original_dispatch(self, raw)
         else:
-            device.set_panel(state)
+            device.set_panel(data)
 
     PeripheralApiV1._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access

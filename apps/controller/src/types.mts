@@ -27,7 +27,7 @@ export interface BrightnessControls {
 
     setBrightLux(lux: number): void
 
-    /** Only meaningful while auto is off. */
+    /** Sets the lit level and switches to manual mode. */
     setBrightness(percent: number): void
 }
 
@@ -223,6 +223,9 @@ export interface LvaEventData {
     emitted_at?: number
     /** Added by the launcher adapter when a pipeline's reply was cut short. */
     cancelled?: boolean
+    /** Manual panel level or automatic mode requested by ESPHome. */
+    percent?: number
+    auto?: boolean
 }
 
 export interface LvaMessage {

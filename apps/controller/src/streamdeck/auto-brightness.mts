@@ -105,10 +105,13 @@ export class AutoBrightness implements BrightnessControls {
     }
 
     setBrightness(percent: number): void {
+        if (!Number.isFinite(percent)) return
         const target = Math.max(MIN_MANUAL_PERCENT, Math.min(100, Math.round(percent)))
-        this.#stopFade()
-        if (target === this.#model.state.brightness) return
-        this.#apply(target)
+        const wasAuto = this.#auto
+        this.#auto = false
+        this.#clearTimers()
+        if (target !== this.#model.state.brightness) this.#apply(target)
+        else if (wasAuto) this.#model.notify()
     }
 
     start(): void {

@@ -95,6 +95,7 @@ const lva = new LvaClient({
     state,
     onStateChange: () => model.notify(),
     onEvent: async (message) => {
+        surface?.handleLvaEvent(message)
         ducker?.handleEvent(message)
         await respeaker?.handleEvent(message)
     },

@@ -7,6 +7,7 @@ import type {
     AudioControls,
     HomeAssistantService,
     HouseConfig,
+    LvaMessage,
     LvaSender,
     NotificationFeed,
     ProvisioningStatus,
@@ -46,6 +47,8 @@ export interface ControlSurface {
     releasePanel(): Promise<void>
 
     holdAwake(): void
+
+    handleLvaEvent(message: LvaMessage): void
 
     run(): Promise<never>
 }
@@ -101,7 +104,7 @@ export function createControlSurface({
 
     const renderer = new DeckRenderer({layout, model})
 
-    const panelReport = new PanelReport({model, lva})
+    const panelReport = new PanelReport({model, lva, brightness})
 
     const cutsUsbPower = sleepConfig?.usb_power_off === true
     const usbPower = new UsbPower({enabled: cutsUsbPower, ports: sleepConfig?.usb_ports ?? []})
@@ -119,6 +122,13 @@ export function createControlSurface({
     return {
         releasePanel: () => renderer.releasePanel(),
         holdAwake: () => sleep.holdAwake(),
+        handleLvaEvent: ({event, data}) => {
+            // A fresh peripheral connection may be to a restarted assistant.
+            if (event === 'snapshot') panelReport.update(true)
+            if (event !== 'smartamp_set_panel_brightness') return
+            if (typeof data?.percent === 'number') brightness.setBrightness(data.percent)
+            else if (typeof data?.auto === 'boolean') brightness.setAuto(data.auto)
+        },
         run: () => {
             remote?.start()
             sleep.start()

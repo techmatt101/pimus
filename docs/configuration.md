@@ -589,6 +589,14 @@ the launcher adapter (`files/smartamp_ha_device.py`):
 - **Voice level**: the audio manager's voice-bus level, the same one `SYSTEM`'s
   second dial moves (see [controls](controls.md#levels)). It is not LVA's
   media-player volume, which is mpv's own and is best left at 100%.
+- **Stream Deck brightness** sets the panel's lit level from 5% to 100% on
+  units with `streamdeck_enabled`. Moving the slider switches to manual mode.
+  The room's sleep policy still dims or turns off the panel when it is idle.
+- **Stream Deck auto brightness** switches the panel back to following the
+  room's light level. It appears on deck-equipped units with Home Assistant
+  and `room.illuminance` configured. Changes from the `SYSTEM` dial also update
+  both ESPHome controls. The controller restores its defaults on restart.
+  See [auto brightness](controls.md#auto-brightness).
 - **Service states** (diagnostic): each Smart Amp unit the amp runs — the
   audio manager, the audio inputs, Sendspin, and the controller — as
   `running`, `failed`, `activating (auto-restart)` and so on, with how often
