@@ -76,6 +76,10 @@ interface DeckOptions {
     update: (slot?: number) => void
     openUrl: PluginContext['openUrl']
     pressShortcut?: (shortcut: string, options?: ShortcutOptions) => Promise<boolean>
+    readApplication?: PluginContext['readApplication']
+    openApplication?: PluginContext['openApplication']
+    readDiscordVoice?: PluginContext['readDiscordVoice']
+    toggleDiscordVoice?: PluginContext['toggleDiscordVoice']
     readData?: (plugin: string) => Promise<unknown[]>
     onError: (error: unknown) => void
 }
@@ -164,7 +168,7 @@ export class Deck {
         if (!plugin) return
 
         const activate = await load(plugin)
-        const {pressShortcut} = this.options
+        const {pressShortcut, readApplication, openApplication, readDiscordVoice, toggleDiscordVoice} = this.options
         const instance = activate({
             options: options ?? {},
             readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
@@ -177,6 +181,11 @@ export class Deck {
             pressShortcut: shortcut && pressShortcut
                 ? (options) => this.#disposed ? Promise.resolve(false) : pressShortcut(shortcut, options)
                 : undefined,
+            readApplication: readApplication && ((target) => this.#disposed ? Promise.resolve(null) : readApplication(target)),
+            openApplication: openApplication && ((target) => this.#disposed ? Promise.resolve() : openApplication(target)),
+            readDiscordVoice: readDiscordVoice && (() => this.#disposed ? Promise.resolve('closed') : readDiscordVoice()),
+            toggleDiscordVoice: toggleDiscordVoice &&
+                ((onOpening) => this.#disposed ? Promise.resolve() : toggleDiscordVoice(onOpening)),
         })
         if (instance) {
             this.#instances.push(instance)

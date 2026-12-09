@@ -58,21 +58,38 @@ fn ensure_discord(on_opening: impl FnOnce()) -> Result<(), String> {
 const DISCORD_BUNDLE: &str = "com.hnc.Discord";
 
 #[cfg(target_os = "macos")]
-fn discord_state() -> Result<AppState, String> {
+fn discord_process() -> Option<(u32, bool)> {
+    use objc2::rc::autoreleasepool;
     use objc2_app_kit::NSRunningApplication;
     use objc2_foundation::NSString;
 
-    let id = NSString::from_str(DISCORD_BUNDLE);
-    let applications = NSRunningApplication::runningApplicationsWithBundleIdentifier(&id);
-    Ok(match applications.firstObject() {
-        Some(app) if app.isFinishedLaunching() => AppState::Ready,
+    autoreleasepool(|_| {
+        let id = NSString::from_str(DISCORD_BUNDLE);
+        let app =
+            NSRunningApplication::runningApplicationsWithBundleIdentifier(&id).firstObject()?;
+        Some((
+            app.processIdentifier().try_into().ok()?,
+            app.isFinishedLaunching(),
+        ))
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn discord_process_ids() -> Result<Vec<u32>, String> {
+    Ok(discord_process().map(|(pid, _)| pid).into_iter().collect())
+}
+
+#[cfg(target_os = "macos")]
+fn discord_state() -> Result<AppState, String> {
+    Ok(match discord_process() {
+        Some((_, true)) => AppState::Ready,
         Some(_) => AppState::Starting,
         None => AppState::Closed,
     })
 }
 
 #[cfg(target_os = "macos")]
-fn open_discord() -> Result<(), String> {
+pub(crate) fn open_discord() -> Result<(), String> {
     let status = std::process::Command::new("/usr/bin/open")
         .args(["-b", DISCORD_BUNDLE])
         .status()
@@ -84,22 +101,16 @@ fn open_discord() -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-fn discord_state() -> Result<AppState, String> {
+pub(crate) fn discord_process_ids() -> Result<Vec<u32>, String> {
     use std::{
         io, mem,
         os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     };
     use windows_sys::Win32::{
         Foundation::INVALID_HANDLE_VALUE,
-        System::{
-            Diagnostics::ToolHelp::{
-                CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-                TH32CS_SNAPPROCESS,
-            },
-            Threading::{
-                OpenProcess, WaitForInputIdle, PROCESS_QUERY_LIMITED_INFORMATION,
-                PROCESS_SYNCHRONIZE,
-            },
+        System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
         },
     };
 
@@ -112,7 +123,7 @@ fn discord_state() -> Result<AppState, String> {
         dwSize: mem::size_of::<PROCESSENTRY32W>() as u32,
         ..unsafe { mem::zeroed() }
     };
-    let mut state = AppState::Closed;
+    let mut processes = Vec::new();
     let mut valid = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
     while valid != 0 {
         let name = String::from_utf16_lossy(
@@ -123,27 +134,44 @@ fn discord_state() -> Result<AppState, String> {
                 .unwrap_or_default(),
         );
         if name.eq_ignore_ascii_case("Discord.exe") {
-            state = AppState::Starting;
-            let process = unsafe {
-                OpenProcess(
-                    PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
-                    0,
-                    entry.th32ProcessID,
-                )
-            };
-            if !process.is_null() {
-                let process = unsafe { OwnedHandle::from_raw_handle(process) };
-                if unsafe { WaitForInputIdle(process.as_raw_handle(), 0) } == 0 {
-                    return Ok(AppState::Ready);
-                }
-            }
+            processes.push(entry.th32ProcessID);
         }
         valid = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
     }
-    Ok(state)
+    Ok(processes)
 }
 
 #[cfg(target_os = "windows")]
-fn open_discord() -> Result<(), String> {
+fn discord_state() -> Result<AppState, String> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForInputIdle, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    };
+
+    let processes = discord_process_ids()?;
+    for &pid in &processes {
+        let process = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                pid,
+            )
+        };
+        if !process.is_null() {
+            let process = unsafe { OwnedHandle::from_raw_handle(process) };
+            if unsafe { WaitForInputIdle(process.as_raw_handle(), 0) } == 0 {
+                return Ok(AppState::Ready);
+            }
+        }
+    }
+    Ok(if processes.is_empty() {
+        AppState::Closed
+    } else {
+        AppState::Starting
+    })
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn open_discord() -> Result<(), String> {
     open::that_detached("discord://-/").map_err(|error| format!("Could not open Discord: {error}"))
 }

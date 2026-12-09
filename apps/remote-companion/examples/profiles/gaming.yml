@@ -1,10 +1,11 @@
 label: Gaming
 tiles:
-  - label: Chrome
-    icon: ◎
+  - plugin: app-shortcut
+    label: Chrome
     color: '#28534c'
-    url: https://www.google.com/
-    browser: chrome
+    options:
+      macos: com.google.Chrome
+      windows: chrome.exe
   - plugin: steam
     label: Steam
     icon: ◈

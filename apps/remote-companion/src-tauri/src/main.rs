@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod applications;
 mod config;
 mod desktop;
+mod discord_voice;
 mod shortcuts;
 mod usb;
 
@@ -234,6 +236,10 @@ fn main() {
             config::initialize_profiles,
             config::read_plugins,
             config::read_plugin_data,
+            applications::read_application,
+            applications::open_application,
+            discord_voice::discord_voice_state,
+            discord_voice::toggle_discord_voice,
             shortcuts::press_shortcut,
             register_tray,
             tray_status,

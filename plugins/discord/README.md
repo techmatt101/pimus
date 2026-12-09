@@ -1,39 +1,37 @@
 # Discord
 
-Press the Discord tile to toggle microphone mute. If Discord is closed, the
-same press opens the app, waits for startup and sends the shortcut. The tile
-shows **Opening Discord…** while it waits. Check Discord for the current mute
-state.
+The tile shows the Discord logo while the desktop app is closed. Once Discord
+is open, the tile shows a microphone icon and the current mute state. Press it
+to toggle the microphone. If Discord is closed, pressing opens the app first.
+
+Pimus reads and operates Discord's microphone switch in the desktop app.
+Keep Discord's main view available so Pimus can find the switch. Changes made
+in Discord appear on the tile automatically.
 
 ## Setup
 
-1. In Discord desktop, open **User Settings → System → Custom Keybinds**. Add a
-   **Toggle Mute** keybind and record **Ctrl+Alt+Shift+M** (Ctrl+Option+Shift+M on
-   macOS), or use your own unused combination. Leave the Keybinds page to
-   activate it.
-   [Discord keybinds](https://support.discord.com/hc/en-us/articles/217083547-How-do-I-add-different-Keybinds)
-2. Build the Discord plugin and point `plugins_dir` at the
+1. Build the Discord plugin and point `plugins_dir` at the
    [workspace output](../README.md).
 
    ```sh
    pnpm --filter pimus-plugins build:discord
    ```
 
-3. Add the tile to your Gaming profile and choose **Reload configuration** from
-   the tray. Use the same key combination in both places.
+2. Add the tile to your Gaming profile and choose **Reload configuration** from
+   the tray.
 
    ```yaml
    - plugin: discord
-     label: Discord Mute
-     shortcut: Ctrl+Alt+Shift+M
+     label: Discord
    ```
 
-Keyboard shortcuts require the companion build with plugin shortcut support.
-On macOS, allow **Pimus Remote** in **System Settings → Privacy & Security →
-Accessibility** if prompted.
+Mute state and direct control require the updated companion. On macOS, allow
+**Pimus Remote** in **System Settings → Privacy & Security → Device Control and
+Data Access** (called **Accessibility** on older versions) if prompted.
+Older companions can still use an existing `shortcut` and Discord keybind.
 
 ## Playground
 
-The live tile opens Discord and sends the shortcut in Playground too.
+The live tile opens Discord and toggles the microphone in Playground too.
 Set `options: {demo: true}` to try the **Muted** and **Unmuted** faces without
-opening Discord or sending a shortcut.
+opening Discord.

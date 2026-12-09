@@ -39,7 +39,10 @@ your default browser unless you set `browser: chrome`.
 
 A plugin tile can have a keyboard `shortcut` such as `Ctrl+Alt+Shift+M`.
 Use one letter or digit with one or more modifiers (`Ctrl`, `Alt`, `Shift`,
-or `Cmd`/`Win`). See the [Discord example](../../plugins/discord/README.md).
+or `Cmd`/`Win`).
+
+For a tile that opens an installed app and shows its icon and name, use
+[App Shortcut](../../plugins/app-shortcut/README.md). The Gaming example uses it for Chrome.
 
 On first launch, the app creates settings and the example profiles. It imports
 layouts and the selected startup profile from an existing `config.yml` and

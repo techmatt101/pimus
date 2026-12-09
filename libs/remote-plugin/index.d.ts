@@ -24,6 +24,19 @@ export interface ShortcutOptions {
     onOpening?(): void
 }
 
+export interface ApplicationTarget {
+    macos?: string
+    windows?: string
+}
+
+export interface ApplicationInfo {
+    name: string
+    /** The system application icon as base64-encoded PNG. */
+    icon?: string | null
+}
+
+export type DiscordVoiceState = 'closed' | 'unavailable' | 'permission' | 'muted' | 'unmuted'
+
 export interface PluginContext {
     options: Record<string, unknown>
     readData(): Promise<unknown[]>
@@ -34,6 +47,10 @@ export interface PluginContext {
     showHome(): void
     openUrl(url: string, chrome?: boolean): Promise<void>
     pressShortcut?(options?: ShortcutOptions): Promise<boolean>
+    readApplication?(target: ApplicationTarget): Promise<ApplicationInfo | null>
+    openApplication?(target: ApplicationTarget): Promise<void>
+    readDiscordVoice?(): Promise<DiscordVoiceState>
+    toggleDiscordVoice?(onOpening: () => void): Promise<void>
 }
 
 export interface PluginInstance {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
+import appShortcut from '../../../plugins/app-shortcut/tile.js'
 import cycle from '../examples/plugins/cycle.js'
 import steam from '../examples/plugins/steam.js'
 import {configuration, Deck, tileImage} from '../src/deck.mts'
@@ -9,7 +10,7 @@ import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/pro
 
 const work = readFileSync('examples/profiles/work.yml', 'utf8')
 const gaming = readFileSync('examples/profiles/gaming.yml', 'utf8')
-const plugins = {cycle, steam}
+const plugins = {cycle, steam, 'app-shortcut': appShortcut}
 
 test('separate profiles load and malformed tiles are rejected', () => {
     assert.equal(configuration('work', work).tiles[0]?.label, 'CI')
@@ -52,6 +53,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
     const deck = await Deck.create(config, async (name) => plugins[name], {
         update: (slot) => updates.push(slot),
         openUrl: async (url, chrome) => { updates.push(`${chrome}:${url}`) },
+        async openApplication(target) { updates.push(target.macos) },
         onError: (error) => { throw error },
     })
     updates.length = 0
@@ -69,7 +71,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
     assert.equal(deck.face(2)?.status, 'Muted')
     deck.press(0)
     await Promise.resolve()
-    assert.deepEqual(updates, [undefined, undefined, undefined, 2, 'true:https://www.google.com/'])
+    assert.deepEqual(updates, [undefined, undefined, undefined, 2, 'com.google.Chrome'])
 })
 
 test('disposing a layout stops the old plugin lifecycle and face updates', async () => {

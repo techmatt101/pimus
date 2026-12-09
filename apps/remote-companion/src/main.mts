@@ -74,6 +74,14 @@ async function reload(requested?: string): Promise<void> {
     let next: Deck | undefined
     next = await Deck.create(config, pluginLoader(plugins), {
         readData: (plugin) => invoke<unknown[]>('read_plugin_data', {plugin}),
+        readApplication: (target) => invoke('read_application', {target}),
+        openApplication: (target) => invoke('open_application', {target}),
+        readDiscordVoice: () => invoke('discord_voice_state'),
+        toggleDiscordVoice(onOpening) {
+            const opening = new Channel<null>()
+            opening.onmessage = onOpening
+            return invoke('toggle_discord_voice', {opening})
+        },
         update(slot) {
             if (!next || next !== deck) return
             if (slot === undefined) publishPage()

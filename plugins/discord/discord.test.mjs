@@ -2,58 +2,70 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import plugin from '../dist/discord.js'
 
-function tile(options, pressShortcut) {
+function tile(context, testContext) {
     const face = {}
-    const instance = plugin({options, pressShortcut, setFace: (patch) => Object.assign(face, patch)})
+    const instance = plugin({options: {}, ...context, setFace: (patch) => Object.assign(face, patch)})
+    testContext.after(() => instance.dispose())
     return {face, press: instance.press}
 }
 
-test('Discord sends its configured shortcut and reports the handoff', async () => {
-    let sent = 0
-    const {face, press} = tile({}, async ({app}) => {
-        assert.equal(app, 'discord')
-        sent++
-        return true
-    })
+test('Discord shows its logo when closed and reflects the current microphone state', async (t) => {
+    t.mock.timers.enable({apis: ['setInterval']})
+    let state = 'closed'
+    const {face, press} = tile({
+        async readDiscordVoice() { return state },
+        async toggleDiscordVoice(onOpening) {
+            onOpening()
+            assert.equal(face.status, 'Opening Discord…')
+            state = 'muted'
+        },
+    }, t)
+    await Promise.resolve()
+    assert.equal(face.label, 'Discord')
+    assert.equal(face.status, undefined)
+
     await press()
-    assert.equal(sent, 1)
-    assert.equal(face.status, 'Shortcut sent')
+    assert.equal(face.label, 'Muted')
+    assert.equal(face.status, undefined)
+
+    state = 'unmuted'
+    t.mock.timers.tick(1000)
+    await Promise.resolve()
+    assert.equal(face.label, 'Unmuted')
+
+    state = 'closed'
+    t.mock.timers.tick(1000)
+    await Promise.resolve()
+    assert.equal(face.label, 'Discord')
 })
 
-test('Discord shows startup feedback and ignores another tap while waiting to send mute', async () => {
-    let finishOpening
-    const ready = new Promise((resolve) => { finishOpening = resolve })
-    let requests = 0
-    const {face, press} = tile({}, async ({onOpening}) => {
-        requests++
-        onOpening()
-        await ready
-        return true
-    })
-    const launch = press()
-    assert.equal(face.status, 'Opening Discord…')
+test('Discord keeps its logo if the open app’s microphone state is unavailable', async (t) => {
+    const {face} = tile({
+        async readDiscordVoice() { return 'permission' },
+        async toggleDiscordVoice() {},
+    }, t)
+    await Promise.resolve()
+    assert.equal(face.label, 'Discord')
+    assert.equal(face.status, 'Allow Accessibility')
+})
+
+test('Discord demo toggles sample states without contacting the desktop', (t) => {
+    const {face, press} = tile({
+        options: {demo: true},
+        async toggleDiscordVoice() { assert.fail('Demo contacted Discord') },
+    }, t)
+    assert.equal(face.label, 'Discord')
+    press()
+    assert.equal(face.label, 'Muted')
+    press()
+    assert.equal(face.label, 'Unmuted')
+})
+
+test('an older companion can still send a keybind without inventing a mute state', async (t) => {
+    const {face, press} = tile({
+        async pressShortcut({app}) { assert.equal(app, 'discord'); return true },
+    }, t)
     await press()
-    assert.equal(requests, 1)
-    finishOpening()
-    await launch
-    assert.equal(face.status, 'Shortcut sent')
-})
-
-test('Playground reports a preview and demo toggles without sending a shortcut', async () => {
-    const preview = tile({}, async () => false)
-    await preview.press()
-    assert.equal(preview.face.status, 'Shortcut preview')
-
-    const demo = tile({demo: true}, async () => assert.fail('Demo sent a shortcut'))
-    assert.equal(demo.face.status, 'Unmuted')
-    demo.press()
-    assert.equal(demo.face.status, 'Muted')
-    demo.press()
-    assert.equal(demo.face.status, 'Unmuted')
-})
-
-test('Discord without a configured shortcut has a setup message', () => {
-    const {face, press} = tile({})
-    assert.equal(face.status, 'Set up keybind')
-    assert.equal(press, undefined)
+    assert.equal(face.label, 'Discord')
+    assert.equal(face.status, undefined)
 })

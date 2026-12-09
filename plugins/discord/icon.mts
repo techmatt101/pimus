@@ -13,15 +13,46 @@ const discordMark =
     'C275.334,310.993,251.924,337.58,222.491,337.58Zm195.38,0c-28.971,0-52.843-26.587-52.843-59.239S388.437,219.1,417.871,219.1' +
     'c29.667,0,53.307,26.82,52.844,59.239C470.715,310.993,447.538,337.58,417.871,337.58Z'
 
-export async function discordIcon(): Promise<ImageBitmap | undefined> {
+async function icon(draw: (context: CanvasRenderingContext2D) => void): Promise<ImageBitmap | undefined> {
     if (typeof document === 'undefined') return
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 120
     const context = canvas.getContext('2d')
     if (!context) return
-    context.translate(25, 15)
-    context.scale(70 / 640, 70 / 640)
-    context.fillStyle = '#fff'
-    context.fill(new Path2D(discordMark))
+    draw(context)
     return createImageBitmap(canvas)
+}
+
+export function discordIcon(): Promise<ImageBitmap | undefined> {
+    return icon((context) => {
+        context.translate(25, 15)
+        context.scale(70 / 640, 70 / 640)
+        context.fillStyle = '#fff'
+        context.fill(new Path2D(discordMark))
+    })
+}
+
+export function microphoneIcon(muted: boolean): Promise<ImageBitmap | undefined> {
+    return icon((context) => {
+        context.strokeStyle = '#fff'
+        context.lineWidth = 4
+        context.lineCap = 'round'
+        context.beginPath()
+        context.roundRect(51, 17, 18, 33, 9)
+        context.moveTo(42, 38)
+        context.lineTo(42, 44)
+        context.arc(60, 44, 18, Math.PI, 0, true)
+        context.lineTo(78, 38)
+        context.moveTo(60, 62)
+        context.lineTo(60, 70)
+        context.moveTo(52, 70)
+        context.lineTo(68, 70)
+        context.stroke()
+        if (muted) {
+            context.beginPath()
+            context.moveTo(38, 20)
+            context.lineTo(82, 64)
+            context.stroke()
+        }
+    })
 }
