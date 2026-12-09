@@ -1040,7 +1040,15 @@ in the deck log.
 
 ## Remote tiles from another computer
 
-With `remote_tiles_enabled` set and a `REMOTE_TILES_TOKEN` in the Pi's secrets
+For **USB**, use [Pimus Remote](../apps/remote-companion/README.md) on Windows
+or Apple Silicon macOS. The computer attached to the Pi supplies the six Remote
+keys and receives their presses. Layouts are saved on each computer, and the keys
+clear when the connection drops. See [configuration](configuration.md#remote-tiles)
+to enable USB mode.
+
+### LAN WebSocket clients
+
+With `remote_tiles_enabled` set, `remote_tiles_transport: lan`, and a `REMOTE_TILES_TOKEN` in the Pi's secrets
 file (see [configuration](configuration.md#remote-tiles)), the layout gains a REMOTE page
 of six empty sockets and the controller listens on `remote_tiles_port` for
 WebSocket clients on the LAN. A client — a Slack watcher on a desktop, a build

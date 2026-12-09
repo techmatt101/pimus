@@ -37,6 +37,7 @@
      unauthenticated listener stays impossible to configure. #}
   "remote": {
     "enabled": {{ (remote_tiles_enabled | bool) | to_json }},
+    "transport": {{ remote_tiles_transport | to_json }},
     "port": {{ remote_tiles_port | int }}
   },
   {# Which appearance each voice state shows is compiled into the controller

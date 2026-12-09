@@ -151,6 +151,24 @@
       notify: Reload systemd
       when: not (usb_audio_gadget_enabled | bool)
 
+    - name: Grant the controller access to the remote-tile serial interface
+      ansible.builtin.copy:
+        dest: /etc/udev/rules.d/71-smartamp-remote-usb.rules
+        content: |
+          SUBSYSTEM=="tty", KERNEL=="ttyGS0", OWNER="{{ smartamp_service_user }}", MODE="0600"
+        owner: root
+        group: root
+        mode: "0644"
+      when: remote_tiles_enabled | bool and remote_tiles_transport == 'usb'
+      notify: Reboot Smart Amp
+
+    - name: Remove the remote-tile serial permissions when disabled
+      ansible.builtin.file:
+        path: /etc/udev/rules.d/71-smartamp-remote-usb.rules
+        state: absent
+      when: not (remote_tiles_enabled | bool and remote_tiles_transport == 'usb')
+      notify: Reboot Smart Amp
+
     - *smartamp_provisioning_heartbeat
 
     # Sendspin and the voice assistant both advertise the address they read as

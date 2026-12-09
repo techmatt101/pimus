@@ -65,6 +65,19 @@ The controller configuration is written out and then read back through the real
 `loadConfig`, so the playground also exercises the validation that
 `controller.json` has to pass on the Pi.
 
+## Try the Pimus Remote companion
+
+```sh
+PLAYGROUND_OFFLINE=1 make playground
+```
+
+Select **Use playground** in the [companion](../apps/remote-companion/README.md)
+tray menu and open **Remote** at <http://127.0.0.1:8787/>. The companion supplies
+faces from its local YAML and plugins. Clicking the fake keys sends presses
+back to the companion. The sandbox uses the same tile messages as USB over a
+loopback-only WebSocket on port 8471. Offline mode skips Home Assistant even
+if credentials are available.
+
 ## Using it
 
 - **Keys** — click one to press it, or use number keys `1`-`8`. The faces are

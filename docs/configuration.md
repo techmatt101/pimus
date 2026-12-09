@@ -846,20 +846,21 @@ unknown.
 
 ### Remote tiles
 
-`remote_tiles_enabled` and `remote_tiles_port` run a
-small WebSocket server inside the controller that lets another computer on the
-LAN push key faces onto the deck's REMOTE page and receive the presses back —
-see [controls](controls.md#remote-tiles-from-another-computer) for the protocol
-and `tools/remote-demo` for a runnable client.
+Set `remote_tiles_enabled: true` on a unit with a Stream Deck. Select a transport
+with `remote_tiles_transport`:
 
-This is the one inbound port the controller opens, so the feature is off by
-default and never starts without a token: set `remote_tiles_enabled: true` and
-put a long random `REMOTE_TILES_TOKEN` in the [secrets file](#secrets).
-Disabling the flag again closes the port on the next provision, and the REMOTE
-page leaves the deck with it. It also requires `streamdeck_enabled`: what it
-serves are deck keys, so with no deck the listener would authenticate a pushed
-face and paint it nowhere. Preflight refuses the combination by name, and the
-controller refuses it again from `controller.json`.
+- `usb` uses the [Pimus Remote companion](../apps/remote-companion/README.md).
+  It requires `usb_audio_gadget_enabled: true` and adds a serial interface to
+  the same gadget. The companion discovers it automatically and no token or
+  TCP listener is needed.
+- `lan` is the default for the existing WebSocket interface on
+  `remote_tiles_port` (8470 by default). It requires a long random
+  `REMOTE_TILES_TOKEN` in the [secrets file](#secrets). See
+  [controls](controls.md#remote-tiles-from-another-computer) for the protocol.
+
+Use full provisioning when changing to or from USB so the gadget descriptors
+and device permissions are rebuilt. Setting `remote_tiles_enabled: false`
+removes the page from the deck and disables its connection.
 
 ### Secrets
 
@@ -875,7 +876,7 @@ sudo nano /etc/smartamp/secrets.env
 
 ```sh
 HOME_ASSISTANT_TOKEN=eyJhbGciOi...   # when home_assistant_url is set
-REMOTE_TILES_TOKEN=a-long-random-string   # when remote_tiles_enabled is true
+REMOTE_TILES_TOKEN=a-long-random-string   # when remote tiles use lan
 ```
 
 Provisioning never writes this file and never reads the values out of it. It

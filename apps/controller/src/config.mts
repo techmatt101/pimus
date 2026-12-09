@@ -130,14 +130,17 @@ function validateControllerConfig(value: unknown): asserts value is ControllerCo
 
     // An unauthenticated inbound listener must be impossible to configure by accident.
     if (isRecord(value.remote) && value.remote.enabled) {
-        const {port, token} = value.remote
+        const {port, token, transport = 'lan'} = value.remote
         if (!(isRecord(value.streamdeck) && value.streamdeck.enabled)) {
             throw new Error('remote.enabled is on, but remote tiles are keys on the deck and streamdeck.enabled is off')
         }
-        if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
+        if (transport !== 'lan' && transport !== 'usb') {
+            throw new Error('remote.transport must be lan or usb')
+        }
+        if (transport === 'lan' && (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)) {
             throw new Error('remote.port must be a TCP port')
         }
-        if (typeof token !== 'string' || token.length === 0) {
+        if (transport === 'lan' && (typeof token !== 'string' || token.length === 0)) {
             throw new Error(`the remote-tile server is enabled, so ${SECRETS_PATH} must set a non-empty ${REMOTE_TILES_TOKEN}`)
         }
     }

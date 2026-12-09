@@ -600,15 +600,12 @@ house:
 # is not an entity id, so a typo stops make provision rather than the deck.
 room: {}
 
-# Remote tiles: a WebSocket server inside the controller that lets another
-# computer on the LAN push key faces onto the deck's REMOTE page and receive
-# the presses back — see tools/remote-demo for a runnable client. Enabling it
-# opens this TCP port on the Pi, so it is off by default and requires
-# REMOTE_TILES_TOKEN in the secrets file; the controller refuses to listen
-# without one. Pick a long random value. Requires streamdeck_enabled: what it
-# pushes are keys, so with no deck the listener would authenticate a face and
-# paint it nowhere.
+# Remote tiles let a computer supply faces and receive presses on the deck's
+# REMOTE page. Both transports require streamdeck_enabled. Only lan opens a
+# TCP listener and requires a REMOTE_TILES_TOKEN. usb uses the companion app
+# over the existing gadget and requires usb_audio_gadget_enabled.
 remote_tiles_enabled: false
+remote_tiles_transport: lan
 remote_tiles_port: 8470
 
 # Secrets are not configured here. Tokens are typed on each Pi itself, in that
@@ -621,7 +618,7 @@ remote_tiles_port: 8470
 #   sudo nano /etc/smartamp/secrets.env
 #
 #   HOME_ASSISTANT_TOKEN=...   # profile -> Security -> Long-lived access tokens
-#   REMOTE_TILES_TOKEN=...     # only when remote_tiles_enabled is true
+#   REMOTE_TILES_TOKEN=...     # only when remote tiles use lan
 #
 # systemd loads that file into the controller's environment. Provisioning fails
 # with the missing key named if it is absent, so no token can reach this

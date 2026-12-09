@@ -1,0 +1,20 @@
+{
+    "name": "pimus-remote-companion",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "pnpm run typecheck && node build.mjs",
+        "typecheck": "tsc --noEmit",
+        "test": "node test/run.mjs",
+        "tauri": "tauri"
+    },
+    "dependencies": {
+        "@tauri-apps/api": "2.13.0",
+        "yaml": "2.9.1"
+    },
+    "devDependencies": {
+        "@tauri-apps/cli": "2.13.0",
+        "typescript": "7.0.2"
+    }
+}

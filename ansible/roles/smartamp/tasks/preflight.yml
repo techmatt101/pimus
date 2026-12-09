@@ -253,6 +253,16 @@
       are keys on the deck. Turn the deck on, or set it to false.
   when: remote_tiles_enabled | bool
 
+- name: Validate the remote-tile transport
+  ansible.builtin.assert:
+    that:
+      - remote_tiles_transport in ['lan', 'usb']
+      - remote_tiles_transport != 'usb' or (usb_audio_gadget_enabled | bool)
+    fail_msg: >-
+      Set remote_tiles_transport to lan or usb. usb also requires
+      usb_audio_gadget_enabled on this unit.
+  when: remote_tiles_enabled | bool
+
 # Bookworm moved config.txt under /boot/firmware. Confirm that expected layout
 # before any blockinfile task is allowed to modify boot configuration.
 - name: Locate Raspberry Pi boot configuration
@@ -431,7 +441,7 @@
   ansible.builtin.set_fact:
     smartamp_required_secrets: >-
       {{ (['HOME_ASSISTANT_TOKEN'] if home_assistant_url | length > 0 else [])
-         + (['REMOTE_TILES_TOKEN'] if remote_tiles_enabled | bool else []) }}
+         + (['REMOTE_TILES_TOKEN'] if (remote_tiles_enabled | bool and remote_tiles_transport == 'lan') else []) }}
 
 - name: Check the controller secrets file exists
   ansible.builtin.stat:

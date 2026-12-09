@@ -53,8 +53,9 @@ Assistant and Music Assistant — in [setup](docs/setup.md).
 The Stream Deck+ layout has three pages, navigated from the bottom corners:
 **Main** (voice, mic mute, play/pause, shuffle, aux and USB routes), **Room**
 (scenes, lights, fan, blinds, timers), and **Info** (clock, temperature, weather,
-brightness, playlists). A fourth **Remote** page can be filled by another
-computer on the LAN.
+brightness, playlists). Enable **Remote** to fill six keys from the connected
+computer with [Pimus Remote over USB](apps/remote-companion/README.md), or use
+the existing [LAN WebSocket interface](docs/controls.md#remote-tiles-from-another-computer).
 
 Dial 1 is volume, dial 2 is media transport, dial 3 is spare, and dial 4 has no
 fixed job — press the lights, fan, or blinds key and that knob becomes its

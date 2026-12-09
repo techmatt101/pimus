@@ -68,3 +68,36 @@ jobs:
         env:
           ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
         run: ansible-playbook ansible/playbooks/site.yml --syntax-check
+
+  companion:
+    name: Companion (${{ matrix.platform }})
+    strategy:
+      matrix:
+        include:
+          - platform: macOS-arm64
+            runner: macos-15
+            bundle: dmg
+            pattern: '*.dmg'
+          - platform: Windows-x64
+            runner: windows-2025
+            bundle: nsis
+            pattern: '*-setup.exe'
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install the locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Test companion tile behaviour
+        run: pnpm --filter pimus-remote-companion test
+      - name: Build the installer
+        run: pnpm --filter pimus-remote-companion tauri build --bundles ${{ matrix.bundle }} -- --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pimus-remote-${{ matrix.platform }}
+          path: apps/remote-companion/src-tauri/target/release/bundle/${{ matrix.bundle }}/${{ matrix.pattern }}
+          if-no-files-found: error

@@ -1,0 +1,132 @@
+import {execFile} from 'node:child_process'
+import {closeSync, constants, openSync, readSync, writeSync} from 'node:fs'
+import {performance} from 'node:perf_hooks'
+
+import {logger, type Logger} from '../log.mjs'
+import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
+import {USB_REMOTE_FRAME_BYTES, type UsbRemoteReply} from './usb-protocol.mjs'
+import {UsbRemoteSession} from './usb-session.mjs'
+
+const DEVICE = '/dev/ttyGS0'
+const POLL_MS = 25
+const RETRY_MS = 2000
+const MAX_OUTPUT_BYTES = 8192
+
+interface RemoteSerialOptions {
+    onChange: () => void
+    logger?: Logger
+}
+
+export class RemoteSerial implements RemoteTileFeed {
+    readonly #session: UsbRemoteSession
+    readonly #logger: Logger
+    readonly #input = Buffer.alloc(64 * 1024)
+    readonly #line = Buffer.alloc(USB_REMOTE_FRAME_BYTES)
+    #fd: number | null = null
+    #length = 0
+    #discarding = false
+    #output = Buffer.alloc(0)
+    #started = false
+    #failure: string | undefined
+
+    constructor(options: RemoteSerialOptions) {
+        this.#logger = options.logger ?? logger('remote-usb')
+        this.#session = new UsbRemoteSession({...options, send: (reply) => this.#send(reply)})
+    }
+
+    start(): void {
+        if (this.#started) return
+        this.#started = true
+        this.#connect()
+    }
+
+    tile(slot: number): RemoteTileFace | undefined {
+        return this.#session.tile(slot)
+    }
+
+    press(slot: number): void {
+        this.#session.press(slot)
+    }
+
+    #connect(): void {
+        execFile('/usr/bin/stty', ['-F', DEVICE, 'raw', '-echo', '-hupcl', 'clocal', '115200'], {timeout: 2000}, (error) => {
+            try {
+                if (error) throw error
+                this.#fd = openSync(DEVICE, constants.O_RDWR | constants.O_NOCTTY | constants.O_NONBLOCK)
+                this.#poll()
+            } catch (failure) {
+                this.#retry(failure)
+            }
+        })
+    }
+
+    #poll(): void {
+        const fd = this.#fd
+        if (fd === null) return
+        const now = performance.now()
+        this.#session.expire(now)
+        try {
+            const bytes = nonblocking(() => readSync(fd, this.#input, 0, this.#input.length, null))
+            if (bytes > 0) {
+                this.#failure = undefined
+                this.#receive(this.#input.subarray(0, bytes), now)
+            }
+            if (this.#output.length) {
+                const written = nonblocking(() => writeSync(fd, this.#output))
+                this.#output = this.#output.subarray(written)
+            }
+        } catch (failure) {
+            this.#retry(failure)
+            return
+        }
+        setTimeout(() => this.#poll(), POLL_MS).unref()
+    }
+
+    #receive(bytes: Buffer, now: number): void {
+        for (let start = 0; start < bytes.length;) {
+            const delimiter = bytes.indexOf(10, start)
+            const end = delimiter < 0 ? bytes.length : delimiter
+            if (!this.#discarding && this.#length + end - start <= this.#line.length) {
+                this.#length += bytes.copy(this.#line, this.#length, start, end)
+                if (delimiter >= 0 && this.#length) {
+                    this.#session.receive(this.#line.toString('utf8', 0, this.#length), now)
+                }
+            } else {
+                this.#discarding = true
+            }
+            if (delimiter >= 0) {
+                this.#length = 0
+                this.#discarding = false
+            }
+            start = delimiter < 0 ? end : end + 1
+        }
+    }
+
+    #send(reply: UsbRemoteReply): void {
+        if (reply.type === 'welcome') this.#output = Buffer.alloc(0)
+        if (this.#output.length >= MAX_OUTPUT_BYTES) return
+        this.#output = Buffer.concat([this.#output, Buffer.from(`${JSON.stringify(reply)}\n`)])
+    }
+
+    #retry(failure: unknown): void {
+        const reason = String(failure)
+        if (reason !== this.#failure) this.#logger.debug(`USB serial unavailable: ${reason}`)
+        this.#failure = reason
+        if (this.#fd !== null) closeSync(this.#fd)
+        this.#fd = null
+        this.#length = 0
+        this.#discarding = false
+        this.#output = Buffer.alloc(0)
+        this.#session.reset()
+        setTimeout(() => this.#connect(), RETRY_MS).unref()
+    }
+}
+
+function nonblocking(operation: () => number): number {
+    try {
+        return operation()
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EAGAIN') return 0
+        throw error
+    }
+}

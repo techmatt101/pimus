@@ -242,10 +242,10 @@ with no error at all — so its systemd restart policy and readiness gate reopen
 - `smartamp-controller`: maps Assist events to music ducking and XVF3800 effects, and renders/handles Stream Deck+
   controls without Elgato desktop software. The deck half is an addon behind one dynamic import
   (`apps/controller/src/streamdeck/control-surface.mts`), taken only when `streamdeck_enabled` is on, so a unit
-  without one loads none of it and is never sent the drawing packages it needs. When remote tiles are enabled it listens
-  one authenticated WebSocket port, through which another computer on the LAN pushes key faces onto the deck's REMOTE
-  page and receives the presses back (`apps/controller/src/remote/server.mts`); that listener is part of the same addon,
-  and the controller remains the only owner of the deck. That dynamic import is also where the deployed code is cut in
+  without one loads none of it and is never sent the drawing packages it needs. The optional Remote page receives faces
+  and relays presses over one configured transport. USB opens the gadget's serial interface for the desktop companion.
+  LAN opens the authenticated WebSocket port for existing clients. Both run in the addon, and the controller remains
+  the only owner of the deck. That dynamic import is also where the deployed code is cut in
   two: `make build` compiles the sources with `tsc` and then bundles them into `index.mjs`, the
   `streamdeck/control-surface.mjs` addon, and one shared chunk, which is what a Pi is sent instead of 75 modules.
 

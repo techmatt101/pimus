@@ -1,0 +1,95 @@
+import {Channel, invoke} from '@tauri-apps/api/core'
+import {REMOTE_SLOT_COUNT, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
+import {configuration, Deck, pluginLoader, tileImage} from './deck.mjs'
+import {Usb} from './usb.mjs'
+
+let revision = 0
+let deck: Deck | undefined
+let layout = ''
+let connection = 'Starting…'
+let configError = ''
+let sandbox = false
+let reloads = Promise.resolve()
+
+const usb = new Usb({
+    status(message) {
+        connection = message
+        updateStatus()
+    },
+    welcome() {
+        if (deck) deck.home()
+        else publishPage()
+    },
+    press(slot, pageRevision) {
+        if (revision === pageRevision && Number.isInteger(slot) && slot >= 0 && slot < REMOTE_SLOT_COUNT) {
+            deck?.press(slot)
+        }
+    },
+})
+
+function updateStatus(): void {
+    const message = configError || (layout ? `${layout} · ${connection}` : connection)
+    void invoke('tray_status', {status: message.slice(0, 150)}).catch(console.error)
+}
+
+function showError(error: unknown): void {
+    console.error(error)
+    configError = String(error)
+    updateStatus()
+}
+
+function render(slot: number): UsbTileFace | null {
+    const face = deck?.face(slot)
+    return face ? {image: tileImage(face).split(',')[1] ?? ''} : null
+}
+
+function publishPage(): void {
+    revision++
+    const tiles = Array.from({length: REMOTE_SLOT_COUNT}, (_, slot) => render(slot))
+    usb.send({type: 'page', revision, tiles})
+}
+
+async function reload(): Promise<void> {
+    const files = await invoke<{yaml: string; plugins: [string, string][]}>('read_config')
+    const config = configuration(files.yaml)
+    let next: Deck | undefined
+    next = await Deck.create(config, pluginLoader(files.plugins), {
+        update(slot) {
+            if (!next || next !== deck) return
+            if (slot === undefined) publishPage()
+            else usb.send({type: 'tile', slot, revision, face: render(slot)})
+        },
+        async openUrl(url, chrome = false) {
+            if (sandbox) {
+                await invoke('tray_status', {status: `Playground · Would open ${url}`})
+            } else {
+                await invoke('open_url', {url, chrome})
+            }
+        },
+        onError: showError,
+    })
+    deck?.dispose()
+    deck = next
+    layout = config.name
+    configError = ''
+    publishPage()
+    updateStatus()
+}
+
+function queueReload(): void {
+    reloads = reloads.then(reload).catch(showError)
+}
+
+const events = new Channel<string>()
+events.onmessage = (action) => {
+    if (action === 'reload') queueReload()
+    else if (action === 'usb' || action === 'playground') {
+        sandbox = action === 'playground'
+        void usb.configure(sandbox)
+    }
+}
+void invoke<boolean>('register_tray', {events}).then((playground) => {
+    sandbox = playground
+    queueReload()
+    return usb.configure(playground)
+}).catch(showError)

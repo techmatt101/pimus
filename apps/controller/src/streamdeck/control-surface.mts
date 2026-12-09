@@ -1,5 +1,6 @@
 
 import {PowerButton} from '../power-button.mjs'
+import {RemoteSerial} from '../remote/serial.mjs'
 import {RemoteTileServer} from '../remote/server.mjs'
 import type {ProvisioningSurface} from '../provisioning.mjs'
 import {ControlModel, createState} from '../state.mjs'
@@ -75,12 +76,7 @@ export function createControlSurface({
     const brightness = new AutoBrightness({model, ha, clock, illuminanceEntity: room.illuminance ?? ''})
 
     const remote = remoteConfig?.enabled
-        ? new RemoteTileServer({
-            port: remoteConfig.port,
-            token: remoteConfig.token,
-            onChange: () => model.notify(),
-            postNotification,
-        })
+        ? createRemoteFeed(remoteConfig, () => model.notify(), postNotification)
         : null
 
     const layout = createLayout({
@@ -156,4 +152,13 @@ export function createProvisioningSurface(status: () => ProvisioningStatus): Pro
         releasePanel: () => renderer.releasePanel(),
         run: () => runDeckLoop({layout, renderer}),
     }
+}
+
+function createRemoteFeed(
+    {transport, port, token}: RemoteConfig,
+    onChange: () => void,
+    postNotification: ControlSurfaceServices['postNotification'],
+): RemoteSerial | RemoteTileServer {
+    if (transport === 'usb') return new RemoteSerial({onChange})
+    return new RemoteTileServer({port, token, onChange, postNotification})
 }

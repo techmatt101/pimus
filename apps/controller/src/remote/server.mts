@@ -8,7 +8,7 @@ import {isRecord} from '../json.mjs'
 import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 
-export const REMOTE_SLOT_COUNT = 6
+import {REMOTE_SLOT_COUNT} from './usb-protocol.mjs'
 
 const MAX_PAYLOAD = 512 * 1024
 const HELLO_TIMEOUT_MS = 5000

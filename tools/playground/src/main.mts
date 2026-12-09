@@ -26,6 +26,7 @@ import path from 'node:path'
 import {spawn} from 'node:child_process'
 
 import {busLogger, PlaygroundBus, type PlaygroundSnapshot} from './bus.mjs'
+import {PlaygroundCompanion} from './companion.mjs'
 import {FakeAudioService} from './fake-audio-service.mjs'
 import {FakeDeckHardware} from './fake-deck.mjs'
 import {FakeLedRing} from './fake-led.mjs'
@@ -41,7 +42,7 @@ import {AudioClient} from '../../../apps/controller/src/audio/client.mjs'
 import {loadConfig} from '../../../apps/controller/src/config.mjs'
 import {HealthMonitor} from '../../../apps/controller/src/health.mjs'
 import {OFFICE_HOUSE, OFFICE_ROOM} from './office.mjs'
-import {HomeAssistantClient} from '../../../apps/controller/src/home-assistant/client.mjs'
+import {createOfflineHomeAssistant, HomeAssistantClient} from '../../../apps/controller/src/home-assistant/client.mjs'
 import {NotificationCenter} from '../../../apps/controller/src/home-assistant/notifications.mjs'
 import {RemoteTileServer} from '../../../apps/controller/src/remote/server.mjs'
 import {ControlModel, createState} from '../../../apps/controller/src/state.mjs'
@@ -87,9 +88,10 @@ function loadEnvFile(file: string): void {
 // pnpm runs this script with the package directory as the working directory, so
 // the credentials file sits beside package.json at tools/playground/.env.
 loadEnvFile(path.join(process.cwd(), '.env'))
-const haUrl = process.env.HOME_ASSISTANT_URL
-const haToken = process.env.HOME_ASSISTANT_TOKEN
-if (!haUrl || !haToken) {
+const offline = process.env.PLAYGROUND_OFFLINE === '1'
+const haUrl = offline ? undefined : process.env.HOME_ASSISTANT_URL
+const haToken = offline ? undefined : process.env.HOME_ASSISTANT_TOKEN
+if (!offline && (!haUrl || !haToken)) {
     console.error(
         'The playground drives a real Home Assistant, so it needs one to connect to.\n' +
         'Set HOME_ASSISTANT_URL (e.g. http://homeassistant.local:8123) and a long-lived\n' +
@@ -100,7 +102,7 @@ if (!haUrl || !haToken) {
 
 // Dry run logs what the keys would send to the house instead of sending it:
 // `--dry-run`, or PLAYGROUND_DRY_RUN=1 where the flag cannot be passed (`make dev`).
-const startDry = process.argv.includes('--dry-run') || process.env.PLAYGROUND_DRY_RUN === '1'
+const startDry = offline || process.argv.includes('--dry-run') || process.env.PLAYGROUND_DRY_RUN === '1'
 // The amp dims after three idle minutes; here it is long enough to work
 // between clicks and short enough to watch happen.
 const standbySeconds = Number(argument('standby', '30'))
@@ -165,8 +167,8 @@ await fs.promises.writeFile(configPath, JSON.stringify({
     audio_socket: socketPath,
     ducking: {enabled: true},
     home_assistant: {
-        enabled: true,
-        url: haUrl,
+        enabled: Boolean(haUrl),
+        url: haUrl ?? '',
         house: OFFICE_HOUSE,
         room: OFFICE_ROOM,
     },
@@ -204,13 +206,14 @@ const model = new ControlModel(state, () => audio.state)
 // The real Home Assistant client, pointed at the instance the credentials name.
 // This is the one boundary the playground does not fake: the deck follows a real
 // house, and the same WebSocket client the Pi runs proves the connection here.
-const homeAssistant = new HomeAssistantClient({
+const haClient = haUrl && haToken ? new HomeAssistantClient({
     url: haUrl,
     token: haToken,
     onStateChange: () => model.notify(),
     reconnectMilliseconds: 1000,
     logger: busLogger(bus, 'home-assistant'),
-})
+}) : null
+const homeAssistant = haClient ?? createOfflineHomeAssistant()
 
 // What the keys are handed: the same house, with its outgoing calls behind the
 // dry-run switch. The policies below only read, so they keep the client itself.
@@ -271,6 +274,7 @@ const remote = config.remote?.enabled
         logger: busLogger(bus, 'remote'),
     })
     : null
+const companion = new PlaygroundCompanion(remote, () => model.notify(), bus)
 
 // The real sleep policy, on timings short enough to watch: the panel is meant
 // to outstay you by minutes, which is no way to develop against it.
@@ -315,7 +319,7 @@ const layout = createLayout({
     brightness,
     wifi: config.streamdeck?.wifi_switch ? wifi : undefined,
     notifications,
-    ...(remote ? {remote} : {}),
+    remote: companion,
     audio,
     ha: house,
 })
@@ -352,14 +356,14 @@ if (booting) {
     }
     later(BOOT_MILLISECONDS.network, 'the network is up', () => {
         networkUp = true
-        homeAssistant.connect()
+        haClient?.connect()
     })
     later(BOOT_MILLISECONDS.audio, 'the audio manager is up', () => void audioManager.start())
     later(BOOT_MILLISECONDS.voice, 'the voice assistant is up', () => {
         lvaServer.available = true
     })
 } else {
-    homeAssistant.connect()
+    haClient?.connect()
 }
 remote?.start()
 lva.connect()
@@ -484,6 +488,7 @@ if (!process.argv.includes('--no-open') && (process.platform === 'darwin' || pro
 // an async unlink would leave the socket and config file behind on every run.
 function shutdown(): void {
     server.close()
+    companion.close()
     lvaServer.close()
     audioManager.close()
     fs.rmSync(configPath, {force: true})

@@ -79,6 +79,18 @@ start_gadget() {
     printf '1' > functions/uac2.usb0/c_volume_present
     [ ! -e configs/c.1/uac2.usb0 ] && /usr/bin/ln -s functions/uac2.usb0 configs/c.1/
 
+    if [ "${USB_REMOTE_SERIAL:-0}" = 1 ]; then
+        # Composite device with interface association descriptors so hosts
+        # bind the audio and CDC ACM functions independently.
+        printf '0xef' > bDeviceClass
+        printf '0x02' > bDeviceSubClass
+        printf '0x01' > bDeviceProtocol
+        printf '0x0101' > bcdDevice
+        /usr/bin/mkdir -p functions/acm.usb0
+        /usr/bin/ln -s functions/acm.usb0 configs/c.1/
+        printf 'UAC2 stereo input and Pimus Remote' > configs/c.1/strings/0x409/configuration
+    fi
+
     require_udc
     printf '%s' "$UDC" > UDC
 }

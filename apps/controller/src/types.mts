@@ -58,6 +58,7 @@ export interface DuckingConfig {
 
 export interface RemoteConfig {
     enabled: boolean
+    transport?: 'lan' | 'usb'
     port: number
     /** Never in controller.json: `loadConfig` reads `REMOTE_TILES_TOKEN` from the Pi's secrets file. */
     token: string
