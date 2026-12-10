@@ -22,6 +22,7 @@ libc = "0.2"
 enigo = { version = "0.6.1", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "=3.6.3", features = ["apple-native"] }
 accessibility-sys = "0.2"
 core-foundation = "0.10"
 objc2 = "0.6.5"
@@ -29,5 +30,6 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSBi
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSFileManager", "NSString", "NSURL"] }
 
 [target.'cfg(windows)'.dependencies]
+keyring = { version = "=3.6.3", features = ["windows-native"] }
 windows = { version = "0.62.2", features = ["Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Accessibility"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }

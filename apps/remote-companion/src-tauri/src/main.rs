@@ -5,6 +5,8 @@ mod applications;
 mod config;
 mod desktop;
 mod discord_voice;
+mod plugin_credentials;
+mod plugin_menu;
 mod plugin_tools;
 mod shortcuts;
 mod usb;
@@ -78,6 +80,11 @@ fn tray_profiles(
 }
 
 #[tauri::command]
+fn open_settings(app: AppHandle) -> Result<(), String> {
+    config::open(&app, "settings")
+}
+
+#[tauri::command]
 fn open_url(url: String, chrome: bool) -> Result<(), String> {
     let web = url.starts_with("https://") || url.starts_with("http://");
     if !web && (chrome || !steam_game_url(&url)) {
@@ -145,7 +152,11 @@ fn on_menu(app: &AppHandle, event: tauri::menu::MenuEvent) {
                 let _ = tray.status.set_text(error);
             }
         }
-        action if action.starts_with("profile:") || matches!(action, "reload" | "playground") => {
+        action
+            if action.starts_with("profile:")
+                || action.starts_with("plugin:")
+                || matches!(action, "reload" | "playground") =>
+        {
             if let Ok(events) = tray.events.lock() {
                 if let Some(events) = events.as_ref() {
                     let action = if action != "playground" {
@@ -194,6 +205,7 @@ fn main() {
                 std::env::args_os().any(|arg| arg == "--playground"),
                 None::<&str>,
             )?;
+            let plugin_settings = Submenu::new(app, "Plugin settings", false)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Pimus Remote", true, None::<&str>)?;
             let menu = Menu::with_items(
@@ -206,10 +218,12 @@ fn main() {
                     &open_profiles,
                     &plugins,
                     &reload,
+                    &plugin_settings,
                     &playground,
                     &quit,
                 ],
             )?;
+            app.manage(plugin_menu::PluginMenus(plugin_settings));
             app.manage(Tray {
                 status,
                 profiles,
@@ -234,6 +248,10 @@ fn main() {
             usb::disconnect,
             usb::send,
             config::read_config,
+            plugin_credentials::read_plugin_secret,
+            plugin_credentials::write_plugin_secret,
+            plugin_menu::tray_plugin_menus,
+            open_settings,
             config::initialize_profiles,
             config::read_plugins,
             config::read_plugin_data,

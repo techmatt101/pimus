@@ -9,7 +9,6 @@ use std::{
 use tauri::{AppHandle, Manager, State};
 
 const DEFAULT_SETTINGS: &str = include_str!("../../examples/settings.yml");
-const APP_SHORTCUT: &str = include_str!("../../../../plugins/app-shortcut/tile.js");
 const DEFAULT_PROFILES: &[(&str, &str)] = &[
     ("gaming", include_str!("../../examples/profiles/gaming.yml")),
     ("work", include_str!("../../examples/profiles/work.yml")),
@@ -147,7 +146,7 @@ pub async fn read_plugins(
 ) -> Result<Vec<(String, String)>, String> {
     let config_dir = directory(&app)?;
     let default_dir = config_dir.join("plugins");
-    let mut plugins = vec![("app-shortcut".to_owned(), APP_SHORTCUT.to_owned())];
+    let mut plugins = Vec::new();
     add_plugins(&default_dir, &mut plugins).map_err(|error| error.to_string())?;
     let active_dir = match plugins_dir {
         Some(path) => {

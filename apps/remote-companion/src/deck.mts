@@ -1,5 +1,5 @@
 import {parse} from 'yaml'
-import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, ShortcutOptions} from '@pimus/remote-plugin'
+import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, PluginSettings, ShortcutOptions} from '@pimus/remote-plugin'
 import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, type RemoteDialInput} from '../../controller/src/remote/usb-protocol.mjs'
 
 import {record} from './profiles.mjs'
@@ -85,6 +85,8 @@ interface DeckOptions {
     isPlayground?: () => boolean
     runTool?: (plugin: string, input: unknown) => Promise<unknown>
     readData?: (plugin: string) => Promise<unknown[]>
+    pluginSettings?: (scope: string) => PluginSettings
+    disposePluginSettings?: () => void
     onError: (error: unknown) => void
 }
 
@@ -191,6 +193,7 @@ export class Deck {
             }
         }
         this.#instances = []
+        this.options.disposePluginSettings?.()
     }
 
     async #activate(slot: number, {plugin, options, url, browser, shortcut, ...face}: TileConfig, load: LoadPlugin): Promise<void> {
@@ -200,13 +203,14 @@ export class Deck {
         if (!plugin) return
 
         const activate = await load(plugin)
-        const {pressShortcut, readApplication, openApplication, readDiscordVoice, toggleDiscordVoice, runTool} = this.options
+        const {pressShortcut, readApplication, openApplication, readDiscordVoice, toggleDiscordVoice, runTool, pluginSettings} = this.options
         const instance = activate({
             options: options ?? {},
             slot,
             readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
             isPlayground: () => this.options.isPlayground?.() ?? false,
             runTool: runTool && ((input) => this.#disposed ? Promise.resolve(null) : runTool(plugin, input)),
+            pluginSettings: pluginSettings && ((scope = plugin) => pluginSettings(scope)),
             setFace: (patch) => this.#updateTile(tile, patch),
             dialCount: () => this.options.dialCount?.() ?? REMOTE_DIAL_COUNT,
             showPage: (tiles, dials) => this.#show(tiles, dials, false),
@@ -249,7 +253,7 @@ export function tileImage(face: Face): string {
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, 120, 120)
     if (face.rows) {
-        drawStatusRows(ctx, face.label, face.rows, face.status)
+        drawStatusRows(ctx, face.label, face.rows, face.status, face.demo)
         return canvas.toDataURL('image/png')
     }
     ctx.fillStyle = '#fff'
@@ -294,6 +298,7 @@ function drawStatusRows(
     title: string,
     entries: NonNullable<Face['rows']>,
     empty?: string,
+    demo?: boolean,
 ): void {
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#edf1f8'
@@ -325,6 +330,11 @@ function drawStatusRows(
     }
 
     const hidden = entries.length - rows.length
+    if (demo) {
+        ctx.fillStyle = '#bbc7d8'
+        ctx.font = '700 8px system-ui'
+        ctx.fillText('DEMO', 8, 111)
+    }
     if (hidden > 0) {
         ctx.fillStyle = '#bbc7d8'
         ctx.font = '700 10px system-ui'

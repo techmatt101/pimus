@@ -1,6 +1,7 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
 import {configuration, Deck, pluginLoader, tileImage} from './deck.mjs'
+import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
 import {Usb} from './usb.mjs'
 
@@ -11,6 +12,8 @@ let layout = ''
 let activeProfile: string | undefined
 let connection = 'Starting…'
 let configError = ''
+let pluginSettings: PluginSettingsSession | undefined
+let trayMenus = Promise.resolve()
 let sandbox = false
 let reloads = Promise.resolve()
 
@@ -44,7 +47,7 @@ const usb = new Usb({
 })
 
 function updateStatus(): void {
-    const message = configError || (layout ? `${layout} · ${connection}` : connection)
+    const message = configError || [layout, connection].filter(Boolean).join(' · ')
     void invoke('tray_status', {status: message.slice(0, 150)}).catch(console.error)
 }
 
@@ -90,10 +93,30 @@ async function reload(requested?: string): Promise<void> {
     const [id, source] = selectProfile(profiles, prefs.startupProfile, activeProfile, requested)
     const config = configuration(id, source)
     const choices = profileChoices(profiles)
-    const plugins = await invoke<[string, string][]>('read_plugins', {pluginsDir: prefs.pluginsDir})
+    const [bundled, plugins] = await Promise.all([
+        fetch(new URL('./plugins.json', import.meta.url)).then(async (response): Promise<[string, string][]> => {
+            if (!response.ok) throw new Error('Could not read the bundled plugin catalog.')
+            return response.json()
+        }),
+        invoke<[string, string][]>('read_plugins', {pluginsDir: prefs.pluginsDir}),
+    ])
+    const nextSettings = new PluginSettingsSession(prefs.pluginSettings ?? {}, {
+        publish(menus) {
+            const pending = trayMenus.then(() => invoke<void>('tray_plugin_menus', {menus}))
+            trayMenus = pending.catch(() => {})
+            return pending
+        },
+        openSettings: () => invoke('open_settings'),
+        openUrl: (url) => invoke('open_url', {url, chrome: false}),
+        readSecret: (scope, key) => invoke('read_plugin_secret', {scope, key}),
+        writeSecret: (scope, key, value) => invoke('write_plugin_secret', {scope, key, value}),
+        onError: showError,
+    })
     let next: Deck | undefined
     let pendingDialRevision: number | undefined
-    next = await Deck.create(config, pluginLoader(plugins), {
+    next = await Deck.create(config, pluginLoader([...bundled, ...plugins]), {
+        pluginSettings: (scope) => nextSettings.scope(scope),
+        disposePluginSettings: () => nextSettings.dispose(),
         readData: (plugin) => invoke<unknown[]>('read_plugin_data', {plugin}),
         readApplication: (target) => invoke('read_application', {target}),
         openApplication: (target) => invoke('open_application', {target}),
@@ -141,6 +164,8 @@ async function reload(requested?: string): Promise<void> {
     })
     deck?.dispose()
     deck = next
+    pluginSettings = nextSettings
+    pluginSettings.activate()
     activeProfile = id
     layout = choices.find((choice) => choice.id === id)?.label ?? id
     configError = ''
@@ -156,6 +181,7 @@ function queueReload(profile?: string): void {
 const events = new Channel<string>()
 events.onmessage = (action) => {
     if (action === 'reload') queueReload()
+    else if (action.startsWith('plugin:')) pluginSettings?.select(action.slice('plugin:'.length))
     else if (action.startsWith('profile:')) queueReload(action.slice('profile:'.length))
     else if (action === 'usb' || action === 'playground') {
         deck?.home()

@@ -34,6 +34,31 @@ export interface PageDial extends DialFace {
     press?: Press
 }
 
+export interface PluginMenuItem {
+    label: string
+    onSelect?: Press
+    enabled?: boolean
+    checked?: boolean
+}
+
+export interface PluginMenu {
+    label: string
+    items: readonly PluginMenuItem[]
+}
+
+export interface PluginSettings {
+    /** Values in settings.yml under plugin_settings for this scope. */
+    readonly values: Record<string, unknown>
+    setMenu(menu: PluginMenu): void
+    openSettings(): Promise<void>
+    openUrl(url: string): Promise<void>
+    readSecret(key: string): Promise<string | null>
+    writeSecret(key: string, value: string | null): Promise<void>
+    /** A resource shared by tiles that opt into this scope, for this layout's lifetime. */
+    shared<T>(key: string, create: () => T): T
+    onDispose(cleanup: () => void): void
+}
+
 export interface ShortcutOptions {
     app?: 'discord'
     onOpening?(): void
@@ -61,6 +86,8 @@ export interface PluginContext {
     /** Send a JSON request to this plugin's local helper. Returns null if the helper is absent. */
     runTool?(input: unknown): Promise<unknown>
     setFace(patch: Partial<Face>): void
+    /** Defaults to the plugin's own name. Related plugins can opt into a common scope. */
+    pluginSettings?(scope?: string): PluginSettings
     dialCount(): number
     showPage(tiles: Page, dials?: readonly (PageDial | null)[]): void
     isPageVisible(tiles: Page): boolean

@@ -250,6 +250,28 @@ runtime validation, and relevant documentation together.
 
 ## Implementation conventions
 
+### Pimus Remote plugin boundary
+
+The Remote companion is a plugin host. Keep plugin behavior in `plugins/<name>/`
+and reusable host capabilities in `libs/remote-plugin` and the companion.
+
+- The companion owns plugin loading and disposal, profiles, USB transport,
+  rendering, native tray menus, and generic desktop capabilities. Its app code
+  must be independent of which plugins are installed.
+- Do not add plugin names, routes, service URLs, protocol clients, credentials,
+  settings keys, tray labels, pairing flows, or data models to the companion
+  or the SDK. Put them in the plugin. Keep any native helper beside its plugin
+  and use the generic plugin-tool interface to invoke it. Migrate existing
+  service-specific bridges before extending their behavior.
+- Plugins declare their own settings submenu and callbacks through
+  `pluginSettings()`. The tray renders those declarations and routes menu
+  selections to the active plugin. Namespaced settings and credentials use
+  the same generic API. Related tiles can explicitly share a settings scope
+  and client. The host must clean up menus and resources on profile reload.
+- Plugin bundles are data discovered by the loader. Choose which defaults
+  ship in the plugins workspace. Never import a tile into the companion entry
+  point or register one by name in Rust or TypeScript host code.
+
 ### Node controller
 
 **Style and language**

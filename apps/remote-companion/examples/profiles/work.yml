@@ -1,17 +1,9 @@
 label: Work
 tiles:
-  - plugin: cycle
-    label: CI
-    icon: ↗
-    color: '#28534c'
-    options:
-      states: [Running, Passed, Failed]
-  - plugin: cycle
-    label: Logs
-    icon: ≡
-    color: '#38455e'
-    options:
-      states: [Clear, 3 errors]
+  - plugin: octocle-ci
+    label: Your CI
+  - plugin: octocle-problems
+    label: Problems
   - plugin: cycle
     label: Slack
     icon: '#'

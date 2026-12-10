@@ -57,6 +57,10 @@ API and examples for a counter, stopwatch, submenu and JSON status tile.
 For plugins built in this repository, point `plugins_dir` at the
 [plugins workspace output](../../plugins/README.md).
 
+Plugins can contribute a submenu under **Plugin settings** when they’re
+in the active profile. See the [authoring guide](../../docs/remote-plugins.md#tray-settings)
+and the bundled [Octocle tiles](../../plugins/octocle/README.md).
+
 ## Try it without hardware
 
 Run `PLAYGROUND_OFFLINE=1 make playground` from the repo root. Select

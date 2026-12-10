@@ -6,6 +6,7 @@ export type ConfigFiles = {settings: string; profiles: ProfileFile[]} | {legacy:
 export interface Settings {
     startupProfile: string
     pluginsDir?: string
+    pluginSettings?: Record<string, unknown>
 }
 
 export function settings(yaml: string): Settings {
@@ -17,7 +18,11 @@ export function settings(yaml: string): Settings {
     if (pluginsDir !== undefined && (typeof pluginsDir !== 'string' || !pluginsDir.trim())) {
         throw new Error('plugins_dir must be a directory path.')
     }
-    return {startupProfile: raw.startup_profile, pluginsDir}
+    const pluginSettings = raw.plugin_settings
+    if (pluginSettings !== undefined && !record(pluginSettings)) {
+        throw new Error('plugin_settings must be a mapping of plugin scopes.')
+    }
+    return {startupProfile: raw.startup_profile, pluginsDir, ...(pluginSettings && {pluginSettings})}
 }
 
 export function selectProfile(

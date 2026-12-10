@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
 import appShortcut from '../../../plugins/app-shortcut/tile.js'
+import octocleCi from '../../../plugins/octocle-ci/tile.mts'
+import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
 import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
 import cycle from '../examples/plugins/cycle.js'
 import steam from '../examples/plugins/steam.js'
@@ -14,7 +16,7 @@ const gaming = readFileSync('examples/profiles/gaming.yml', 'utf8')
 const plugins = {cycle, steam, 'app-shortcut': appShortcut}
 
 test('separate profiles load and malformed tiles are rejected', () => {
-    assert.equal(configuration('work', work).tiles[0]?.label, 'CI')
+    assert.equal(configuration('work', work).tiles[0]?.label, 'Your CI')
     assert.equal(configuration('gaming', gaming).tiles[0]?.label, 'Chrome')
     assert.throws(() => configuration('work', 'tiles: [{plugin: cycle}]'), /needs a label/)
 })
@@ -242,4 +244,38 @@ test('an audio app scan that finishes after Back cannot reopen the mixer', async
     await new Promise<void>((resolve) => setImmediate(resolve))
     assert.equal(deck.nested, false)
     assert.equal(deck.dial(0), null)
+})
+
+test('Octocle tiles browse PR progress and problem titles on the strip', async (t) => {
+    const deck = await Deck.create(
+        configuration('work', 'tiles: [{plugin: octocle-ci, label: CI, options: {demo: true}}, {plugin: octocle-problems, label: Logs, options: {demo: true}}]'),
+        async (name) => name === 'octocle-ci' ? octocleCi : octocleProblems,
+        {update() {}, async openUrl() {}, onError(error) { throw error }},
+    )
+    t.after(() => deck.dispose())
+    assert.equal(deck.face(0)?.rows?.[0]?.label, 'frontend #128')
+    assert.equal(deck.face(0)?.rows?.[0]?.detail, '3/5 · Building')
+    assert.equal(deck.face(1)?.rows?.[0]?.detail, '12× · payments')
+
+    deck.press(0)
+    await Promise.resolve()
+    assert.equal(deck.dial(0)?.level, .6)
+    assert.match(deck.dial(0)?.detail ?? '', /3\/5 jobs/)
+    deck.dialInput(0, 1)
+    await Promise.resolve()
+    assert.equal(deck.dial(0)?.label, 'backend #42 · 2/2')
+    deck.dialInput(2, 1)
+    await Promise.resolve()
+    assert.equal(deck.dial(2)?.detail, 'Problems')
+    assert.match(deck.dial(1)?.label ?? '', /Payment gateway/)
+    deck.dialInput(0, 1)
+    await Promise.resolve()
+    assert.match(deck.dial(1)?.label ?? '', /Unable to load/)
+    deck.back()
+    assert.equal(deck.dial(0), null)
+
+    deck.press(1)
+    await Promise.resolve()
+    assert.match(deck.dial(1)?.label ?? '', /Payment gateway/)
+    assert.equal(deck.dial(0)?.level, undefined)
 })

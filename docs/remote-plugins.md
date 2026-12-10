@@ -110,6 +110,45 @@ Existing standalone JavaScript plugins can still export a plain default
 function that receives `options`, `setFace`, `showPage`, `pushPage`, `showHome` and
 `openUrl`, and returns optional `press()` and `dispose()` callbacks.
 
+## Tray settings
+
+Use `pluginSettings?.()` inside a tile to add a submenu under **Plugin settings**.
+The scope defaults to the plugin’s filename without the extension. A scope
+contributes one submenu while its profile is active. Status rows omit
+`onSelect`. Set `checked` for checkboxes and `enabled: false` to disable an
+action. Call `setMenu()` again to update the labels and state.
+
+```ts
+export default definePlugin(({pluginSettings, setFace}) => {
+    const settings = pluginSettings?.()
+    if (!settings) return
+
+    let paused = false
+    function update() {
+        setFace({status: paused ? 'Paused' : 'Watching'})
+        settings?.setMenu({
+            label: 'My plugin',
+            items: [
+                {label: 'Pause', checked: paused, onSelect() { paused = !paused; update() }},
+                {label: 'Open settings.yml', onSelect: settings.openSettings},
+            ],
+        })
+    }
+    update()
+})
+```
+
+`settings.values` reads the scope’s mapping under `plugin_settings` in
+`settings.yml`. For example, `plugin_settings: {counter: {start: 5}}` gives the
+`counter` scope a `start` value of `5`. Keep credentials in
+`readSecret(key)` and `writeSecret(key, value)`. Pass `null` to remove a secret.
+Credential keys use letters, digits and underscores.
+
+Related plugins can opt in to the same scope with `pluginSettings('my-service')`
+and use `settings.shared(key, create)` for a client shared by their tiles.
+Use `settings.onDispose(cleanup)` for shared resources. Profile changes and
+reloads remove menu actions and dispose of the old scope.
+
 ## Copyable examples
 
 [The demo layout](../apps/remote-companion/examples/plugin-demo.yml) groups
