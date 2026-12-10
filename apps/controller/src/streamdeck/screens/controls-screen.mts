@@ -45,8 +45,8 @@ function drawZone(surface: Surface, control: Dial, left: number): void {
     const center = left + DIAL_ZONE_WIDTH / 2
     const width = DIAL_ZONE_WIDTH - INSET * 2
     const value = control.detail()
-    drawText(surface, control.label, {x: center, y: LABEL_Y, size: fittingSize(control.label, LABEL_SIZES, width), color: LABEL_COLOR})
-    drawText(surface, value, {x: center, y: VALUE_Y, size: fittingSize(value, VALUE_SIZES, width)})
+    drawText(surface, control.label, {x: center, y: LABEL_Y, size: fittingSize(control.label, LABEL_SIZES, width), color: LABEL_COLOR, maxWidth: width})
+    drawText(surface, value, {x: center, y: VALUE_Y, size: fittingSize(value, VALUE_SIZES, width), maxWidth: width})
 
     const level = control.level?.()
     if (level === undefined) return

@@ -1,10 +1,11 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
-import {REMOTE_SLOT_COUNT, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
+import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
 import {configuration, Deck, pluginLoader, tileImage} from './deck.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
 import {Usb} from './usb.mjs'
 
 let revision = 0
+let dialCount = 0
 let deck: Deck | undefined
 let layout = ''
 let activeProfile: string | undefined
@@ -14,11 +15,16 @@ let sandbox = false
 let reloads = Promise.resolve()
 
 const usb = new Usb({
-    status(message) {
+    status(message, connected) {
+        if (!connected) {
+            dialCount = 0
+            if (deck?.nested) deck.home()
+        }
         connection = message
         updateStatus()
     },
-    welcome() {
+    welcome(dials) {
+        dialCount = dials === REMOTE_DIAL_COUNT ? dials : 0
         if (deck) deck.home()
         else publishPage()
     },
@@ -29,6 +35,11 @@ const usb = new Usb({
     },
     back(pageRevision) {
         if (revision === pageRevision) deck?.back()
+    },
+    dial(index, input, pageRevision) {
+        if (revision === pageRevision && Number.isInteger(index) && index >= 0 && index < dialCount) {
+            deck?.dialInput(index, input)
+        }
     },
 })
 
@@ -51,7 +62,16 @@ function render(slot: number): UsbTileFace | null {
 function publishPage(): void {
     revision++
     const tiles = Array.from({length: REMOTE_SLOT_COUNT}, (_, slot) => render(slot))
-    usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false})
+    usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false, dials: renderDials()})
+}
+
+function renderDials(): (RemoteDialFace | null)[] {
+    return Array.from({length: dialCount}, (_, index) => {
+        const dial = deck?.dial(index)
+        if (!dial) return null
+        const {label, detail, level, color, press, turn} = dial
+        return {label: label.slice(0, 80), detail: detail.slice(0, 40), level, color, canTurn: !!turn, canPress: !!press}
+    })
 }
 
 async function readProfiles(): Promise<Exclude<ConfigFiles, {legacy: string}>> {
@@ -72,6 +92,7 @@ async function reload(requested?: string): Promise<void> {
     const choices = profileChoices(profiles)
     const plugins = await invoke<[string, string][]>('read_plugins', {pluginsDir: prefs.pluginsDir})
     let next: Deck | undefined
+    let pendingDialRevision: number | undefined
     next = await Deck.create(config, pluginLoader(plugins), {
         readData: (plugin) => invoke<unknown[]>('read_plugin_data', {plugin}),
         readApplication: (target) => invoke('read_application', {target}),
@@ -81,6 +102,18 @@ async function reload(requested?: string): Promise<void> {
             const opening = new Channel<null>()
             opening.onmessage = onOpening
             return invoke('toggle_discord_voice', {opening})
+        },
+        isPlayground: () => sandbox,
+        runTool: (plugin, input) => invoke('run_plugin_tool', {plugin, input, pluginsDir: prefs.pluginsDir}),
+        dialCount: () => dialCount,
+        updateDials() {
+            if (!next || next !== deck || pendingDialRevision === revision || !dialCount) return
+            const pageRevision = revision
+            pendingDialRevision = pageRevision
+            queueMicrotask(() => {
+                if (pendingDialRevision === pageRevision) pendingDialRevision = undefined
+                if (next === deck && revision === pageRevision) usb.send({type: 'dials', revision, dials: renderDials()})
+            })
         },
         update(slot) {
             if (!next || next !== deck) return
@@ -125,6 +158,7 @@ events.onmessage = (action) => {
     if (action === 'reload') queueReload()
     else if (action.startsWith('profile:')) queueReload(action.slice('profile:'.length))
     else if (action === 'usb' || action === 'playground') {
+        deck?.home()
         sandbox = action === 'playground'
         void usb.configure(sandbox)
     }

@@ -1,4 +1,5 @@
 import type {Image} from '@napi-rs/canvas'
+import type {RemoteDialFace, RemoteDialInput} from './remote/usb-protocol.mjs'
 
 export interface PowerControls {
     forceSleep(): void
@@ -186,6 +187,8 @@ export interface RemoteTileFeed {
 
     press(slot: number): void
     back?(): boolean
+    dial?(index: number): RemoteDialFace | undefined
+    dialInput?(index: number, input: RemoteDialInput): void
 }
 
 export interface NotificationFeed {

@@ -3,9 +3,12 @@ import {loadImage} from '@napi-rs/canvas'
 import {isRecord} from '../json.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 import {
+    REMOTE_DIAL_COUNT,
     REMOTE_SLOT_COUNT,
     USB_REMOTE_TIMEOUT_MS,
     USB_REMOTE_VERSION,
+    type RemoteDialFace,
+    type RemoteDialInput,
     type UsbRemoteReply,
 } from './usb-protocol.mjs'
 
@@ -24,6 +27,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
     #revision = 0
     #nested = false
     #tiles: (RemoteTileFace | undefined)[] = []
+    #dials: (RemoteDialFace | undefined)[] = []
     #generation = 0
     #pending = 0
     #updates = Promise.resolve()
@@ -46,13 +50,25 @@ export class UsbRemoteSession implements RemoteTileFeed {
         return true
     }
 
+    dial(index: number): RemoteDialFace | undefined {
+        return this.#dials[index]
+    }
+
+    dialInput(index: number, input: RemoteDialInput): void {
+        const face = this.dial(index)
+        if (input === 'press' ? face?.canPress : face?.canTurn && Number.isInteger(input) && Math.abs(input) <= 10 && input !== 0) {
+            this.#options.send({type: 'dial', index, input, revision: this.#revision})
+        }
+    }
+
     reset(): void {
         this.#generation++
         this.#lastPing = null
         this.#revision = 0
         this.#nested = false
-        if (this.#tiles.length) {
+        if (this.#tiles.length || this.#dials.length) {
             this.#tiles = []
+            this.#dials = []
             this.#options.onChange()
         }
     }
@@ -72,7 +88,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
                 return
             }
             this.#lastPing = now
-            this.#options.send({type: 'welcome', version: USB_REMOTE_VERSION, slots: REMOTE_SLOT_COUNT})
+            this.#options.send({type: 'welcome', version: USB_REMOTE_VERSION, slots: REMOTE_SLOT_COUNT, dials: REMOTE_DIAL_COUNT})
             return
         }
         if (this.#lastPing === null) return
@@ -108,11 +124,16 @@ export class UsbRemoteSession implements RemoteTileFeed {
             if (!Array.isArray(message.tiles) || message.tiles.length !== REMOTE_SLOT_COUNT) {
                 throw new Error('Invalid page')
             }
+            const dials = decodeDials(message.dials)
             const tiles = await Promise.all(message.tiles.map(decodeFace))
             if (generation !== this.#generation) return
             this.#revision = revision
             this.#nested = message.nested === true
             this.#tiles = tiles
+            this.#dials = dials
+            this.#options.onChange()
+        } else if (message.type === 'dials' && revision === this.#revision) {
+            this.#dials = decodeDials(message.dials)
             this.#options.onChange()
         } else if (message.type === 'tile' && revision === this.#revision) {
             const {slot} = message
@@ -125,6 +146,23 @@ export class UsbRemoteSession implements RemoteTileFeed {
             this.#options.onChange()
         }
     }
+}
+
+function decodeDials(value: unknown): (RemoteDialFace | undefined)[] {
+    if (value === undefined) return []
+    if (!Array.isArray(value) || value.length > REMOTE_DIAL_COUNT) throw new Error('Invalid dials')
+    return value.map((dial: unknown) => {
+        if (dial === null) return undefined
+        if (!isRecord(dial)) throw new Error('Invalid dial face')
+        const {label, detail, level, color, canTurn, canPress} = dial
+        if (typeof label !== 'string' || label.length > 80 ||
+            typeof detail !== 'string' || detail.length > 40 ||
+            (level !== undefined && (typeof level !== 'number' || !Number.isFinite(level) || level < 0 || level > 1)) ||
+            (color !== undefined && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)))) {
+            throw new Error('Invalid dial face')
+        }
+        return {label, detail, level, color, canTurn: canTurn === true, canPress: canPress === true}
+    })
 }
 
 function parse(line: string): Record<string, unknown> | null {

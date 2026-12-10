@@ -5,6 +5,7 @@ mod applications;
 mod config;
 mod desktop;
 mod discord_voice;
+mod plugin_tools;
 mod shortcuts;
 mod usb;
 
@@ -236,6 +237,7 @@ fn main() {
             config::initialize_profiles,
             config::read_plugins,
             config::read_plugin_data,
+            plugin_tools::run_plugin_tool,
             applications::read_application,
             applications::open_application,
             discord_voice::discord_voice_state,

@@ -2,6 +2,7 @@ import {Channel, invoke} from '@tauri-apps/api/core'
 import {
     REMOTE_SLOT_COUNT,
     USB_REMOTE_VERSION,
+    type RemoteDialInput,
     type UsbRemoteReply,
     type UsbRemoteRequest,
 } from '../../controller/src/remote/usb-protocol.mjs'
@@ -10,9 +11,10 @@ type UsbEvent = {type: 'line' | 'closed'; data: string}
 
 interface Options {
     status: (message: string, connected?: boolean) => void
-    welcome: () => void
+    welcome: (dialCount: number) => void
     press: (slot: number, revision: number) => void
     back: (revision: number) => void
+    dial: (index: number, input: RemoteDialInput, revision: number) => void
 }
 
 export class Usb {
@@ -95,14 +97,16 @@ export class Usb {
         if (reply?.type === 'welcome' && reply.version === USB_REMOTE_VERSION && reply.slots === REMOTE_SLOT_COUNT) {
             this.#ready = true
             this.options.status(this.#sandbox ? 'Playground connected' : `USB connected · ${this.#port}`, true)
-            this.options.welcome()
+            this.options.welcome(reply.dials ?? 0)
         } else if (reply?.type === 'press' && this.#ready) {
             this.options.press(reply.slot, reply.revision)
         } else if (reply?.type === 'back' && this.#ready) {
             this.options.back(reply.revision)
+        } else if (reply?.type === 'dial' && this.#ready) {
+            this.options.dial(reply.index, reply.input, reply.revision)
         } else if (reply?.type === 'error') {
             if (reply.code === 'version') this.#failed(id, 'Update Pimus and the companion to matching versions.', false)
-            if (reply.code === 'message') this.#failed(id, 'Pimus rejected a tile update.', true)
+            if (reply.code === 'message') this.#failed(id, 'Pimus rejected a deck update.', true)
         }
     }
 

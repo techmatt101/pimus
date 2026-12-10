@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
 import appShortcut from '../../../plugins/app-shortcut/tile.js'
+import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
 import cycle from '../examples/plugins/cycle.js'
 import steam from '../examples/plugins/steam.js'
 import {configuration, Deck, tileImage} from '../src/deck.mts'
@@ -176,4 +177,69 @@ test('status-list faces show three rows and count the remaining entries', () => 
         if (original === undefined) Reflect.deleteProperty(globalThis, 'document')
         else Object.defineProperty(globalThis, 'document', {configurable: true, value: original})
     }
+})
+
+test('Playground mixer routes three app dials, cycles banks and preserves levels', async (t) => {
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+    let dialUpdates = 0
+    const deck = await Deck.create(
+        {tiles: [null, {label: 'Volume Mixer', plugin: 'volume-mixer'}]},
+        async () => volumeMixer,
+        {
+            isPlayground: () => true,
+            runTool: () => { throw new Error('Playground must not call the native helper') },
+            update() {},
+            updateDials() { dialUpdates++ },
+            async openUrl() {},
+            onError(error) { throw error },
+        },
+    )
+    t.after(() => deck.dispose())
+    deck.press(1)
+    await settle()
+    assert.deepEqual([0, 1, 2].map((index) => deck.dial(index)?.label), ['Hades II', 'Discord', 'Spotify'])
+
+    deck.dialInput(0, -5)
+    deck.dialInput(1, 'press')
+    await settle()
+    assert.equal(deck.dial(0)?.detail, '65%')
+    assert.equal(deck.dial(1)?.detail, 'MUTED')
+    assert.equal(dialUpdates, 2)
+
+    deck.press(1)
+    await settle()
+    assert.deepEqual([0, 1, 2].map((index) => deck.dial(index)?.label), ['Chrome', 'Steam', 'OBS Studio'])
+    deck.press(1)
+    await settle()
+    assert.equal(deck.dial(0)?.label, 'VLC')
+    assert.equal(deck.dial(1), null)
+    deck.press(1)
+    await settle()
+    assert.equal(deck.dial(0)?.detail, '65%')
+    deck.back()
+    assert.equal(deck.dial(0), null)
+    assert.equal(deck.nested, false)
+})
+
+test('an audio app scan that finishes after Back cannot reopen the mixer', async (t) => {
+    let finishScan: (result: unknown) => void = () => {}
+    const deck = await Deck.create({tiles: [{label: 'Mixer', plugin: 'volume-mixer'}]}, async () => volumeMixer, {
+        runTool: (plugin, input) => {
+            assert.equal(plugin, 'volume-mixer')
+            assert.deepEqual(input, {type: 'list'})
+            return new Promise((resolve) => { finishScan = resolve })
+        },
+        update() {},
+        async openUrl() {},
+        onError(error) { throw error },
+    })
+    t.after(() => deck.dispose())
+    deck.press(0)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(deck.nested, true)
+    deck.back()
+    finishScan([{id: 'game', name: 'Game', volume: 80, muted: false, active: true}])
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(deck.nested, false)
+    assert.equal(deck.dial(0), null)
 })

@@ -22,7 +22,7 @@ const DEFAULT_PLUGINS: &[(&str, &str)] = &[
 #[derive(Default)]
 pub struct PluginDirectory(Mutex<Option<PathBuf>>);
 
-fn directory(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn directory(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_config_dir()
@@ -132,7 +132,7 @@ fn write_new(path: &Path, contents: &str) -> io::Result<()> {
     }
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()

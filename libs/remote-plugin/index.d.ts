@@ -19,6 +19,21 @@ export type Press = () => void | Promise<void>
 export type PageTile = Face & {press?: Press}
 export type Page = (PageTile | null)[]
 
+export interface DialFace {
+    label: string
+    detail: string
+    /** Bar fill from 0 to 1. */
+    level?: number
+    /** Bar color as a six-digit hex string. */
+    color?: string
+}
+
+export interface PageDial extends DialFace {
+    /** Signed number of detents. Negative means counter-clockwise. */
+    turn?(steps: number): void | Promise<void>
+    press?: Press
+}
+
 export interface ShortcutOptions {
     app?: 'discord'
     onOpening?(): void
@@ -39,11 +54,19 @@ export type DiscordVoiceState = 'closed' | 'unavailable' | 'permission' | 'muted
 
 export interface PluginContext {
     options: Record<string, unknown>
+    /** The configured tile's zero-based position in its profile. */
+    slot: number
     readData(): Promise<unknown[]>
+    isPlayground(): boolean
+    /** Send a JSON request to this plugin's local helper. Returns null if the helper is absent. */
+    runTool?(input: unknown): Promise<unknown>
     setFace(patch: Partial<Face>): void
-    showPage(tiles: Page): void
+    dialCount(): number
+    showPage(tiles: Page, dials?: readonly (PageDial | null)[]): void
+    isPageVisible(tiles: Page): boolean
     updateTile(tile: PageTile, patch: Partial<Face>): void
-    pushPage(tiles: Page): void
+    updateDial(dial: PageDial, patch: Partial<DialFace>): void
+    pushPage(tiles: Page, dials?: readonly (PageDial | null)[]): void
     showHome(): void
     openUrl(url: string, chrome?: boolean): Promise<void>
     pressShortcut?(options?: ShortcutOptions): Promise<boolean>

@@ -34,7 +34,7 @@ test('USB requires hello and routes presses only to the displayed page revision'
     send({...hello, version: 1})
     assert.deepEqual(replies.pop(), {type: 'error', code: 'version'})
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3})
 
     send(page)
     await once(events, 'change')
@@ -51,6 +51,36 @@ test('USB requires hello and routes presses only to the displayed page revision'
     assert.equal(session.tile(1), undefined)
     session.press(0)
     assert.deepEqual(replies.pop(), {type: 'press', revision: 2, slot: 0})
+})
+
+test('dial input follows the current USB page and stops after Back or disconnect', {timeout: 2000}, async () => {
+    const {session, replies, send, hello, events} = connect()
+    const game = {label: 'Game', detail: '90%', level: 0.9, canTurn: true, canPress: true}
+    send(hello)
+    send({...page, nested: true, dials: [game, null]})
+    await once(events, 'change')
+    session.dialInput(0, -5)
+    assert.deepEqual(replies.pop(), {type: 'dial', index: 0, input: -5, revision: 1})
+    session.dialInput(0, 'press')
+    assert.deepEqual(replies.pop(), {type: 'dial', index: 0, input: 'press', revision: 1})
+
+    send({type: 'dials', revision: 1, dials: [{...game, detail: '65%', level: 0.65}]})
+    await once(events, 'change')
+    assert.equal(session.dial(0)?.level, 0.65)
+    session.dialInput(1, 1)
+    assert.equal(replies.at(-1)?.type, 'welcome')
+
+    send({...page, revision: 2})
+    send({type: 'dials', revision: 1, dials: [game]})
+    await once(events, 'change')
+    assert.equal(session.dial(0), undefined)
+    session.dialInput(0, 1)
+    assert.equal(replies.at(-1)?.type, 'welcome')
+
+    send({...page, revision: 3, dials: [game]})
+    await once(events, 'change')
+    session.reset()
+    assert.equal(session.dial(0), undefined)
 })
 
 test('heartbeat expiry and a new host clear faces and invalidate older updates', {timeout: 2000}, async () => {

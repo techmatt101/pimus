@@ -164,7 +164,8 @@ export class TouchStrip implements Framed {
         const folder = this.#folder
         if (!folder) return false
         const resting = this.#restingScreen().controls?.() ?? []
-        return folder.some((control, index) => control !== null && resting[index] !== control)
+        return folder.some((control, index) =>
+            control !== null && resting[index] !== control && (!control.restWhenUnavailable || control.available?.() !== false))
     }
 
     #restingScreen(): Screen {

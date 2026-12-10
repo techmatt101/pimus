@@ -3,10 +3,13 @@ export interface Dial {
     /** Run on a counter-clockwise turn, once per detent. */
     readonly left?: (() => unknown) | undefined
     readonly right?: (() => unknown) | undefined
+    readonly turn?: ((steps: number) => unknown) | undefined
     readonly press?: (() => unknown) | undefined
 
     /** False when the thing it controls is not there right now; the stage leaves its zone blank. */
     available?(): boolean
+    /** Keep the resting stage when this dial is the only control and has no face. */
+    readonly restWhenUnavailable?: boolean
 
     // Must read as unknown, never a confident zero, when nothing is connected.
     detail(): string

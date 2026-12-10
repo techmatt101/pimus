@@ -4,7 +4,7 @@ import {performance} from 'node:perf_hooks'
 
 import {logger, type Logger} from '../log.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
-import {USB_REMOTE_FRAME_BYTES, type UsbRemoteReply} from './usb-protocol.mjs'
+import {USB_REMOTE_FRAME_BYTES, type RemoteDialFace, type RemoteDialInput, type UsbRemoteReply} from './usb-protocol.mjs'
 import {UsbRemoteSession} from './usb-session.mjs'
 
 const DEVICE = '/dev/ttyGS0'
@@ -50,6 +50,14 @@ export class RemoteSerial implements RemoteTileFeed {
 
     back(): boolean {
         return this.#session.back()
+    }
+
+    dial(index: number): RemoteDialFace | undefined {
+        return this.#session.dial(index)
+    }
+
+    dialInput(index: number, input: RemoteDialInput): void {
+        this.#session.dialInput(index, input)
     }
 
     #connect(): void {

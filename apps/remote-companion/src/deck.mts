@@ -1,6 +1,6 @@
 import {parse} from 'yaml'
-import type {Face, Page, PageTile, Plugin, PluginContext, PluginInstance, ShortcutOptions} from '@pimus/remote-plugin'
-import {REMOTE_SLOT_COUNT} from '../../controller/src/remote/usb-protocol.mjs'
+import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, ShortcutOptions} from '@pimus/remote-plugin'
+import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, type RemoteDialInput} from '../../controller/src/remote/usb-protocol.mjs'
 
 import {record} from './profiles.mjs'
 
@@ -74,19 +74,28 @@ async function loadModule(name: string, source: string): Promise<Plugin> {
 
 interface DeckOptions {
     update: (slot?: number) => void
+    updateDials?: () => void
+    dialCount?: () => number
     openUrl: PluginContext['openUrl']
     pressShortcut?: (shortcut: string, options?: ShortcutOptions) => Promise<boolean>
     readApplication?: PluginContext['readApplication']
     openApplication?: PluginContext['openApplication']
     readDiscordVoice?: PluginContext['readDiscordVoice']
     toggleDiscordVoice?: PluginContext['toggleDiscordVoice']
+    isPlayground?: () => boolean
+    runTool?: (plugin: string, input: unknown) => Promise<unknown>
     readData?: (plugin: string) => Promise<unknown[]>
     onError: (error: unknown) => void
 }
 
+interface DeckPage {
+    tiles: Page
+    dials?: readonly (PageDial | null)[]
+}
+
 export class Deck {
-    readonly #home: Page = Array.from({length: REMOTE_SLOT_COUNT}, () => null)
-    readonly #pages: Page[] = []
+    readonly #home: DeckPage = {tiles: Array.from({length: REMOTE_SLOT_COUNT}, () => null)}
+    readonly #pages: DeckPage[] = []
     #disposed = false
     #instances: PluginInstance[] = []
 
@@ -106,7 +115,22 @@ export class Deck {
     }
 
     face(slot: number): PageTile | null {
-        return this.#currentPage()[slot] ?? null
+        return this.#currentPage().tiles[slot] ?? null
+    }
+
+    dial(index: number): PageDial | null {
+        return this.#currentPage().dials?.[index] ?? null
+    }
+
+    dialInput(index: number, input: RemoteDialInput): void {
+        if (this.#disposed) return
+        const dial = this.dial(index)
+        if (!dial) return
+        if (input !== 'press' && (!Number.isInteger(input) || Math.abs(input) > 10 || input === 0)) return
+        void Promise.resolve().then(() => {
+            if (this.#disposed || dial !== this.dial(index)) return
+            return input === 'press' ? dial.press?.() : dial.turn?.(input)
+        }).catch(this.options.onError)
     }
 
     get nested(): boolean {
@@ -125,22 +149,30 @@ export class Deck {
         this.options.update()
     }
 
-    #currentPage(): Page {
+    #currentPage(): DeckPage {
         return this.#pages.at(-1) ?? this.#home
     }
 
     #updateTile(tile: PageTile, patch: Partial<Face>): void {
         if (this.#disposed) return
         Object.assign(tile, patch)
-        const slot = this.#currentPage().indexOf(tile)
+        const slot = this.#currentPage().tiles.indexOf(tile)
         if (slot >= 0) this.options.update(slot)
     }
 
-    #show(tiles: Page, push: boolean): void {
+    #updateDial(dial: PageDial, patch: Partial<DialFace>): void {
+        if (this.#disposed) return
+        Object.assign(dial, patch)
+        if (this.#currentPage().dials?.includes(dial)) this.options.updateDials?.()
+    }
+
+    #show(tiles: Page, dials: readonly (PageDial | null)[] | undefined, push: boolean): void {
         if (this.#disposed) return
         if (tiles.length > REMOTE_SLOT_COUNT) throw new Error('A page holds up to six tiles.')
-        if (push || !this.nested) this.#pages.push(tiles)
-        else this.#pages[this.#pages.length - 1] = tiles
+        if (dials && dials.length > REMOTE_DIAL_COUNT) throw new Error('A page holds up to three dials.')
+        const page = {tiles, dials}
+        if (push || !this.nested) this.#pages.push(page)
+        else this.#pages[this.#pages.length - 1] = page
         this.options.update()
     }
 
@@ -163,19 +195,25 @@ export class Deck {
 
     async #activate(slot: number, {plugin, options, url, browser, shortcut, ...face}: TileConfig, load: LoadPlugin): Promise<void> {
         const tile: PageTile = {...face}
-        this.#home[slot] = tile
+        this.#home.tiles[slot] = tile
         if (url) tile.press = () => this.options.openUrl(url, browser === 'chrome')
         if (!plugin) return
 
         const activate = await load(plugin)
-        const {pressShortcut, readApplication, openApplication, readDiscordVoice, toggleDiscordVoice} = this.options
+        const {pressShortcut, readApplication, openApplication, readDiscordVoice, toggleDiscordVoice, runTool} = this.options
         const instance = activate({
             options: options ?? {},
+            slot,
             readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
+            isPlayground: () => this.options.isPlayground?.() ?? false,
+            runTool: runTool && ((input) => this.#disposed ? Promise.resolve(null) : runTool(plugin, input)),
             setFace: (patch) => this.#updateTile(tile, patch),
-            showPage: (tiles) => this.#show(tiles, false),
+            dialCount: () => this.options.dialCount?.() ?? REMOTE_DIAL_COUNT,
+            showPage: (tiles, dials) => this.#show(tiles, dials, false),
+            isPageVisible: (tiles) => !this.#disposed && this.#currentPage().tiles === tiles,
             updateTile: (pageTile, patch) => this.#updateTile(pageTile, patch),
-            pushPage: (tiles) => this.#show(tiles, true),
+            updateDial: (dial, patch) => this.#updateDial(dial, patch),
+            pushPage: (tiles, dials) => this.#show(tiles, dials, true),
             showHome: () => this.home(),
             openUrl: (address, chrome) => this.#disposed ? Promise.resolve() : this.options.openUrl(address, chrome),
             pressShortcut: shortcut && pressShortcut

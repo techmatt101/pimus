@@ -102,6 +102,17 @@ jobs:
       - name: Test native companion sources
         working-directory: apps/remote-companion/src-tauri
         run: cargo test --release --locked
+      - name: Build the Windows Volume Mixer plugin
+        if: runner.os == 'Windows'
+        run: pnpm --filter pimus-plugins build:volume-mixer-tool
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          name: pimus-volume-mixer-windows-x64
+          path: |
+            plugins/dist/volume-mixer.js
+            plugins/dist/volume-mixer-tool.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: pimus-remote-${{ matrix.platform }}

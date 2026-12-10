@@ -65,10 +65,16 @@ that function so two tiles can use the same plugin independently.
 | `every(ms, callback)` | Repeat a synchronous callback at the given interval. Returns a stop function. |
 | `pollJson(url, settings)` | Fetch JSON immediately and poll again after each request finishes. Pass `onData` and optionally `onError`, `intervalMs` and `timeoutMs`. Defaults are 30 seconds between requests and a 5-second timeout. Returns a stop function. |
 | `onDispose(cleanup)` | Run cleanup when the layout is replaced. The package already stops its own timers and aborts polling. Use this for resources you create. |
-| `showPage(tiles)` | Open the first subpage or replace the current subpage. A page holds up to six faces with optional `press()` callbacks. Use `null` for an empty slot. |
+| `showPage(tiles, dials?)` | Open the first subpage or replace the current subpage. A page holds up to six faces with optional `press()` callbacks and up to three dials. Use `null` for an empty slot. |
 | `updateTile(tile, patch)` | Update a tile passed to `showPage()` or `pushPage()`. Redraws just that tile when it is visible. |
-| `pushPage(tiles)` | Open another level. The deck's Back key pops one level at a time. |
+| `updateDial(dial, patch)` | Update a dial passed to `showPage()` or `pushPage()` without changing what it controls. |
+| `dialCount()` | Return the number of dials the connected controller supports. Returns zero with older controllers or no connection. |
+| `isPageVisible(tiles)` | Check whether your exact tiles array is still shown in Remote. Use this after asynchronous work before publishing a replacement page. |
+| `slot` | The position of this plugin tile in the profile, starting at zero. |
+| `pushPage(tiles, dials?)` | Open another level. The deck's Back key pops one level at a time. |
 | `showHome()` | Return to the configured Remote layout. |
+| `isPlayground()` | Check whether the companion is connected in Playground mode. |
+| `runTool?.(request)` | Send JSON to the helper beside this plugin's JavaScript file. The helper writes its JSON response to standard output. Returns `null` when the helper file is absent. |
 | `openUrl(url, chrome?)` | Open an HTTP or HTTPS URL, or a Steam game launch URL (`steam://rungameid/<appid>`). Pass `true` for Chrome with a web URL. In Playground the tray reports web shortcuts and hands Steam launch URLs to the Steam client. |
 | `pressShortcut?.(options?)` | Send the keyboard shortcut configured in the profile's `shortcut` field. Set `app: 'discord'` to wait for Discord, opening it when needed. The optional `onOpening()` callback runs when the app needs time to start. App shortcuts run in Playground too. Standalone shortcuts return `false` when previewed in Playground. |
 | `readApplication?.(target)` | Read the name and PNG icon for an installed desktop app. Pass `{macos, windows}` with the corresponding bundle identifier or executable. Returns `null` when the app cannot be found. |
@@ -86,6 +92,19 @@ array to show the tile's `status` as an empty-state message.
 Pass an `ImageBitmap` as `image` to use it as the tile background. A numeric
 `spinner` angle in radians draws a loading indicator. Update the angle to
 animate it and set it to `undefined` to remove it.
+
+A dial has a `label` and `detail` for the strip and an optional `level` from
+0 to 1 for the bar. Set `color` to a six-digit hex bar color. Implement
+`turn(steps)` to receive signed detents and `press()` for knob presses and
+strip taps. The first three positions map left to right. Use a fresh page
+update with `showPage()` when changing which action a dial controls.
+
+A native helper for `my-plugin.js` is named `my-plugin-tool.exe` on Windows
+and `my-plugin-tool` on macOS. Give the macOS file executable permission.
+The helper receives one UTF-8 JSON value on standard input and has five
+seconds to return one on standard output. The companion allows up to 16 KiB
+for requests and 256 KiB for responses. Keep the helper with its own plugin
+file when copying or overriding a plugin.
 
 Existing standalone JavaScript plugins can still export a plain default
 function that receives `options`, `setFace`, `showPage`, `pushPage`, `showHome` and
@@ -105,6 +124,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
+| [Volume Mixer](../plugins/volume-mixer/README.md) | Use three dials to control Windows app volume through a plugin-owned helper. Includes a simulated mixer in Playground. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 
 The JSON example expects a response such as `{"status":"Passed"}`. It shows

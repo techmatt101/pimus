@@ -1,7 +1,7 @@
 import {performance} from 'node:perf_hooks'
 import {WebSocket, WebSocketServer} from 'ws'
 
-import {USB_REMOTE_FRAME_BYTES} from '../../../apps/controller/src/remote/usb-protocol.mjs'
+import {USB_REMOTE_FRAME_BYTES, type RemoteDialFace, type RemoteDialInput} from '../../../apps/controller/src/remote/usb-protocol.mjs'
 import {UsbRemoteSession} from '../../../apps/controller/src/remote/usb-session.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../../../apps/controller/src/types.mjs'
 import type {PlaygroundBus} from './bus.mjs'
@@ -60,6 +60,14 @@ export class PlaygroundCompanion implements RemoteTileFeed {
 
     back(): boolean {
         return this.#feed()?.back?.() ?? false
+    }
+
+    dial(index: number): RemoteDialFace | undefined {
+        return this.#feed()?.dial?.(index)
+    }
+
+    dialInput(index: number, input: RemoteDialInput): void {
+        this.#feed()?.dialInput?.(index, input)
     }
 
     close(): void {

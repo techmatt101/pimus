@@ -78,6 +78,8 @@ back to the companion. The sandbox uses the same tile messages as USB over a
 loopback-only WebSocket on port 8471. Offline mode skips Home Assistant even
 if credentials are available. Try the [plugin examples](remote-plugins.md#copyable-examples)
 to see changing faces, press actions and submenus.
+The [Volume Mixer](../plugins/volume-mixer/README.md#try-it-in-playground)
+shows seven simulated apps so you can test dial input and switching groups.
 
 ## Using it
 

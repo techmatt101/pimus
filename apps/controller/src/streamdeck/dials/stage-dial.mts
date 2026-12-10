@@ -27,6 +27,10 @@ export class StageDial implements Dial {
         return this.control?.right
     }
 
+    get turn(): ((steps: number) => unknown) | undefined {
+        return this.control?.turn
+    }
+
     get press(): (() => unknown) | undefined {
         return this.control?.press
     }

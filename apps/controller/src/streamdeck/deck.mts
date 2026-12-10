@@ -115,8 +115,14 @@ export async function runDeckLoop({
                 log.debug('rotate', controlDefinition.index, amount)
                 onActivity?.('dial')
                 const dial = layout.dials[controlDefinition.index]
-                const selected = amount < 0 ? dial?.left : dial?.right
-                for (let count = 0; count < Math.min(10, Math.abs(amount)); count += 1) void dispatch(selected)
+                const turn = dial?.turn
+                const steps = Math.min(10, Math.abs(amount))
+                if (turn && steps) {
+                    void dispatch(() => turn(Math.sign(amount) * steps))
+                } else {
+                    const selected = amount < 0 ? dial?.left : dial?.right
+                    for (let count = 0; count < steps; count += 1) void dispatch(selected)
+                }
                 // Queued after the steps, so the dial face reads the value they left.
                 void dispatch(() => layout.strip.showDial(controlDefinition.index))
             })
