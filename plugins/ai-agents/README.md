@@ -5,6 +5,13 @@ The tile shows the three most recently active sessions, with each project's
 agent and status on the same tile. A `+N more` line counts additional sessions.
 The tile updates by itself.
 
+Press **AI Agents** to open the session details on the bottom screen. Each
+column shows the agent, project, state and time since its last reported update.
+Working sessions appear first, followed by waiting sessions and then the rest.
+Press the same key again to cycle through groups of three and press **Back** to
+return to the profile. The detail view uses the companion and controller's
+Remote dial support.
+
 Add the tile to the `tiles` list in a profile:
 
 ```yaml
@@ -24,6 +31,6 @@ No agent configuration is needed.
   cannot reliably reveal unprompted idle sessions or pending approvals.
 
 The companion honours `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they are set
-in its environment. It sends only agent names, short project labels and
-statuses to the deck. Session files are internal formats and may change with
-agent updates.
+in its environment. The detail view uses agent names, short project labels,
+statuses and update times. Session files are internal formats and may change
+with agent updates.

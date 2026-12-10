@@ -124,6 +124,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
+| [AI Agents](../plugins/ai-agents/README.md) | Show recent local sessions on one key and open live session details on the strip. |
 | [Volume Mixer](../plugins/volume-mixer/README.md) | Use three dials to control Windows app volume through a plugin-owned helper. Includes a simulated mixer in Playground. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 
