@@ -1033,6 +1033,10 @@ follow blink for blink. Two rules keep it still:
 
 Either way the panel fades to the new level over 3s rather than stepping to it,
 so a lamp switched on brightens the deck alongside it instead of flashing it.
+The fade is the deck's alone (`streamdeck/panel-brightness.mts`, the same one
+that dims it): a point at a time, eased at both ends and even to the eye, while
+the dial's readout and the Home Assistant slider move once, straight to the
+level it is heading for.
 Anything done on the dial — a turn, the press that switches the following on or
 off — lands at once, as does waking.
 

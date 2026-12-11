@@ -59,6 +59,7 @@ export function createState(overrides: Partial<ControlState> = {}): ControlState
         media: false,
         panel: 'lit',
         brightness: DEFAULT_BRIGHTNESS,
+        brightnessFadeMilliseconds: 0,
         // Optimistic until the first health sample, so boot does not open with every icon red.
         health: {network: true, ha: true, audio: true, usbPlayback: false},
         ...overrides,

@@ -8,15 +8,6 @@ const LEVEL_STEP = 5
 
 const MIN_MANUAL_PERCENT = 5
 
-const FADE_FRAME_MILLISECONDS = 100
-
-interface Fade {
-    from: number
-    to: number
-    startedAt: number
-    timer: NodeJS.Timeout
-}
-
 export interface AutoBrightnessOptions {
     model: ControlModel
     ha: HomeAssistantService
@@ -48,7 +39,6 @@ export class AutoBrightness implements BrightnessControls {
     #appliedAt = 0
     #panel: PanelState = 'lit'
     #timer: NodeJS.Timeout | null = null
-    #fade: Fade | null = null
 
     constructor({
         model,
@@ -92,7 +82,7 @@ export class AutoBrightness implements BrightnessControls {
         if (next === this.#auto) return
         this.#auto = next
         if (next) this.#read(true)
-        else this.#clearTimers()
+        else this.#clearTimer()
         this.#model.notify()
     }
 
@@ -109,8 +99,8 @@ export class AutoBrightness implements BrightnessControls {
         const target = Math.max(MIN_MANUAL_PERCENT, Math.min(100, Math.round(percent)))
         const wasAuto = this.#auto
         this.#auto = false
-        this.#clearTimers()
-        if (target !== this.#model.state.brightness) this.#apply(target)
+        this.#clearTimer()
+        if (target !== this.#model.state.brightness) this.#apply(target, 0)
         else if (wasAuto) this.#model.notify()
     }
 
@@ -124,7 +114,7 @@ export class AutoBrightness implements BrightnessControls {
 
     stop(): void {
         for (const unsubscribe of this.#subscriptions.splice(0)) unsubscribe()
-        this.#clearTimers()
+        this.#clearTimer()
     }
 
     #read(immediate = false): void {
@@ -154,15 +144,11 @@ export class AutoBrightness implements BrightnessControls {
         this.#clearTimer()
         const target = this.#target
         if (target === null || !this.#auto || this.#panel === 'off') return
-        if (immediate) {
-            this.#stopFade()
-            if (target !== this.#model.state.brightness) this.#apply(target)
-            return
-        }
-        const delta = Math.abs(target - (this.#fade?.to ?? this.#model.state.brightness))
+        const delta = Math.abs(target - this.#model.state.brightness)
         if (delta === 0) return
+        if (immediate) return this.#apply(target, 0)
         const wait = this.#settleMilliseconds - (this.#now() - this.#appliedAt)
-        if (delta >= this.#jumpPercent || wait <= 0) return this.#fadeTo(target)
+        if (delta >= this.#jumpPercent || wait <= 0) return this.#apply(target, this.#fadeMilliseconds)
         // Re-settle rather than write this level later, so a burst of readings collapses into one write.
         this.#timer = setTimeout(() => {
             this.#timer = null
@@ -171,42 +157,12 @@ export class AutoBrightness implements BrightnessControls {
         this.#timer.unref()
     }
 
-    #apply(target: number): void {
+    // The renderer does the fading, so the model, and everything that reports it, sees each change once.
+    #apply(target: number, fadeMilliseconds: number): void {
         this.#appliedAt = this.#now()
         this.#model.state.brightness = target
+        this.#model.state.brightnessFadeMilliseconds = fadeMilliseconds
         this.#model.notify()
-    }
-
-    #fadeTo(target: number): void {
-        this.#stopFade()
-        this.#appliedAt = this.#now()
-        const from = this.#model.state.brightness
-        if (this.#fadeMilliseconds <= 0 || from === target) return this.#apply(target)
-        const timer = setInterval(() => this.#fadeFrame(), FADE_FRAME_MILLISECONDS)
-        timer.unref()
-        this.#fade = {from, to: target, startedAt: this.#appliedAt, timer}
-    }
-
-    #fadeFrame(): void {
-        const fade = this.#fade
-        if (!fade) return
-        const progress = Math.min(1, (this.#now() - fade.startedAt) / this.#fadeMilliseconds)
-        const level = Math.round(fade.from + (fade.to - fade.from) * progress)
-        if (progress >= 1) this.#stopFade()
-        if (level === this.#model.state.brightness) return
-        this.#model.state.brightness = level
-        this.#model.notify()
-    }
-
-    #stopFade(): void {
-        if (!this.#fade) return
-        clearInterval(this.#fade.timer)
-        this.#fade = null
-    }
-
-    #clearTimers(): void {
-        this.#clearTimer()
-        this.#stopFade()
     }
 
     #clearTimer(): void {

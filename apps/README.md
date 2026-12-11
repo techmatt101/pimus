@@ -51,7 +51,8 @@ own:
 - `streamdeck/` — the deck addon, entered only through `control-surface.mts`:
   `layout.mts` (the compiled pages, composed from one module per `HOME`
   feature under `features/`), `grid.mts`, `deck.mts` (discovery, reconnects,
-  input), `renderer.mts`, `frames.mts` (the one frame clock, and the shared
+  input), `renderer.mts`, `panel-brightness.mts` (the renderer's one
+  brightness fade: sensor changes, dimming and waking), `frames.mts` (the one frame clock, and the shared
   animation rates), `surface.mts` (the canvas and its drawing helpers),
   `color.mts` (colour arithmetic), `strip.mts` (the touch strip), `sleep.mts`
   and `auto-brightness.mts` (presence and illuminance policy, whose numbers are

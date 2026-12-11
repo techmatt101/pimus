@@ -320,6 +320,8 @@ export interface ControlState {
     /** Only the panel sleeps: the wake word, LED ring, and playback keep running. */
     panel: PanelState
     brightness: number
+    /** How the panel eases to the latest `brightness`; 0 lands at once. */
+    brightnessFadeMilliseconds: number
     health: HealthState
 }
 

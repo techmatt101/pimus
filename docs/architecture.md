@@ -374,7 +374,11 @@ when it is dark or dimmed, and subsequent taps run their usual actions.
 
 How bright that lit level is comes from the room, not from a key: `streamdeck/auto-brightness.mts` reads an illuminance
 sensor over the same connection and writes the panel percent, rate-limiting the sensor's constant drift to one change a
-minute while letting the jump of the lights coming on through at once, and fades each such change over 3s. A dark panel writes nothing and takes the newest
+minute while letting the jump of the lights coming on through at once. It writes each change to shared state once, with
+how long it should take to land (3s for the sensor, at once for the dial); the fading itself is
+`streamdeck/panel-brightness.mts`, the renderer's one brightness fade, which also does the dim and wake and writes the
+deck a point at a time along an eased, perceptual curve. So a fade repaints nothing and reports nothing: the faces, and
+the brightness slider on the amp's Home Assistant device page, see only where it is going. A dark panel writes nothing and takes the newest
 reading whole when it wakes, which is the same moment the room's lamps come on. The SYSTEM folder's first dial
 is the way into that policy: its dial tunes the lux the room counts as fully lit, and a second press switches the
 following off and leaves the level to the same dial by hand.

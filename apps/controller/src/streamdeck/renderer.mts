@@ -3,13 +3,12 @@ import type {StreamDeck} from '@elgato-stream-deck/node'
 import {changedRegion, cropRegion} from './frame.mjs'
 import {type Framed, FrameSchedule} from './frames.mjs'
 import {type StreamDeckLayout, type StreamDeckPage, tileAt,} from './grid.mjs'
-import {SLEEP} from './panel-policy.mjs'
+import {PanelBrightness} from './panel-brightness.mjs'
 import {STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
 import {KEY_SIZE, roundCorners, type Tile, type TileHost,} from './tile.mjs'
 import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {ControlModel} from '../state.mjs'
-import type {PanelState} from '../types.mjs'
 
 const FORMAT = {format: 'rgba'} as const
 
@@ -19,8 +18,6 @@ type Face = number | typeof STRIP
 
 const REPAINT_THROTTLE_MILLISECONDS = 50
 const TALLY_MILLISECONDS = 10_000
-const DIM_FRAME_MILLISECONDS = 100
-const WAKE_FRAME_MILLISECONDS = 30
 
 // The deck can drop what it is sent in the seconds after it opens (seen at boot,
 // as the USB ports are powered), and only changed regions follow, so a face that
@@ -41,9 +38,7 @@ export interface DeckRendererOptions {
 export class DeckRenderer {
     readonly layout: StreamDeckLayout
     readonly #model: ControlModel
-    readonly #dimFraction: number
-    readonly #dimFadeMilliseconds: number
-    readonly #wakeFadeMilliseconds: number
+    readonly #brightness: PanelBrightness
     readonly #logger: Pick<Logger, 'debug' | 'error'>
     readonly #onPageChange?: (name: string) => void
     #deck: StreamDeck | null = null
@@ -57,9 +52,6 @@ export class DeckRenderer {
     #pump: Promise<void> | null = null
     readonly #frames = new FrameSchedule<Face>((faces) => this.#expire(faces))
     #tally = {since: 0, painted: 0, written: 0, slowestWrite: 0}
-    #lastBrightness: number | null = null
-    #panel: PanelState
-    #fade: { from: number; startedAt: number; milliseconds: number; timer: NodeJS.Timeout } | null = null
     #pageIndex = 0
     readonly #mounted = new Map<number, Tile>()
     #detachControls: Array<() => void> = []
@@ -77,26 +69,23 @@ export class DeckRenderer {
         model,
         initialPage,
         onPageChange,
-        dimPercent = SLEEP.dimPercent,
-        dimFadeMilliseconds = SLEEP.dimFadeMilliseconds,
-        wakeFadeMilliseconds = SLEEP.wakeFadeMilliseconds,
+        dimPercent,
+        dimFadeMilliseconds,
+        wakeFadeMilliseconds,
         logger = componentLogger('deck'),
     }: DeckRendererOptions) {
         this.layout = layout
         this.#model = model
         this.#pageIndex = Math.max(0, layout.pages.findIndex((page) => page.name === initialPage))
         this.#onPageChange = onPageChange
-        this.#dimFraction = Math.min(100, Math.max(0, dimPercent)) / 100
-        this.#dimFadeMilliseconds = dimFadeMilliseconds
-        this.#wakeFadeMilliseconds = wakeFadeMilliseconds
+        this.#brightness = new PanelBrightness({state: model.state, dimPercent, dimFadeMilliseconds, wakeFadeMilliseconds, logger})
         this.#logger = logger
         this.#asleep = model.state.panel === 'off'
-        this.#panel = model.state.panel
         this.#model.subscribe(() => {
-            this.#followPanel()
+            this.#brightness.follow(model.state)
             const wasAsleep = this.#asleep
             void this.#applyAwake()
-            if (!this.#asleep && this.#asleep === wasAsleep) void this.#applyBrightness()
+            if (!this.#asleep && this.#asleep === wasAsleep) void this.#brightness.write()
             if (model.state.panel === 'dim' && !this.#currentPage()?.retainOnStandby) this.#openHome()
             this.schedule()
         })
@@ -104,11 +93,12 @@ export class DeckRenderer {
 
     async setDeck(deck: StreamDeck): Promise<void> {
         this.#deck = deck
+        this.#brightness.attach(deck)
         this.#forgetFrames()
         this.#asleep = this.#model.state.panel === 'off'
         if (!this.#asleep) this.#mountVisible()
         await this.render()
-        await this.#applyBrightness()
+        await this.#brightness.write()
         this.#repaintOnceSettled(deck)
     }
 
@@ -126,6 +116,7 @@ export class DeckRenderer {
     clearDeck(deck: StreamDeck | null): void {
         if (this.#deck !== deck) return
         this.#deck = null
+        this.#brightness.attach(null)
         // A write abandoned by an unplug may never settle; awaiting it would stall the next connection.
         this.#pump = null
         this.#forgetFrames()
@@ -137,6 +128,7 @@ export class DeckRenderer {
         const deck = this.#deck
         if (!deck) return
         this.#deck = null
+        this.#brightness.attach(null)
         this.#forgetFrames()
         try {
             await deck.resetToLogo()
@@ -158,14 +150,14 @@ export class DeckRenderer {
         this.#asleep = asleep
         if (!this.#deck) return
         if (asleep) {
-            await this.#applyBrightness()
+            await this.#brightness.write()
             if (!this.#asleep) return
             this.#unmountVisible()
             if (!this.#currentPage()?.retainOnStandby) this.#pageIndex = 0
         } else {
             this.#mountVisible()
             await this.render()
-            await this.#applyBrightness()
+            await this.#brightness.write()
         }
     }
 
@@ -182,63 +174,6 @@ export class DeckRenderer {
 
     #animating(): boolean {
         return this.#model.state.panel === 'lit'
-    }
-
-    async #applyBrightness(): Promise<void> {
-        const deck = this.#deck
-        if (!deck) return
-        const target = this.#brightnessTarget()
-        if (target === this.#lastBrightness) return
-        this.#lastBrightness = target
-        try {
-            await deck.setBrightness(target)
-        } catch (error) {
-            this.#lastBrightness = null
-            this.#logger.error('brightness failed', error)
-        }
-    }
-
-    #brightnessTarget(): number {
-        const {panel, brightness} = this.#model.state
-        if (panel === 'off') return 0
-        const settled = panel === 'dim' ? Math.max(1, Math.round(brightness * this.#dimFraction)) : brightness
-        const fade = this.#fade
-        if (!fade) return settled
-        return Math.round(fade.from + (settled - fade.from) * this.#fadeProgress(fade))
-    }
-
-    // Dimming fades slowly and waking from dim quickly; sleep and waking from it land at once.
-    #followPanel(): void {
-        const panel = this.#model.state.panel
-        if (panel === this.#panel) return
-        const was = this.#panel
-        this.#panel = panel
-        this.#stopFade()
-        if (was === 'lit' && panel === 'dim') this.#startFade(this.#dimFadeMilliseconds, DIM_FRAME_MILLISECONDS)
-        if (was === 'dim' && panel === 'lit') this.#startFade(this.#wakeFadeMilliseconds, WAKE_FRAME_MILLISECONDS)
-    }
-
-    #startFade(milliseconds: number, frameMilliseconds: number): void {
-        if (milliseconds <= 0) return
-        const timer = setInterval(() => this.#fadeFrame(), frameMilliseconds)
-        timer.unref()
-        this.#fade = {from: this.#lastBrightness ?? this.#model.state.brightness, startedAt: this.#now(), milliseconds, timer}
-    }
-
-    #fadeFrame(): void {
-        const fade = this.#fade
-        if (fade && this.#fadeProgress(fade) >= 1) this.#stopFade()
-        void this.#applyBrightness()
-    }
-
-    #fadeProgress({startedAt, milliseconds}: { startedAt: number; milliseconds: number }): number {
-        return Math.min(1, (this.#now() - startedAt) / milliseconds)
-    }
-
-    #stopFade(): void {
-        if (!this.#fade) return
-        clearInterval(this.#fade.timer)
-        this.#fade = null
     }
 
     #currentPage(): StreamDeckPage | undefined {

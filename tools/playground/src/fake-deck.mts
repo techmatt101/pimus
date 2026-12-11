@@ -16,6 +16,7 @@ const LCD_HEIGHT = 100
 const BYTES_PER_PIXEL = 4
 /** Coalesces the eight per-key writes of one render into a single push. */
 const FLUSH_MILLISECONDS = 20
+const BRIGHTNESS_LOG_SETTLE_MILLISECONDS = 300
 
 export const DECK_GEOMETRY = {keyCount: KEY_COUNT, keySize: KEY_SIZE, lcdWidth: LCD_WIDTH, lcdHeight: LCD_HEIGHT}
 
@@ -82,6 +83,7 @@ export class FakeDeckHardware {
     private readonly dirty = new Set<number>()
     private lcdDirty = false
     private flushTimer: NodeJS.Timeout | null = null
+    private brightnessLog: {from: number; timer: NodeJS.Timeout} | null = null
 
     constructor(private readonly bus: PlaygroundBus) {
     }
@@ -105,8 +107,18 @@ export class FakeDeckHardware {
     /** The panel's brightness, which is how a sleeping deck is seen going dark. */
     setBrightness(percent: number): void {
         if (this.brightness === percent) return
+        const from = this.brightnessLog?.from ?? this.brightness
+        if (this.brightnessLog) clearTimeout(this.brightnessLog.timer)
         this.brightness = percent
-        this.bus.log('deck', 'out', percent === 0 ? 'panel off' : `panel brightness ${percent}`)
+        this.brightnessLog = {from, timer: setTimeout(() => this.logBrightness(from), BRIGHTNESS_LOG_SETTLE_MILLISECONDS)}
+    }
+
+    // A fade is a step a frame, so it is logged once, from where it began to where it settled.
+    private logBrightness(from: number): void {
+        this.brightnessLog = null
+        const to = this.brightness
+        if (to === from) return
+        this.bus.log('deck', 'out', to === 0 ? 'panel off' : `panel brightness ${from === 0 ? '' : `${from} → `}${to}`)
     }
 
     writeKey(index: number, buffer: Buffer): void {

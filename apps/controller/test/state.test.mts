@@ -16,6 +16,7 @@ test('LVA snapshots and events update shared display state', () => {
         panel: 'lit',
         // Nor about the panel brightness, which the deck owns.
         brightness: 40,
+        brightnessFadeMilliseconds: 0,
         // Nor about subsystem health, which the health monitor owns.
         health: {network: true, ha: true, audio: true, usbPlayback: false},
     })
