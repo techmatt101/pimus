@@ -16,7 +16,8 @@ const discordMark =
 async function icon(draw: (context: CanvasRenderingContext2D) => void): Promise<ImageBitmap | undefined> {
     if (typeof document === 'undefined') return
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 120
+    canvas.width = 120
+    canvas.height = 88
     const context = canvas.getContext('2d')
     if (!context) return
     draw(context)

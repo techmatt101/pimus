@@ -17,14 +17,15 @@ export function botKind(agent: string): BotKind {
 export async function botImage(kind: BotKind, sessionCount?: string): Promise<ImageBitmap | undefined> {
     if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 120
+    canvas.width = 120
+    canvas.height = 88
     const context = canvas.getContext('2d')
     if (!context) return
     const ctx = context
     const {shell, trim, visor, eyes} = PALETTES[kind]
 
     if (sessionCount !== undefined) {
-        ctx.translate(1, 28)
+        ctx.translate(1, 19)
         ctx.scale(0.63, 0.63)
     }
 
@@ -60,7 +61,7 @@ export async function botImage(kind: BotKind, sessionCount?: string): Promise<Im
         ctx.font = '800 38px system-ui'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
-        ctx.fillText(sessionCount, 89, 58, 44)
+        ctx.fillText(sessionCount, 89, 45, 44)
     }
     return createImageBitmap(canvas)
 }

@@ -43,7 +43,7 @@ function summary(feed: OctocleFeed, snapshot: OctocleSnapshot): Face {
     else if (stopped && items.length) label += ' · Stopped'
     else if (items.length) label += ` · ${items.length}`
     return {
-        label, color: BACKGROUNDS[feed],
+        label, layout: 'caption', color: BACKGROUNDS[feed],
         status: empty(feed, snapshot),
         rows: items.map((item) => ({
             label: feed === 'ci' ? item.label : item.title,

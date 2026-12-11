@@ -6,6 +6,8 @@ export interface StatusRow {
 
 export interface Face {
     label: string
+    /** Reserve a native bottom caption, or use the full key for the face (default). */
+    layout?: 'full' | 'caption'
     icon?: string
     color?: string
     status?: string

@@ -9,6 +9,7 @@ export const USB_REMOTE_TIMEOUT_MS = 8000
 
 export interface UsbTileFace {
     image: string
+    label?: string
     stripLoading?: string
 }
 
@@ -42,7 +43,7 @@ export type UsbRemoteRequest =
     | {type: 'strip'; revision: number; strip: UsbStripFrame | null}
 
 export type UsbRemoteReply =
-    | {type: 'welcome'; version: number; slots: number; dials?: number; strip?: true}
+    | {type: 'welcome'; version: number; slots: number; dials?: number; strip?: true; tileCaptions?: true}
     | {type: 'pong'}
     | {type: 'press'; revision: number; slot: number}
     | {type: 'back'; revision: number; stripId?: number}

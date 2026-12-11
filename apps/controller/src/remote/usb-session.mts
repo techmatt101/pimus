@@ -1,6 +1,7 @@
 import {loadImage, type Image} from '@napi-rs/canvas'
 
 import {isRecord} from '../json.mjs'
+import {KEY_SIZE} from '../streamdeck/tile-geometry.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 import {
     REMOTE_DIAL_COUNT,
@@ -159,7 +160,10 @@ export class UsbRemoteSession implements RemoteTileFeed {
             }
             this.#lastPing = now
             if (message.slots === REMOTE_SLOT_COUNT) this.#slotCount = REMOTE_SLOT_COUNT
-            this.#options.send({type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount, dials: REMOTE_DIAL_COUNT, strip: true})
+            this.#options.send({
+                type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount,
+                dials: REMOTE_DIAL_COUNT, strip: true, tileCaptions: true,
+            })
             this.#options.onChange()
             return
         }
@@ -279,7 +283,8 @@ async function decodeFace(value: unknown): Promise<RemoteTileFace | undefined> {
     if (value === null) return undefined
     if (!isRecord(value)) throw new Error('Invalid tile face')
     const stripLoading = typeof value.stripLoading === 'string' ? value.stripLoading.trim().slice(0, 64) : undefined
-    return {label: '', color: '#101417', image: await decodeImage(value.image, 120, 120, MAX_TILE_IMAGE_LENGTH), stripLoading}
+    const label = typeof value.label === 'string' ? value.label.trim().slice(0, 80) : ''
+    return {label, color: '#101417', image: await decodeImage(value.image, KEY_SIZE, KEY_SIZE, MAX_TILE_IMAGE_LENGTH), stripLoading}
 }
 
 function decodeImage(value: unknown, width: number, height: number, limit: number): Promise<Image> {

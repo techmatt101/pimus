@@ -15,7 +15,7 @@ export default definePlugin(({
 }) => {
     let refreshOpenPage: (() => void) | undefined
     const demo = createDemoMixer()
-    setFace({icon: ICON, color: COLOR})
+    setFace({layout: 'caption', icon: ICON, color: COLOR})
 
     onPress(() => {
         const count = dialCount?.() ?? 0
@@ -34,6 +34,7 @@ export default definePlugin(({
         let supported = !!backend
         const mixer: PageTile = {
             label: 'Volume Mixer',
+            layout: 'caption',
             icon: ICON,
             color: COLOR,
             status: supported ? 'Finding audio…' : 'Unavailable',

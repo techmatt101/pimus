@@ -1,6 +1,7 @@
 import {parse} from 'yaml'
 import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, PluginSettings, ShortcutOptions, StripView} from '@pimus/remote-plugin'
-import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, REMOTE_STRIP_HEIGHT, REMOTE_STRIP_WIDTH, type RemoteDialInput, type UsbStripFrame} from '../../controller/src/remote/usb-protocol.mjs'
+import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, REMOTE_STRIP_HEIGHT, REMOTE_STRIP_WIDTH, type RemoteDialInput, type UsbStripFrame, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
+import {CAPTION_BACKGROUND, CAPTION_CENTER, CAPTION_HEIGHT, CAPTION_SIZE, CAPTION_TOP, CAPTION_WIDTH, FACE_CENTER, KEY_SIZE} from '../../controller/src/streamdeck/tile-geometry.mjs'
 
 import {record} from './profiles.mjs'
 
@@ -249,7 +250,7 @@ export class Deck {
     }
 
     async #activate(slot: number, {plugin, options, url, browser, shortcut, ...face}: TileConfig, load: LoadPlugin): Promise<void> {
-        const tile: PageTile = {...face}
+        const tile: PageTile = plugin ? {...face} : {layout: 'caption', ...face}
         this.#home.tiles[slot] = tile
         if (url) tile.press = () => this.options.openUrl(url, browser === 'chrome')
         if (!plugin) return
@@ -312,39 +313,68 @@ export function stripFrame({id, slot, view}: ActiveStrip): UsbStripFrame {
     }
 }
 
-export function tileImage(face: Face): string {
+export function tileFrame(face: Face, nativeCaption = false): UsbTileFace {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 120
+    canvas.width = canvas.height = KEY_SIZE
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Could not render the tile.')
+    const captioned = face.layout === 'caption'
+    const caption = captioned ? face.label.trim().slice(0, 80) : ''
+    const height = captioned ? CAPTION_TOP : KEY_SIZE
     ctx.fillStyle = face.color ?? (face.rows ? '#18202b' : '#38455e')
-    ctx.fillRect(0, 0, 120, 120)
-    if (face.image) {
-        const size = Math.min(face.image.width, face.image.height)
-        ctx.drawImage(face.image, (face.image.width - size) / 2, (face.image.height - size) / 2, size, size, 0, 0, 120, 120)
+    ctx.fillRect(0, 0, KEY_SIZE, KEY_SIZE)
+    const cover = captioned ? undefined : face.image
+    if (cover) {
+        const size = Math.min(cover.width, cover.height)
+        ctx.drawImage(cover, (cover.width - size) / 2, (cover.height - size) / 2, size, size, 0, 0, KEY_SIZE, KEY_SIZE)
     }
-    const shade = ctx.createLinearGradient(0, 0, 0, 120)
-    shade.addColorStop(face.image ? .50 : 0, 'rgba(0,0,0,0)')
-    shade.addColorStop(face.image ? .84 : 1, face.image ? 'rgba(0,0,0,.85)' : 'rgba(0,0,0,.52)')
+    const shade = ctx.createLinearGradient(0, 0, 0, height)
+    shade.addColorStop(cover ? .50 : 0, 'rgba(0,0,0,0)')
+    shade.addColorStop(cover ? .84 : 1, cover ? 'rgba(0,0,0,.85)' : 'rgba(0,0,0,.52)')
     ctx.fillStyle = shade
-    ctx.fillRect(0, 0, 120, 120)
+    ctx.fillRect(0, 0, KEY_SIZE, height)
+    if (captioned && face.image) drawFittedImage(ctx, face.image, face.status ? height - 22 : height)
     if (face.rows) {
-        drawStatusRows(ctx, face.label, face.rows, face.status, face.demo)
-        return canvas.toDataURL('image/png')
+        drawStatusRows(ctx, face, captioned)
+    } else {
+        drawTileContent(ctx, face, captioned)
     }
+    if (caption && !nativeCaption) {
+        ctx.fillStyle = CAPTION_BACKGROUND
+        ctx.fillRect(0, CAPTION_TOP, KEY_SIZE, CAPTION_HEIGHT)
+        ctx.fillStyle = '#fff'
+        ctx.font = `600 ${CAPTION_SIZE}px system-ui`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(caption, KEY_SIZE / 2, CAPTION_CENTER, CAPTION_WIDTH)
+    }
+    return {image: canvas.toDataURL('image/png').split(',')[1] ?? '', label: nativeCaption && caption ? caption : undefined}
+}
+
+function drawFittedImage(ctx: CanvasRenderingContext2D, image: ImageBitmap, height: number): void {
+    const scale = Math.min(KEY_SIZE / image.width, height / image.height)
+    const width = image.width * scale
+    const scaledHeight = image.height * scale
+    ctx.drawImage(image, (KEY_SIZE - width) / 2, (height - scaledHeight) / 2, width, scaledHeight)
+}
+
+function drawTileContent(ctx: CanvasRenderingContext2D, face: Face, captioned: boolean): void {
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'center'
     if (face.spinner !== undefined) {
         drawTileSpinner(ctx, face.spinner)
     } else if (!face.image) {
         ctx.font = '600 34px system-ui'
-        ctx.fillText(face.icon ?? '•', 60, face.status ? 64 : 71, 108)
+        const y = captioned ? FACE_CENTER + (face.status ? 4 : 11) : face.status ? 64 : 71
+        ctx.fillText(face.icon ?? '•', 60, y, 108)
     }
-    ctx.font = 'bold 16px system-ui'
-    ctx.fillText(face.label, 60, face.status ? 86 : 98, 108)
+    if (!captioned) {
+        ctx.font = 'bold 16px system-ui'
+        ctx.fillText(face.label, 60, face.status ? 86 : 98, 108)
+    }
     if (face.status) {
         ctx.font = '600 12px system-ui'
-        ctx.fillText(face.status, 60, 106, 108)
+        ctx.fillText(face.status, 60, captioned ? CAPTION_TOP - 10 : 106, 108)
     }
     if (face.demo) {
         ctx.fillStyle = '#101417'
@@ -353,7 +383,6 @@ export function tileImage(face: Face): string {
         ctx.font = 'bold 8px system-ui'
         ctx.fillText('DEMO', 97, 16)
     }
-    return canvas.toDataURL('image/png')
 }
 
 function drawTileSpinner(ctx: CanvasRenderingContext2D, angle: number): void {
@@ -371,30 +400,31 @@ function drawTileSpinner(ctx: CanvasRenderingContext2D, angle: number): void {
 
 function drawStatusRows(
     ctx: CanvasRenderingContext2D,
-    title: string,
-    entries: NonNullable<Face['rows']>,
-    empty?: string,
-    demo?: boolean,
+    {label, rows: entries = [], status, demo}: Face,
+    captioned: boolean,
 ): void {
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = '#edf1f8'
-    ctx.font = '700 12px system-ui'
-    drawFittedText(ctx, title, 8, 12, 104)
-    ctx.fillStyle = '#ffffff28'
-    ctx.fillRect(8, 22, 104, 1)
+    if (!captioned) {
+        ctx.fillStyle = '#edf1f8'
+        ctx.font = '700 12px system-ui'
+        drawFittedText(ctx, label, 8, 12, 104)
+        ctx.fillStyle = '#ffffff28'
+        ctx.fillRect(8, 22, 104, 1)
+    }
 
     const rows = entries.slice(0, 3)
     if (!rows.length) {
         ctx.fillStyle = '#bbc7d8'
         ctx.font = '600 13px system-ui'
-        drawFittedText(ctx, empty ?? 'No activity', 8, 64, 104)
+        drawFittedText(ctx, status ?? 'No activity', 8, captioned ? FACE_CENTER : 64, 104)
         return
     }
 
     const compact = rows.length === 3
-    const rowHeight = compact ? 26 : 40
+    const rowHeight = captioned ? (compact ? 24 : 36) : (compact ? 26 : 40)
+    const rowStart = captioned ? 4 : 24
     for (const [index, row] of rows.entries()) {
-        const top = 24 + rowHeight * index + (compact ? 0 : 5)
+        const top = rowStart + rowHeight * index + (compact ? 0 : 5)
         ctx.fillStyle = row.color
         ctx.fillRect(8, top + 4, 3, compact ? 17 : 23)
         ctx.fillStyle = '#f5f7fc'
@@ -406,16 +436,17 @@ function drawStatusRows(
     }
 
     const hidden = entries.length - rows.length
+    const footer = captioned ? CAPTION_TOP - 8 : 111
     if (demo) {
         ctx.fillStyle = '#bbc7d8'
         ctx.font = '700 8px system-ui'
-        ctx.fillText('DEMO', 8, 111)
+        ctx.fillText('DEMO', 8, footer)
     }
     if (hidden > 0) {
         ctx.fillStyle = '#bbc7d8'
         ctx.font = '700 10px system-ui'
         ctx.textAlign = 'right'
-        ctx.fillText(`+${hidden} more`, 112, 111)
+        ctx.fillText(`+${hidden} more`, 112, footer)
     }
 }
 

@@ -7,30 +7,32 @@ import tile from '../dist/ai-agents.js'
 test('the summary background follows activity and prioritizes sessions waiting for input', async (t) => {
     t.mock.timers.enable({apis: ['setInterval']})
     const sessions = [{agent: 'Claude', label: 'First project', status: 'idle', updatedAt: 3}]
-    let face
+    const face = {label: 'AI Agents'}
     const instance = tile({
         async readData() { return sessions },
-        setFace(next) { face = next },
+        setFace(next) { Object.assign(face, next) },
     })
     try {
         await setImmediate()
-        assert.deepEqual(face, {label: '1', icon: '🤖', color: '#35455a', image: undefined})
+        assert.equal(face.label, 'AI Agents')
+        assert.equal(face.layout, 'caption')
+        assert.deepEqual([face.status, face.color], ['1', '#35455a'])
 
         sessions.push({agent: 'Codex', label: 'Second project', status: 'working', updatedAt: 5})
         t.mock.timers.tick(2000)
         await setImmediate()
-        assert.deepEqual(face, {label: '2', icon: '🤖', color: '#196843', image: undefined})
+        assert.deepEqual([face.status, face.color], ['2', '#196843'])
 
         sessions.push({agent: 'Claude', label: 'Third project', status: 'waiting', updatedAt: 1})
         t.mock.timers.tick(2000)
         await setImmediate()
-        assert.deepEqual(face, {label: '3', icon: '🤖', color: '#8b5b12', image: undefined})
+        assert.deepEqual([face.status, face.color], ['3', '#8b5b12'])
 
         sessions[1].status = 'finished'
         sessions[2].status = 'open'
         t.mock.timers.tick(2000)
         await setImmediate()
-        assert.deepEqual(face, {label: '3', icon: '🤖', color: '#35455a', image: undefined})
+        assert.deepEqual([face.status, face.color], ['3', '#35455a'])
     } finally {
         instance.dispose()
     }
@@ -64,6 +66,7 @@ test('AI Agents opens a robot grid and the left dial pages through the sessions'
         instance.press()
         assert.deepEqual(page.map(({label}) => label), ['Pimus', 'Test', 'Review', 'Shell', 'Build', 'Write', 'Follow-up'])
         assert.ok(page.every(({icon}) => icon === '🤖'))
+        assert.ok(page.every(({layout}) => layout === 'caption'))
         assert.equal(page[2].color, '#8b5b12')
         assert.equal(dials.length, 1)
         assert.equal(dials[0].label, 'Turn to browse')
@@ -107,11 +110,12 @@ test('a session scan that completes after Back leaves the detail page closed', a
 })
 
 test('an empty session feed shows a zero count', async () => {
-    let face
-    const instance = tile({async readData() { return [] }, setFace(next) { face = next }})
+    const face = {label: 'AI Agents'}
+    const instance = tile({async readData() { return [] }, setFace(next) { Object.assign(face, next) }})
     try {
         await setImmediate()
-        assert.deepEqual(face, {label: '0', icon: '🤖', color: '#35455a', image: undefined})
+        assert.equal(face.label, 'AI Agents')
+        assert.equal(face.status, '0')
     } finally {
         instance.dispose()
     }

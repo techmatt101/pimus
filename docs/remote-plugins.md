@@ -21,7 +21,7 @@ import {definePlugin} from '@pimus/remote-plugin'
 
 export default definePlugin(({setFace, onPress}) => {
     let count = 0
-    setFace({status: '0'})
+    setFace({layout: 'caption', status: '0'})
     onPress(() => {
         count += 1
         setFace({status: String(count)})
@@ -91,9 +91,18 @@ text short enough to read on a 120 × 120 key. For a compact status list, pass
 draws the first three rows and counts the rest as **+N more**. Pass an empty
 array to show the tile's `status` as an empty-state message.
 
-Pass an `ImageBitmap` as `image` to use it as the tile background. A numeric
-`spinner` angle in radians draws a loading indicator. Update the angle to
-animate it and set it to `undefined` to remove it.
+Set `layout: 'caption'` to use the Stream Deck's native bottom label. The
+companion fits the icon, image or rows into the upper 120 × 92 pixels and
+keeps any `status` text above the caption. The caption uses the face's `label`,
+which starts with the profile label for a home tile. On older controllers the
+companion draws the caption into the image.
+
+Use `layout: 'full'` for edge-to-edge artwork or a face that needs all
+120 × 120 pixels. This is the default for plugins. In this layout an
+`ImageBitmap` passed as `image` fills the key, and `label` and `status` are
+drawn over it. Set `label: ''` to leave the title area empty. Both layouts
+support a numeric `spinner` angle in radians. Update the angle to animate
+the spinner and set it to `undefined` to remove it.
 
 A dial has a `label` and `detail` for the strip and an optional `level` from
 0 to 1 for the bar. Set `color` to a six-digit hex bar color. Implement

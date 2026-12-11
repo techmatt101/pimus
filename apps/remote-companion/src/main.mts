@@ -1,6 +1,6 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_DIAL_COUNT, USB_LEGACY_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
-import {configuration, Deck, pluginLoader, stripFrame, tileImage} from './deck.mjs'
+import {configuration, Deck, pluginLoader, stripFrame, tileFrame} from './deck.mjs'
 import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
 import {Usb} from './usb.mjs'
@@ -9,6 +9,7 @@ let revision = 0
 let dialCount = 0
 let slotCount = USB_LEGACY_SLOT_COUNT
 let stripAvailable = false
+let tileCaptions = false
 let deck: Deck | undefined
 let layout = ''
 let activeProfile: string | undefined
@@ -25,15 +26,17 @@ const usb = new Usb({
             dialCount = 0
             slotCount = USB_LEGACY_SLOT_COUNT
             stripAvailable = false
+            tileCaptions = false
             if (deck?.nested || deck?.activeStrip) deck.home()
         }
         connection = message
         updateStatus()
     },
-    welcome(slots, dials, strip) {
+    welcome({slots, dials, strip, tileCaptions: captions}) {
         slotCount = slots
         dialCount = dials === REMOTE_DIAL_COUNT ? dials : 0
-        stripAvailable = strip
+        stripAvailable = strip === true
+        tileCaptions = captions === true
         if (deck) deck.home()
         else publishPage()
     },
@@ -67,7 +70,7 @@ function render(slot: number): UsbTileFace | null {
     const face = deck?.face(slot)
     if (!face) return null
     return {
-        image: tileImage(face).split(',')[1] ?? '',
+        ...tileFrame(face, tileCaptions),
         stripLoading: stripAvailable ? face.stripLoading : undefined,
     }
 }

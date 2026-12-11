@@ -15,7 +15,7 @@ import {definePlugin} from '@pimus/remote-plugin'
 
 export default definePlugin(({setFace, onPress}) => {
     let count = 0
-    setFace({status: '0'})
+    setFace({layout: 'caption', status: '0'})
     onPress(() => {
         count += 1
         setFace({status: String(count)})
@@ -41,3 +41,6 @@ Pimus Remote. Add the tile to your active profile's `tiles` list, then choose
 Use `every(ms, callback)` for periodic updates and `pollJson(url, settings)`
 for JSON feeds. Both return a stop function and clean up automatically on
 reload. Use `onDispose(callback)` for resources you create yourself.
+
+Set `layout: 'caption'` on a face to reserve the bottom of the key for its
+`label`. The default `layout: 'full'` uses the full key for the face.

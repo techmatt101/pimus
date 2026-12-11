@@ -62,7 +62,7 @@ export default definePlugin(({options, setFace, readData, every, onDispose, onPr
         const snapshot = JSON.stringify({rows, status})
         if (snapshot === previous) return
         previous = snapshot
-        setFace({rows, status, color: '#321b34'})
+        setFace({layout: 'caption', rows, status, color: '#321b34'})
     }
 
     onPress(() => openUrl(url))

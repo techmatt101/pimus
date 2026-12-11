@@ -68,7 +68,7 @@ export default definePlugin(({options, setFace, readData, every, onPress, showPa
 
     function gameTile({id, name, lastPlayed, image}: Game): PageTile {
         const status = demo ? 'Sample game' : date.format(lastPlayed * 1000)
-        const tile: PageTile = {label: name, icon: '▶', color: '#214a65', status, demo, image}
+        const tile: PageTile = {label: name, layout: 'full', icon: '▶', color: '#214a65', status, demo, image}
         let launching = false
         tile.press = async () => {
             const url = 'steam://rungameid/' + id
@@ -100,13 +100,13 @@ export default definePlugin(({options, setFace, readData, every, onPress, showPa
         return games.map(gameTile)
     }
 
-    setFace({status, demo})
+    setFace({layout: 'caption', status, demo})
     void steamIcon().then((image) => {
         if (image) setFace({image})
     }).catch(() => {})
     onPress(() => showPage(games.length
         ? gamePage()
-        : [{label: 'Steam', icon: '◈', color: '#214a65', status}]))
+        : [{label: 'Steam', layout: 'caption', icon: '◈', color: '#214a65', status}]))
     if (!demo) {
         void refresh()
         every(10_000, () => void refresh())

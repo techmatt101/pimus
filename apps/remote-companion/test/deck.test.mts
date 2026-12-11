@@ -8,7 +8,7 @@ import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
 import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
 import cycle from '../examples/plugins/cycle.js'
 import steam from '../examples/plugins/steam.js'
-import {configuration, Deck, tileImage} from '../src/deck.mts'
+import {configuration, Deck, tileFrame} from '../src/deck.mts'
 import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/profiles.mts'
 
 const work = readFileSync('examples/profiles/work.yml', 'utf8')
@@ -165,7 +165,7 @@ test('status-list faces show three rows and count the remaining entries', () => 
     const original = globalThis.document
     Object.defineProperty(globalThis, 'document', {configurable: true, value: {createElement: () => canvas}})
     try {
-        tileImage({
+        tileFrame({
             label: 'AI Agents',
             rows: ['One', 'Two', 'Three', 'Four', 'Five'].map((label) => ({
                 label, detail: 'Claude · Working', color: '#fd9865',
@@ -179,6 +179,33 @@ test('status-list faces show three rows and count the remaining entries', () => 
         if (original === undefined) Reflect.deleteProperty(globalThis, 'document')
         else Object.defineProperty(globalThis, 'document', {configurable: true, value: original})
     }
+})
+
+test('caption faces reserve space for one label on current and older controllers', (t) => {
+    const text: [string, number][] = []
+    const images: number[][] = []
+    const context = {
+        createLinearGradient: () => ({addColorStop() {}}),
+        fillRect() {},
+        drawImage: (_image: unknown, ...bounds: number[]) => images.push(bounds),
+        measureText: () => ({width: 10}),
+        fillText: (content: string, _x: number, y: number) => text.push([content, y]),
+    }
+    const canvas = {getContext: () => context, toDataURL: () => 'data:image/png;base64,PNG'}
+    Object.defineProperty(globalThis, 'document', {configurable: true, value: {createElement: () => canvas}})
+    t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+
+    const image = {width: 120, height: 120} as ImageBitmap
+    const face = {layout: 'caption', label: 'AI Agents', image, status: 'Working'} as const
+    assert.deepEqual(tileFrame(face, true), {label: 'AI Agents', image: 'PNG'})
+    assert.deepEqual(text.splice(0), [['Working', 82]])
+    assert.deepEqual(images.pop(), [25, 0, 70, 70])
+    assert.equal(tileFrame(face).label, undefined)
+    assert.deepEqual(text.splice(0), [['Working', 82], ['AI Agents', 106]])
+
+    assert.equal(tileFrame({...face, layout: 'full'}, true).label, undefined)
+    assert.deepEqual(text, [['AI Agents', 86], ['Working', 106]])
+    assert.deepEqual(images.pop(), [0, 0, 120, 120, 0, 0, 120, 120])
 })
 
 test('Playground mixer routes three app dials, cycles banks and preserves levels', async (t) => {

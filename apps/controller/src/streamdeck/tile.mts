@@ -2,16 +2,9 @@ import {lighten} from './color.mjs'
 import type {Framed} from './frames.mjs'
 import type {IconName} from './icon-set.mjs'
 import {drawIcon, drawSpinner, type Surface, drawText, fittingSize, verticalGradient} from './surface.mjs'
+import {CAPTION_BACKGROUND, CAPTION_CENTER, CAPTION_HEIGHT, CAPTION_SIZE, CAPTION_TOP, CAPTION_WIDTH} from './tile-geometry.mjs'
 
-export const KEY_SIZE = 120
-
-export const CAPTION_TOP = 92
-export const CAPTION_HEIGHT = KEY_SIZE - CAPTION_TOP
-const CAPTION_CENTER = CAPTION_TOP + CAPTION_HEIGHT / 2
-const CAPTION_SIZE = 19
-const CAPTION_WIDTH = KEY_SIZE - 8
-
-export const FACE_CENTER = 44
+export {CAPTION_HEIGHT, CAPTION_TOP, FACE_CENTER, KEY_SIZE} from './tile-geometry.mjs'
 
 export interface TileHost {
     invalidate(): void
@@ -35,7 +28,7 @@ export function drawBackground(surface: Surface, background: string): void {
 }
 
 export function drawCaption(surface: Surface, label: string, color = '#ffffff'): void {
-    surface.ctx.fillStyle = 'rgba(0,0,0,0.72)'
+    surface.ctx.fillStyle = CAPTION_BACKGROUND
     surface.ctx.fillRect(0, CAPTION_TOP, surface.width, CAPTION_HEIGHT)
     drawText(surface, label, {
         x: surface.width / 2,

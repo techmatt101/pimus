@@ -18,6 +18,7 @@ export default definePlugin(({options, setFace, onPress, every, pressShortcut, r
         const known = muted || state === 'unmuted'
         setFace({
             label: known ? (muted ? 'Muted' : 'Unmuted') : 'Discord',
+            layout: 'caption',
             color: muted ? '#853749' : COLOR,
             icon: known ? '🎙' : '♪',
             image: images[known ? state : 'closed'],

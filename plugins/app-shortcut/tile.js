@@ -3,13 +3,14 @@ async function tileIcon(png) {
     const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}))
     try {
         const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = 120
+        canvas.width = 120
+        canvas.height = 88
         const context = canvas.getContext('2d')
         if (!context) return
         const scale = 60 / Math.max(image.width, image.height)
         const width = image.width * scale
         const height = image.height * scale
-        context.drawImage(image, (120 - width) / 2, (86 - height) / 2, width, height)
+        context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height)
         return await createImageBitmap(canvas)
     } finally {
         image.close()
@@ -22,7 +23,7 @@ export default function appShortcut({options, setFace, readApplication, openAppl
         macos: typeof options.macos === 'string' ? options.macos.trim() : undefined,
         windows: typeof options.windows === 'string' ? options.windows.trim() : undefined,
     }
-    setFace({icon: '↗'})
+    setFace({layout: 'caption', icon: '↗'})
     if (!target.macos && !target.windows) {
         setFace({status: 'Set app in profile'})
         return

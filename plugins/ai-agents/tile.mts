@@ -49,7 +49,7 @@ function summarize(sessions: Session[]) {
     const waiting = sessions.some(({status}) => status === 'waiting')
     const working = sessions.some(({status}) => status === 'working')
     const state = waiting ? 'waiting' : working ? 'working' : 'idle'
-    return {label: String(sessions.length), icon: '🤖', color: SUMMARY_COLORS[state]}
+    return {count: String(sessions.length), color: SUMMARY_COLORS[state]}
 }
 
 export default definePlugin(({
@@ -67,21 +67,21 @@ export default definePlugin(({
     const bankCount = () => Math.max(1, Math.ceil(sessions.length / pageSize()))
 
     function showSummary(): void {
-        const count = summary.label
+        const {count, color} = summary
         if (summaryArt?.count === count) {
-            setFace({...summary, label: '', image: summaryArt.image})
+            setFace({color, status: undefined, image: summaryArt.image})
             return
         }
-        setFace({...summary, image: undefined})
+        setFace({color, status: count, image: undefined})
         void botImage('other', count).then((image) => {
             if (!image) return
-            if (disposed || summary.label !== count) {
+            if (disposed || summary.count !== count) {
                 image.close()
                 return
             }
             const previous = summaryArt
             summaryArt = {count, image}
-            setFace({...summary, label: '', image})
+            setFace({color: summary.color, status: undefined, image})
             previous?.image.close()
         }).catch(() => {})
     }
@@ -101,12 +101,15 @@ export default definePlugin(({
             view.grid = grid
             const tiles: Page = visible.map(({agent, label, status}): PageTile => ({
                 label,
+                layout: 'caption',
                 status: `${agent} · ${STATES[status]}`,
                 icon: '🤖',
                 image: images.get(botKind(agent)),
                 color: status === 'working' || status === 'waiting' ? SUMMARY_COLORS[status] : SUMMARY_COLORS.idle,
             }))
-            if (!tiles.length) tiles.push({...summary, image: images.get('other'), label: 'No sessions'})
+            if (!tiles.length) tiles.push({
+                label: 'No sessions', layout: 'caption', icon: '🤖', color: summary.color, image: images.get('other'),
+            })
             view.tiles = tiles
             Object.assign(view.browse, pager)
             showPage(tiles, visible.length ? [view.browse] : [])
@@ -127,7 +130,7 @@ export default definePlugin(({
             refreshing = false
         }
         const next = summarize(sessions)
-        if (next.color !== summary.color || next.label !== summary.label) {
+        if (next.color !== summary.color || next.count !== summary.count) {
             summary = next
             showSummary()
         }
@@ -163,7 +166,7 @@ export default definePlugin(({
         for (const image of images.values()) image.close()
     })
 
-    setFace({stripLoading: 'Loading agents…'})
+    setFace({layout: 'caption', icon: '🤖', stripLoading: 'Loading agents…'})
     showSummary()
     void refresh()
     every(2000, () => void refresh())

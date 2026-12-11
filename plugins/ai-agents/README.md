@@ -1,9 +1,9 @@
 # AI Agents tile
 
 AI Agents shows local Claude Code and Codex activity for your OS account.
-The tile shows a robot icon and the total session count. Amber means at least one
-session is waiting for input. Otherwise, green means at least one session is
-working and slate means the agents are idle.
+The tile shows a robot icon and the total session count above its profile label.
+Amber means at least one session is waiting for input. Otherwise, green means at
+least one session is working and slate means the agents are idle.
 
 Press the summary tile to open a grid of up to seven robots, one per session.
 Working sessions appear first, followed by waiting sessions and then the rest.

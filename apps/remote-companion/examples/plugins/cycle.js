@@ -5,7 +5,7 @@ export default function ({options, setFace}) {
     }
 
     let index = 0
-    const draw = () => setFace({status: states[index], demo: true})
+    const draw = () => setFace({layout: 'caption', status: states[index], demo: true})
     draw()
     return {
         press() {
