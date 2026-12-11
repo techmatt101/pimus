@@ -16,7 +16,7 @@ export function remoteTiles({ha, remote}: Pick<ControllerServices, 'ha' | 'remot
             grid: [
                 row(new BackTile('HOME', () => remote.back?.() ?? false, 'BACK'),
                     ...[0, 1, 2].map((slot) => new RemoteTile(remote, {slot}))),
-                row(...[3, 4, 5].map((slot) => new RemoteTile(remote, {slot}))),
+                row(...[3, 4, 5, 6].map((slot) => new RemoteTile(remote, {slot}))),
             ],
         }],
     }

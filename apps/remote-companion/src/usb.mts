@@ -1,6 +1,7 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {
     REMOTE_SLOT_COUNT,
+    USB_LEGACY_SLOT_COUNT,
     USB_REMOTE_VERSION,
     type RemoteDialInput,
     type UsbRemoteReply,
@@ -11,7 +12,7 @@ type UsbEvent = {type: 'line' | 'closed'; data: string}
 
 interface Options {
     status: (message: string, connected?: boolean) => void
-    welcome: (dialCount: number) => void
+    welcome: (slotCount: number, dialCount: number) => void
     press: (slot: number, revision: number) => void
     back: (revision: number) => void
     dial: (index: number, input: RemoteDialInput, revision: number) => void
@@ -63,7 +64,7 @@ export class Usb {
                 await invoke('disconnect', {id})
                 return
             }
-            this.#write(id, {type: 'hello', version: USB_REMOTE_VERSION})
+            this.#write(id, {type: 'hello', version: USB_REMOTE_VERSION, slots: REMOTE_SLOT_COUNT})
         } catch (error) {
             this.#failed(id, String(error), true)
         }
@@ -75,7 +76,7 @@ export class Usb {
         this.#socket = socket
         socket.onopen = () => {
             if (id !== this.#id) return
-            this.#write(id, {type: 'hello', version: USB_REMOTE_VERSION})
+            this.#write(id, {type: 'hello', version: USB_REMOTE_VERSION, slots: REMOTE_SLOT_COUNT})
             this.#heartbeat = setInterval(() => this.#write(id, {type: 'ping'}), 2000)
         }
         socket.onmessage = (event: MessageEvent<string>) => this.#receive(id, {type: 'line', data: event.data})
@@ -94,10 +95,11 @@ export class Usb {
         } catch {
             return
         }
-        if (reply?.type === 'welcome' && reply.version === USB_REMOTE_VERSION && reply.slots === REMOTE_SLOT_COUNT) {
+        if (reply?.type === 'welcome' && reply.version === USB_REMOTE_VERSION &&
+            (reply.slots === REMOTE_SLOT_COUNT || reply.slots === USB_LEGACY_SLOT_COUNT)) {
             this.#ready = true
             this.options.status(this.#sandbox ? 'Playground connected' : `USB connected · ${this.#port}`, true)
-            this.options.welcome(reply.dials ?? 0)
+            this.options.welcome(reply.slots, reply.dials ?? 0)
         } else if (reply?.type === 'press' && this.#ready) {
             this.options.press(reply.slot, reply.revision)
         } else if (reply?.type === 'back' && this.#ready) {

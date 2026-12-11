@@ -46,7 +46,7 @@ entry to the active profile's `tiles` list in **Open profiles folder**, then cho
 ```
 
 Open **Remote** and press the counter. It starts at **0** and increments on
-each press. The profile's `tiles` list holds up to six tiles in reading order. Use `null` for an empty slot. A plugin
+each press. The profile's `tiles` list holds up to seven tiles in reading order. Use `null` for an empty slot. A plugin
 tile needs a `label` and a `plugin` name without the `.js` extension. For a
 simple website shortcut, use a `url` tile.
 
@@ -65,7 +65,8 @@ that function so two tiles can use the same plugin independently.
 | `every(ms, callback)` | Repeat a synchronous callback at the given interval. Returns a stop function. |
 | `pollJson(url, settings)` | Fetch JSON immediately and poll again after each request finishes. Pass `onData` and optionally `onError`, `intervalMs` and `timeoutMs`. Defaults are 30 seconds between requests and a 5-second timeout. Returns a stop function. |
 | `onDispose(cleanup)` | Run cleanup when the layout is replaced. The package already stops its own timers and aborts polling. Use this for resources you create. |
-| `showPage(tiles, dials?)` | Open the first subpage or replace the current subpage. A page holds up to six faces with optional `press()` callbacks and up to three dials. Use `null` for an empty slot. |
+| `showPage(tiles, dials?)` | Open the first subpage or replace the current subpage. A page holds up to seven faces with optional `press()` callbacks and up to three dials. Use `null` for an empty slot. |
+| `tileCount?.()` | Return the number of programmable key slots on the connection. Use six as a fallback with older companions. |
 | `updateTile(tile, patch)` | Update a tile passed to `showPage()` or `pushPage()`. Redraws just that tile when it is visible. |
 | `updateDial(dial, patch)` | Update a dial passed to `showPage()` or `pushPage()` without changing what it controls. |
 | `dialCount()` | Return the number of dials the connected controller supports. Returns zero with older controllers or no connection. |
@@ -163,7 +164,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
-| [AI Agents](../plugins/ai-agents/README.md) | Show recent local sessions on one key and open live session details on the strip. |
+| [AI Agents](../plugins/ai-agents/README.md) | Show a color-coded session count and open a grid of Claude and Codex sessions. |
 | [Volume Mixer](../plugins/volume-mixer/README.md) | Use three dials to control Windows app volume through a plugin-owned helper. Includes a simulated mixer in Playground. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 

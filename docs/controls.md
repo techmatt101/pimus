@@ -1042,8 +1042,8 @@ in the deck log.
 ## Remote tiles from another computer
 
 For **USB**, use [Pimus Remote](../apps/remote-companion/README.md) on Windows
-or Apple Silicon macOS. The computer attached to the Pi supplies the six Remote
-keys and receives their presses. Layouts are saved on each computer, and the keys
+or Apple Silicon macOS. The computer attached to the Pi supplies up to seven Remote
+keys and receives their presses. Older versions use six keys. Layouts are saved on each computer, and the keys
 clear when the connection drops. See [configuration](configuration.md#remote-tiles)
 to enable USB mode.
 

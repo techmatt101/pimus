@@ -1,5 +1,5 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
-import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
+import {REMOTE_DIAL_COUNT, USB_LEGACY_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
 import {configuration, Deck, pluginLoader, tileImage} from './deck.mjs'
 import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
@@ -7,6 +7,7 @@ import {Usb} from './usb.mjs'
 
 let revision = 0
 let dialCount = 0
+let slotCount = USB_LEGACY_SLOT_COUNT
 let deck: Deck | undefined
 let layout = ''
 let activeProfile: string | undefined
@@ -21,18 +22,20 @@ const usb = new Usb({
     status(message, connected) {
         if (!connected) {
             dialCount = 0
+            slotCount = USB_LEGACY_SLOT_COUNT
             if (deck?.nested) deck.home()
         }
         connection = message
         updateStatus()
     },
-    welcome(dials) {
+    welcome(slots, dials) {
+        slotCount = slots
         dialCount = dials === REMOTE_DIAL_COUNT ? dials : 0
         if (deck) deck.home()
         else publishPage()
     },
     press(slot, pageRevision) {
-        if (revision === pageRevision && Number.isInteger(slot) && slot >= 0 && slot < REMOTE_SLOT_COUNT) {
+        if (revision === pageRevision && Number.isInteger(slot) && slot >= 0 && slot < slotCount) {
             deck?.press(slot)
         }
     },
@@ -64,7 +67,7 @@ function render(slot: number): UsbTileFace | null {
 
 function publishPage(): void {
     revision++
-    const tiles = Array.from({length: REMOTE_SLOT_COUNT}, (_, slot) => render(slot))
+    const tiles = Array.from({length: slotCount}, (_, slot) => render(slot))
     usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false, dials: renderDials()})
 }
 
@@ -129,6 +132,7 @@ async function reload(requested?: string): Promise<void> {
         isPlayground: () => sandbox,
         runTool: (plugin, input) => invoke('run_plugin_tool', {plugin, input, pluginsDir: prefs.pluginsDir}),
         dialCount: () => dialCount,
+        tileCount: () => slotCount,
         updateDials() {
             if (!next || next !== deck || pendingDialRevision === revision || !dialCount) return
             const pageRevision = revision
@@ -141,7 +145,7 @@ async function reload(requested?: string): Promise<void> {
         update(slot) {
             if (!next || next !== deck) return
             if (slot === undefined) publishPage()
-            else usb.send({type: 'tile', slot, revision, face: render(slot)})
+            else if (slot < slotCount) usb.send({type: 'tile', slot, revision, face: render(slot)})
         },
         async openUrl(url, chrome = false) {
             if (sandbox && !url.startsWith('steam://rungameid/')) {

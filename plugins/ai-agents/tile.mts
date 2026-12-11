@@ -1,13 +1,20 @@
-import {definePlugin, type Page, type PageDial, type PageTile, type StatusRow} from '@pimus/remote-plugin'
+import {definePlugin, type Page, type PageDial, type PageTile} from '@pimus/remote-plugin'
+import {BOT_KINDS, botImage, botKind, type BotKind} from './bot-icon.mjs'
 
-const COLOR = '#18202b'
+const LEGACY_PAGE_SIZE = 6
+
+const SUMMARY_COLORS = {
+    waiting: '#8b5b12',
+    working: '#196843',
+    idle: '#35455a',
+} as const
 
 const STATES = {
-    waiting: {label: 'Waiting', color: '#f6bc53'},
-    working: {label: 'Working', color: '#fd9865'},
-    finished: {label: 'Finished', color: '#70dcb0'},
-    idle: {label: 'Idle', color: '#83a9d5'},
-    open: {label: 'Open', color: '#a1afc2'},
+    waiting: 'Waiting',
+    working: 'Working',
+    finished: 'Finished',
+    idle: 'Idle',
+    open: 'Open',
 } as const
 
 interface Session {
@@ -19,9 +26,9 @@ interface Session {
 
 interface SessionPage {
     tiles: Page
-    key: PageTile
-    dials: PageDial[]
+    browse: PageDial
     bank: number
+    grid: string
 }
 
 function isSession(value: unknown): value is Session {
@@ -38,56 +45,73 @@ function priority({status}: Session): number {
     return 2
 }
 
-function activityAge(updatedAt: number | undefined, now: number): string | undefined {
-    if (updatedAt === undefined || !Number.isFinite(updatedAt)) return undefined
-    const seconds = Math.max(0, Math.floor((now - updatedAt) / 1000))
-    if (seconds < 10) return 'just now'
-    if (seconds < 60) return `${Math.floor(seconds / 10) * 10}s ago`
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
-    return `${Math.floor(seconds / 86400)}d ago`
+function summarize(sessions: Session[]) {
+    const waiting = sessions.some(({status}) => status === 'waiting')
+    const working = sessions.some(({status}) => status === 'working')
+    const state = waiting ? 'waiting' : working ? 'working' : 'idle'
+    return {label: String(sessions.length), icon: '🤖', color: SUMMARY_COLORS[state]}
 }
 
 export default definePlugin(({
-    setFace, readData, every, onPress, slot, dialCount, showPage, isPageVisible, updateTile, updateDial,
+    setFace, readData, every, onPress, onDispose, dialCount, tileCount, showPage, isPageVisible, updateDial,
 }) => {
-    let previous: string | undefined
+    const images = new Map<BotKind, ImageBitmap>()
+    let disposed = false
     let refreshing = false
     let sessions: Session[] = []
     let page: SessionPage | undefined
+    let summary = summarize(sessions)
+    let summaryArt: {count: string; image: ImageBitmap} | undefined
 
-    function show(rows: StatusRow[]): void {
-        const snapshot = JSON.stringify(rows)
-        if (snapshot === previous) return
-        previous = snapshot
-        setFace({rows, color: COLOR, status: 'No sessions'})
+    const pageSize = () => tileCount?.() ?? LEGACY_PAGE_SIZE
+    const bankCount = () => Math.max(1, Math.ceil(sessions.length / pageSize()))
+
+    function showSummary(): void {
+        const count = summary.label
+        if (summaryArt?.count === count) {
+            setFace({...summary, label: '', image: summaryArt.image})
+            return
+        }
+        setFace({...summary, image: undefined})
+        void botImage('other', count).then((image) => {
+            if (!image) return
+            if (disposed || summary.label !== count) {
+                image.close()
+                return
+            }
+            const previous = summaryArt
+            summaryArt = {count, image}
+            setFace({...summary, label: '', image})
+            previous?.image.close()
+        }).catch(() => {})
     }
 
     function showDetails(view: SessionPage, opening = false): void {
-        const count = dialCount()
-        if (!count || (!opening && !isPageVisible(view.tiles))) return
+        if (!dialCount() || (!opening && !isPageVisible(view.tiles))) return
 
-        const banks = Math.ceil(sessions.length / count)
-        view.bank = Math.min(view.bank, Math.max(0, banks - 1))
-        const now = Date.now()
-        const dials = [...sessions].sort((a, b) => priority(a) - priority(b))
-            .slice(view.bank * count, (view.bank + 1) * count)
-            .map(({agent, label, status, updatedAt}) => ({
-                label: `${agent} · ${label}`,
-                detail: [STATES[status].label, activityAge(updatedAt, now)].filter(Boolean).join(' · '),
+        const banks = bankCount()
+        const size = pageSize()
+        view.bank = Math.min(view.bank, banks - 1)
+        const visible = sessions.slice(view.bank * size, (view.bank + 1) * size)
+        const pager = banks > 1
+            ? {label: 'Turn to browse', detail: `${view.bank + 1} / ${banks}`}
+            : {label: 'Sessions', detail: String(sessions.length)}
+        const grid = JSON.stringify(visible.map(({agent, label, status}) => [agent, label, status, images.has(botKind(agent))]))
+        if (opening || grid !== view.grid) {
+            view.grid = grid
+            const tiles: Page = visible.map(({agent, label, status}): PageTile => ({
+                label,
+                status: `${agent} · ${STATES[status]}`,
+                icon: '🤖',
+                image: images.get(botKind(agent)),
+                color: status === 'working' || status === 'waiting' ? SUMMARY_COLORS[status] : SUMMARY_COLORS.idle,
             }))
-        const status = banks > 1 ? `${view.bank + 1} / ${banks} · Next` : banks === 0 ? 'No sessions' : undefined
-
-        if (opening || dials.length !== view.dials.length) {
-            view.dials = dials
-            view.key.status = status
-            showPage(view.tiles, dials)
-            return
-        }
-        if (view.key.status !== status) updateTile(view.key, {status})
-        for (const [index, face] of dials.entries()) {
-            const dial = view.dials[index]
-            if (dial && (dial.label !== face.label || dial.detail !== face.detail)) updateDial(dial, face)
+            if (!tiles.length) tiles.push({...summary, image: images.get('other'), label: 'No sessions'})
+            view.tiles = tiles
+            Object.assign(view.browse, pager)
+            showPage(tiles, visible.length ? [view.browse] : [])
+        } else if (view.browse.label !== pager.label || view.browse.detail !== pager.detail) {
+            updateDial(view.browse, pager)
         }
     }
 
@@ -96,36 +120,50 @@ export default definePlugin(({
         refreshing = true
         try {
             sessions = (await readData()).filter(isSession)
-                .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-            show(sessions.map(({agent, label, status}) => ({
-                label,
-                detail: `${agent} · ${STATES[status].label}`,
-                color: STATES[status].color,
-            })))
+                .sort((a, b) => priority(a) - priority(b) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
         } catch {
             sessions = []
-            show([])
         } finally {
             refreshing = false
+        }
+        const next = summarize(sessions)
+        if (next.color !== summary.color || next.label !== summary.label) {
+            summary = next
+            showSummary()
         }
         if (page) showDetails(page)
     }
 
     onPress(() => {
         if (!dialCount?.()) return
-        const key: PageTile = {label: 'AI Agents', icon: '✦', color: COLOR}
-        const view: SessionPage = {tiles: [...Array<null>(slot).fill(null), key], key, dials: [], bank: 0}
-        key.press = () => {
-            const banks = Math.ceil(sessions.length / dialCount())
-            if (banks <= 1) return
-            view.bank = (view.bank + 1) % banks
+        const browse: PageDial = {label: '', detail: '', turn(steps) {
+            if (!isPageVisible(view.tiles)) return
+            const bank = Math.max(0, Math.min(view.bank + steps, bankCount() - 1))
+            if (bank === view.bank) return
+            view.bank = bank
             showDetails(view)
-        }
+        }}
+        const view: SessionPage = {tiles: [], browse, bank: 0, grid: ''}
         page = view
         showDetails(view, true)
     })
 
-    show([])
+    void Promise.all(BOT_KINDS.map(async (kind) => {
+        const image = await botImage(kind).catch(() => undefined)
+        if (!image) return
+        if (disposed) image.close()
+        else images.set(kind, image)
+    })).then(() => {
+        if (disposed || !images.size) return
+        if (page) showDetails(page)
+    })
+    onDispose(() => {
+        disposed = true
+        summaryArt?.image.close()
+        for (const image of images.values()) image.close()
+    })
+
+    showSummary()
     void refresh()
     every(2000, () => void refresh())
 })

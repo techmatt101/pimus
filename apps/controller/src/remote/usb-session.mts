@@ -5,6 +5,7 @@ import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 import {
     REMOTE_DIAL_COUNT,
     REMOTE_SLOT_COUNT,
+    USB_LEGACY_SLOT_COUNT,
     USB_REMOTE_TIMEOUT_MS,
     USB_REMOTE_VERSION,
     type RemoteDialFace,
@@ -26,6 +27,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
     #lastPing: number | null = null
     #revision = 0
     #nested = false
+    #slotCount = USB_LEGACY_SLOT_COUNT
     #tiles: (RemoteTileFace | undefined)[] = []
     #dials: (RemoteDialFace | undefined)[] = []
     #generation = 0
@@ -66,6 +68,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
         this.#lastPing = null
         this.#revision = 0
         this.#nested = false
+        this.#slotCount = USB_LEGACY_SLOT_COUNT
         if (this.#tiles.length || this.#dials.length) {
             this.#tiles = []
             this.#dials = []
@@ -88,7 +91,8 @@ export class UsbRemoteSession implements RemoteTileFeed {
                 return
             }
             this.#lastPing = now
-            this.#options.send({type: 'welcome', version: USB_REMOTE_VERSION, slots: REMOTE_SLOT_COUNT, dials: REMOTE_DIAL_COUNT})
+            if (message.slots === REMOTE_SLOT_COUNT) this.#slotCount = REMOTE_SLOT_COUNT
+            this.#options.send({type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount, dials: REMOTE_DIAL_COUNT})
             return
         }
         if (this.#lastPing === null) return
@@ -121,7 +125,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             throw new Error('Invalid page revision')
         }
         if (message.type === 'page' && revision > this.#revision) {
-            if (!Array.isArray(message.tiles) || message.tiles.length !== REMOTE_SLOT_COUNT) {
+            if (!Array.isArray(message.tiles) || message.tiles.length !== this.#slotCount) {
                 throw new Error('Invalid page')
             }
             const dials = decodeDials(message.dials)
@@ -137,7 +141,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             this.#options.onChange()
         } else if (message.type === 'tile' && revision === this.#revision) {
             const {slot} = message
-            if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot >= REMOTE_SLOT_COUNT) {
+            if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot >= this.#slotCount) {
                 throw new Error('Invalid slot')
             }
             const face = await decodeFace(message.face)

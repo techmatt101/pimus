@@ -8,8 +8,7 @@ import {isRecord} from '../json.mjs'
 import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 
-import {REMOTE_SLOT_COUNT} from './usb-protocol.mjs'
-
+const LAN_SLOT_COUNT = 6
 const MAX_PAYLOAD = 512 * 1024
 const HELLO_TIMEOUT_MS = 5000
 const MAX_LABEL = 16
@@ -84,7 +83,7 @@ export class RemoteTileServer implements RemoteTileFeed {
                 welcomed = true
                 clearTimeout(deadline)
                 this.#logger.info('remote-tile client connected')
-                socket.send(JSON.stringify({type: 'welcome', slots: REMOTE_SLOT_COUNT}))
+                socket.send(JSON.stringify({type: 'welcome', slots: LAN_SLOT_COUNT}))
                 return
             }
             void this.#handle(socket, message)
@@ -107,7 +106,7 @@ export class RemoteTileServer implements RemoteTileFeed {
 
         if (message.type === 'tile') {
             const slot = slotOf(message)
-            if (slot === undefined) return complain(`tile needs a slot from 0 to ${REMOTE_SLOT_COUNT - 1}`)
+            if (slot === undefined) return complain(`tile needs a slot from 0 to ${LAN_SLOT_COUNT - 1}`)
             const face: RemoteTileFace = {
                 label: typeof message.label === 'string' ? message.label.slice(0, MAX_LABEL) : '',
                 color: typeof message.color === 'string' && /^#[0-9a-f]{6}$/i.test(message.color)
@@ -130,7 +129,7 @@ export class RemoteTileServer implements RemoteTileFeed {
 
         if (message.type === 'clear') {
             const slot = slotOf(message)
-            if (slot === undefined) return complain(`clear needs a slot from 0 to ${REMOTE_SLOT_COUNT - 1}`)
+            if (slot === undefined) return complain(`clear needs a slot from 0 to ${LAN_SLOT_COUNT - 1}`)
             if (this.#tiles.delete(slot)) this.#onChange()
             return
         }
@@ -166,7 +165,7 @@ function parse(raw: RawData): Record<string, unknown> | null {
 
 function slotOf(message: Record<string, unknown>): number | undefined {
     const slot = message.slot
-    return typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < REMOTE_SLOT_COUNT
+    return typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < LAN_SLOT_COUNT
         ? slot
         : undefined
 }

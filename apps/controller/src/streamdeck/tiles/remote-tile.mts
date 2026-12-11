@@ -4,7 +4,7 @@ import {drawBackground, drawCaption, type Tile} from '../tile.mjs'
 import type {RemoteTileFeed} from '../../types.mjs'
 
 export interface RemoteTileConfig {
-    /** 0 to 5, in reading order. */
+    /** Zero-based, in reading order after Back. */
     slot: number
 }
 

@@ -1,7 +1,8 @@
 export const USB_REMOTE_VERSION = 2
-export const REMOTE_SLOT_COUNT = 6
+export const USB_LEGACY_SLOT_COUNT = 6
+export const REMOTE_SLOT_COUNT = 7
 export const REMOTE_DIAL_COUNT = 3
-export const USB_REMOTE_FRAME_BYTES = 512 * 1024
+export const USB_REMOTE_FRAME_BYTES = 576 * 1024
 export const USB_REMOTE_TIMEOUT_MS = 8000
 
 export interface UsbTileFace {
@@ -20,7 +21,7 @@ export interface RemoteDialFace {
 export type RemoteDialInput = number | 'press'
 
 export type UsbRemoteRequest =
-    | {type: 'hello'; version: number}
+    | {type: 'hello'; version: number; slots?: number}
     | {type: 'ping'}
     | {type: 'page'; revision: number; tiles: (UsbTileFace | null)[]; nested?: boolean; dials?: (RemoteDialFace | null)[]}
     | {type: 'tile'; revision: number; slot: number; face: UsbTileFace | null}

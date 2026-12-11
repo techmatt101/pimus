@@ -89,6 +89,7 @@ export interface PluginContext {
     /** Defaults to the plugin's own name. Related plugins can opt into a common scope. */
     pluginSettings?(scope?: string): PluginSettings
     dialCount(): number
+    tileCount?(): number
     showPage(tiles: Page, dials?: readonly (PageDial | null)[]): void
     isPageVisible(tiles: Page): boolean
     updateTile(tile: PageTile, patch: Partial<Face>): void

@@ -13,7 +13,7 @@ use tauri::{ipc::Channel, State};
 
 const VENDOR: u16 = 0x1d6b;
 const PRODUCT: u16 = 0x0104;
-const MAX_REQUEST_BYTES: usize = 512 * 1024;
+const MAX_REQUEST_BYTES: usize = 576 * 1024;
 const MAX_REPLY_BYTES: usize = 4096;
 const HEARTBEAT: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(8);

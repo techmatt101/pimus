@@ -32,7 +32,8 @@ The tray switch applies for the current run.
 Each `.yml` file in **Open profiles folder** defines one profile. The file
 name identifies it and an optional `label` is what appears in the tray.
 See the [Work](examples/profiles/work.yml) and [Gaming](examples/profiles/gaming.yml)
-profiles. Their `tiles` lists fill up to six slots in reading order. Use
+profiles. Their `tiles` lists fill up to seven slots in reading order.
+Older controllers show the first six slots. Use
 `null` for an empty slot. A tile needs a `label` and can have an `icon` and a hex
 `color`. Add `url` for a shortcut or `plugin` for a dynamic tile. A URL uses
 your default browser unless you set `browser: chrome`.

@@ -4,31 +4,39 @@ import test from 'node:test'
 
 import tile from '../dist/ai-agents.js'
 
-test('the profile tile still orders sessions by recent activity', async () => {
+test('the summary background follows activity and prioritizes sessions waiting for input', async (t) => {
+    t.mock.timers.enable({apis: ['setInterval']})
+    const sessions = [{agent: 'Claude', label: 'First project', status: 'idle', updatedAt: 3}]
     let face
     const instance = tile({
-        async readData() {
-            return [
-                {agent: 'Claude', label: 'First project', status: 'idle', updatedAt: 1},
-                {agent: 'Claude', label: 'Second project', status: 'waiting', updatedAt: 3},
-                {agent: 'Codex', label: 'Third project', status: 'working', updatedAt: 2},
-            ]
-        },
+        async readData() { return sessions },
         setFace(next) { face = next },
     })
     try {
         await setImmediate()
-        assert.deepEqual(face.rows.map(({label, detail}) => [label, detail]), [
-            ['Second project', 'Claude · Waiting'],
-            ['Third project', 'Codex · Working'],
-            ['First project', 'Claude · Idle'],
-        ])
+        assert.deepEqual(face, {label: '1', icon: '🤖', color: '#35455a', image: undefined})
+
+        sessions.push({agent: 'Codex', label: 'Second project', status: 'working', updatedAt: 5})
+        t.mock.timers.tick(2000)
+        await setImmediate()
+        assert.deepEqual(face, {label: '2', icon: '🤖', color: '#196843', image: undefined})
+
+        sessions.push({agent: 'Claude', label: 'Third project', status: 'waiting', updatedAt: 1})
+        t.mock.timers.tick(2000)
+        await setImmediate()
+        assert.deepEqual(face, {label: '3', icon: '🤖', color: '#8b5b12', image: undefined})
+
+        sessions[1].status = 'finished'
+        sessions[2].status = 'open'
+        t.mock.timers.tick(2000)
+        await setImmediate()
+        assert.deepEqual(face, {label: '3', icon: '🤖', color: '#35455a', image: undefined})
     } finally {
         instance.dispose()
     }
 })
 
-test('pressing AI Agents shows live session details with active sessions first and cycles the strip', async () => {
+test('AI Agents opens a robot grid and the left dial pages through the sessions', async () => {
     const now = Date.now()
     const sessions = [
         {agent: 'Claude', label: 'Shell', status: 'idle', updatedAt: now},
@@ -37,33 +45,39 @@ test('pressing AI Agents shows live session details with active sessions first a
         {agent: 'Claude', label: 'Test', status: 'working', updatedAt: now - 60 * 60_000},
         {agent: 'Claude', label: 'Write', status: 'open'},
         {agent: 'Codex', label: 'Build', status: 'finished', updatedAt: now - 70_000},
+        {agent: 'Codex', label: 'Follow-up', status: 'idle'},
+        {agent: 'Claude', label: 'Notes', status: 'open'},
     ]
     let page
     let dials
     const instance = tile({
         async readData() { return sessions },
         setFace() {},
-        slot: 2,
         dialCount: () => 3,
+        tileCount: () => 7,
         showPage(tiles, faces) { page = tiles; dials = faces },
         isPageVisible(tiles) { return tiles === page },
-        updateTile: Object.assign,
         updateDial: Object.assign,
     })
     try {
         await setImmediate()
         instance.press()
-        assert.deepEqual(dials.map(({label}) => label), ['Codex · Pimus', 'Claude · Test', 'Claude · Review'])
-        assert.equal(dials[0].detail, 'Working · 2m ago')
-        assert.equal(dials[2].detail, 'Waiting · 10s ago')
-        assert.equal(page[0], null)
-        assert.equal(page[2].status, '1 / 2 · Next')
-        page[2].press()
-        assert.deepEqual(dials.map(({label}) => label), ['Claude · Shell', 'Codex · Build', 'Claude · Write'])
-        assert.equal(dials[2].detail, 'Open')
-        assert.equal(page[2].status, '2 / 2 · Next')
-        page[2].press()
-        assert.equal(dials[0].label, 'Codex · Pimus')
+        assert.deepEqual(page.map(({label}) => label), ['Pimus', 'Test', 'Review', 'Shell', 'Build', 'Write', 'Follow-up'])
+        assert.ok(page.every(({icon}) => icon === '🤖'))
+        assert.equal(page[2].color, '#8b5b12')
+        assert.equal(dials.length, 1)
+        assert.equal(dials[0].label, 'Turn to browse')
+        assert.equal(dials[0].detail, '1 / 2')
+        assert.equal(page[2].press, undefined)
+
+        dials[0].turn(1)
+        assert.deepEqual(page.map(({label}) => label), ['Notes'])
+        assert.equal(dials[0].detail, '2 / 2')
+        dials[0].turn(5)
+        assert.equal(dials[0].detail, '2 / 2')
+        dials[0].turn(-1)
+        assert.equal(page[0].label, 'Pimus')
+        assert.equal(dials[0].detail, '1 / 2')
     } finally {
         instance.dispose()
     }
@@ -92,13 +106,12 @@ test('a session scan that completes after Back leaves the detail page closed', a
     }
 })
 
-test('an empty session feed leaves a readable empty state', async () => {
+test('an empty session feed shows a zero count', async () => {
     let face
     const instance = tile({async readData() { return [] }, setFace(next) { face = next }})
     try {
         await setImmediate()
-        assert.deepEqual(face.rows, [])
-        assert.equal(face.status, 'No sessions')
+        assert.deepEqual(face, {label: '0', icon: '🤖', color: '#35455a', image: undefined})
     } finally {
         instance.dispose()
     }

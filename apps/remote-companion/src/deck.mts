@@ -21,7 +21,7 @@ export interface Configuration {
 export function configuration(name: string, yaml: string): Configuration {
     const raw: unknown = parse(yaml)
     if (!record(raw) || !Array.isArray(raw.tiles) || raw.tiles.length > REMOTE_SLOT_COUNT) {
-        throw new Error(`Profile ${name}.yml needs a list of up to six tiles.`)
+        throw new Error(`Profile ${name}.yml needs a list of up to ${REMOTE_SLOT_COUNT} tiles.`)
     }
     return {tiles: raw.tiles.map((tile: unknown, index) => tileConfig(tile, index))}
 }
@@ -76,6 +76,7 @@ interface DeckOptions {
     update: (slot?: number) => void
     updateDials?: () => void
     dialCount?: () => number
+    tileCount?: () => number
     openUrl: PluginContext['openUrl']
     pressShortcut?: (shortcut: string, options?: ShortcutOptions) => Promise<boolean>
     readApplication?: PluginContext['readApplication']
@@ -170,12 +171,16 @@ export class Deck {
 
     #show(tiles: Page, dials: readonly (PageDial | null)[] | undefined, push: boolean): void {
         if (this.#disposed) return
-        if (tiles.length > REMOTE_SLOT_COUNT) throw new Error('A page holds up to six tiles.')
+        if (tiles.length > REMOTE_SLOT_COUNT) throw new Error(`A page holds up to ${REMOTE_SLOT_COUNT} tiles.`)
         if (dials && dials.length > REMOTE_DIAL_COUNT) throw new Error('A page holds up to three dials.')
         const page = {tiles, dials}
         if (push || !this.nested) this.#pages.push(page)
         else this.#pages[this.#pages.length - 1] = page
         this.options.update()
+    }
+
+    #tileCount(): number {
+        return this.options.tileCount?.() ?? REMOTE_SLOT_COUNT
     }
 
     press(slot: number): void {
@@ -213,6 +218,7 @@ export class Deck {
             pluginSettings: pluginSettings && ((scope = plugin) => pluginSettings(scope)),
             setFace: (patch) => this.#updateTile(tile, patch),
             dialCount: () => this.options.dialCount?.() ?? REMOTE_DIAL_COUNT,
+            tileCount: () => this.#tileCount(),
             showPage: (tiles, dials) => this.#show(tiles, dials, false),
             isPageVisible: (tiles) => !this.#disposed && this.#currentPage().tiles === tiles,
             updateTile: (pageTile, patch) => this.#updateTile(pageTile, patch),

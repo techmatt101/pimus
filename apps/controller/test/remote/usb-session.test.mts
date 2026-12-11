@@ -3,8 +3,11 @@ import {EventEmitter, once} from 'node:events'
 import test from 'node:test'
 import {createCanvas} from '@napi-rs/canvas'
 
-import {USB_REMOTE_TIMEOUT_MS, USB_REMOTE_VERSION, type UsbRemoteReply} from '../../src/remote/usb-protocol.mjs'
+import {REMOTE_SLOT_COUNT, USB_REMOTE_TIMEOUT_MS, USB_REMOTE_VERSION, type UsbRemoteReply} from '../../src/remote/usb-protocol.mjs'
 import {UsbRemoteSession} from '../../src/remote/usb-session.mjs'
+import {createOfflineHomeAssistant} from '../../src/home-assistant/client.mjs'
+import {remoteTiles} from '../../src/streamdeck/features/remote.mjs'
+import {tileAt} from '../../src/streamdeck/grid.mjs'
 import {BackTile} from '../../src/streamdeck/tiles/back-tile.mjs'
 
 const face = {image: createCanvas(120, 120).toBuffer('image/png').toString('base64')}
@@ -24,6 +27,28 @@ function connect() {
     const send = (message: unknown, now = 0) => session.receive(JSON.stringify(message), now)
     return {session, replies, send, hello, events}
 }
+
+test('a companion that supports seven slots can use physical key eight', {timeout: 2000}, async () => {
+    const {session, replies, send, hello, events} = connect()
+    send({...hello, slots: REMOTE_SLOT_COUNT})
+    const welcome = replies.at(-1)
+    assert.equal(welcome?.type === 'welcome' && welcome.slots, 7)
+    send({...page, tiles: [...page.tiles, face]})
+    await once(events, 'change')
+    assert.ok(session.tile(6)?.image)
+
+    const feature = remoteTiles({ha: createOfflineHomeAssistant(), remote: session})
+    const grid = feature?.pages[0]?.grid
+    assert.ok(grid)
+    tileAt(grid, 7)?.press?.()
+    assert.deepEqual(replies.pop(), {type: 'press', slot: 6, revision: 1})
+
+    send(hello)
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3})
+    send(page)
+    await once(events, 'change')
+    assert.equal(session.tile(6), undefined)
+})
 
 test('USB requires hello and routes presses only to the displayed page revision', {timeout: 2000}, async () => {
     const {session, replies, send, hello, events} = connect()
