@@ -3,13 +3,15 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "pnpm run build:agents && pnpm run build:app-shortcut && pnpm run build:discord && pnpm run build:octocle-ci && pnpm run build:octocle-problems && pnpm run build:slack && pnpm run build:steam && pnpm run build:volume-mixer",
+        "build": "pnpm run build:agents && pnpm run build:app-shortcut && pnpm run build:discord && pnpm run build:octocle-ci && pnpm run build:octocle-problems && pnpm run build:slack && pnpm run build:sleep && pnpm run build:steam && pnpm run build:volume-mixer",
         "build:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
         "build:app-shortcut": "pimus-plugin build app-shortcut/tile.js --out dist/app-shortcut.js",
         "build:discord": "pimus-plugin build discord/tile.mts --out dist/discord.js",
         "build:octocle-ci": "pimus-plugin build octocle-ci/tile.mts --out dist/octocle-ci.js",
         "build:octocle-problems": "pimus-plugin build octocle-problems/tile.mts --out dist/octocle-problems.js",
         "build:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js",
+        "build:sleep": "pimus-plugin build sleep/tile.mts --out dist/sleep.js",
+        "build:sleep-tool": "node sleep/build-tool.mjs",
         "build:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js",
         "build:volume-mixer": "pimus-plugin build volume-mixer/tile.mts --out dist/volume-mixer.js",
         "build:volume-mixer-tool": "node volume-mixer/build-tool.mjs",
@@ -20,10 +22,11 @@
         "watch:octocle-ci": "pimus-plugin build octocle-ci/tile.mts --out dist/octocle-ci.js --watch",
         "watch:octocle-problems": "pimus-plugin build octocle-problems/tile.mts --out dist/octocle-problems.js --watch",
         "watch:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js --watch",
+        "watch:sleep": "pimus-plugin build sleep/tile.mts --out dist/sleep.js --watch",
         "watch:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js --watch",
         "watch:volume-mixer": "pimus-plugin build volume-mixer/tile.mts --out dist/volume-mixer.js --watch",
         "steam:sync": "node steam/sync.mjs",
-        "test": "pnpm run build && node --test ai-agents/*.test.mjs app-shortcut/*.test.mjs discord/*.test.mjs octocle/*.test.mjs slack/*.test.mjs steam/*.test.mjs"
+        "test": "pnpm run build && node --test ai-agents/*.test.mjs app-shortcut/*.test.mjs discord/*.test.mjs octocle/*.test.mjs slack/*.test.mjs sleep/*.test.mjs steam/*.test.mjs"
     },
     "devDependencies": {
         "@napi-rs/canvas": "1.2.1",

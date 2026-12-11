@@ -216,6 +216,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
 | [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |
+| [Sleep](../plugins/sleep/README.md) | Put the Mac or Windows computer running Pimus Remote to sleep. |
 | [Volume Mixer](../plugins/volume-mixer/README.md) | Use three dials to control Windows app volume through a plugin-owned helper. Includes a simulated mixer in Playground. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 

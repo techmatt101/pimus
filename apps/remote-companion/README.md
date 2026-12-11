@@ -50,6 +50,8 @@ For a tile that opens an installed app and shows its icon and name, use
 [App Shortcut](../../plugins/app-shortcut/README.md). The Gaming example uses it for Chrome.
 Add [Volume Mixer](../../plugins/volume-mixer/README.md) to control the volume
 of Windows apps or try the simulated mixer in Playground.
+Add [Sleep](../../plugins/sleep/README.md) to put the computer running the
+companion to sleep from a key.
 
 On first launch, the app creates settings and the example profiles. It imports
 layouts and the selected startup profile from an existing `config.yml` and
