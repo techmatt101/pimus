@@ -1,3 +1,4 @@
+import {affectsStage} from '../../remote/changes.mjs'
 import type {RemoteTileFeed} from '../../types.mjs'
 import type {Dial} from '../dial.mjs'
 
@@ -5,6 +6,12 @@ export class RemoteDial implements Dial {
     readonly restWhenUnavailable = true
 
     constructor(private remote: RemoteTileFeed, private index: number) {}
+
+    attach(changed: () => void): () => void {
+        return this.remote.watch((change) => {
+            if (affectsStage(change)) changed()
+        })
+    }
 
     available(): boolean {
         return this.remote.dial?.(this.index) !== undefined

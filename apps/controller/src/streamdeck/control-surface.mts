@@ -157,9 +157,9 @@ export function createProvisioningSurface(status: () => ProvisioningStatus): Pro
 
 function createRemoteFeed(
     {transport, port, token}: RemoteConfig,
-    onChange: () => void,
+    onConnection: () => void,
     postNotification: ControlSurfaceServices['postNotification'],
 ): RemoteSerial | RemoteTileServer {
-    if (transport === 'usb') return new RemoteSerial({onChange})
-    return new RemoteTileServer({port, token, onChange, postNotification})
+    if (transport === 'usb') return new RemoteSerial({onConnection})
+    return new RemoteTileServer({port, token, onConnection, postNotification})
 }

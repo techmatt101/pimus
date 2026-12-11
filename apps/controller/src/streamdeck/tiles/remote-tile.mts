@@ -1,6 +1,7 @@
+import {affectsSlot} from '../../remote/changes.mjs'
 import {withAlpha} from '../color.mjs'
 import type {Surface} from '../surface.mjs'
-import {drawBackground, drawCaption, type Tile} from '../tile.mjs'
+import {drawBackground, drawCaption, type Tile, type TileHost} from '../tile.mjs'
 import type {RemoteTileFeed} from '../../types.mjs'
 
 export interface RemoteTileConfig {
@@ -11,10 +12,23 @@ export interface RemoteTileConfig {
 export class RemoteTile implements Tile {
     readonly #remote: RemoteTileFeed
     readonly #slot: number
+    #unwatch: (() => void) | undefined
 
     constructor(remote: RemoteTileFeed, {slot}: RemoteTileConfig) {
         this.#remote = remote
         this.#slot = slot
+    }
+
+    mount(host: TileHost): void {
+        this.#unwatch?.()
+        this.#unwatch = this.#remote.watch((change) => {
+            if (affectsSlot(change, this.#slot)) host.invalidate()
+        })
+    }
+
+    unmount(): void {
+        this.#unwatch?.()
+        this.#unwatch = undefined
     }
 
     press(): void {

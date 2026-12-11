@@ -8,7 +8,7 @@ import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
 import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
 import cycle from '../examples/plugins/cycle.js'
 import steam from '../examples/plugins/steam.js'
-import {configuration, Deck, tileFrame} from '../src/deck.mts'
+import {configuration, Deck, TileFrames, tileFrame} from '../src/deck.mts'
 import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/profiles.mts'
 
 const work = readFileSync('examples/profiles/work.yml', 'utf8')
@@ -214,6 +214,36 @@ test('caption faces reserve space for one label on current and older controllers
     assert.equal(tileFrame({...face, layout: 'full'}, true).label, undefined)
     assert.deepEqual(text, [['AI Agents', 86], ['Working', 106]])
     assert.deepEqual(images.pop(), [0, 0, 120, 120, 0, 0, 120, 120])
+})
+
+test('tile frames are encoded once per distinct face, except while a spinner turns', (t) => {
+    let encoded = 0
+    const context = {
+        createLinearGradient: () => ({addColorStop() {}}),
+        fillRect() {},
+        drawImage() {},
+        measureText: () => ({width: 10}),
+        fillText() {},
+        beginPath() {},
+        arc() {},
+        stroke() {},
+    }
+    const canvas = {getContext: () => context, toDataURL: () => `data:image/png;base64,PNG${++encoded}`}
+    Object.defineProperty(globalThis, 'document', {configurable: true, value: {createElement: () => canvas}})
+    t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+
+    const frames = new TileFrames()
+    const image = {width: 120, height: 120} as ImageBitmap
+    const face = {layout: 'caption', label: 'Steam', image, status: 'Today'} as const
+    const first = frames.render(face, true)
+    assert.equal(frames.render({...face}, true), first)
+    assert.notEqual(frames.render({...face, status: 'Yesterday'}, true), first)
+    assert.notEqual(frames.render({...face, image: {width: 120, height: 120} as ImageBitmap}, true), first)
+    assert.notEqual(frames.render(face, false), first)
+    assert.equal(encoded, 4)
+    frames.render({...face, spinner: 1}, true)
+    frames.render({...face, spinner: 1}, true)
+    assert.equal(encoded, 6)
 })
 
 test('Playground mixer routes three app dials, cycles banks and preserves levels', async (t) => {

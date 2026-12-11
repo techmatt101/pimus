@@ -183,8 +183,13 @@ export interface RemoteTileFace {
     stripLoading?: string
 }
 
+/** A tile slot, the strip and its dials, or everything the page shows. */
+export type RemoteChange = number | 'stage' | 'page'
+
 export interface RemoteTileFeed {
     connected(): boolean
+
+    watch(listener: (change: RemoteChange) => void): () => void
 
     tile(slot: number): RemoteTileFace | undefined
 

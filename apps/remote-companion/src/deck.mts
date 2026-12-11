@@ -314,6 +314,40 @@ export function stripFrame({id, slot, view}: ActiveStrip): UsbStripFrame {
     }
 }
 
+const CACHED_TILE_FRAMES = 64
+
+export class TileFrames {
+    readonly #frames = new Map<string, UsbTileFace>()
+    readonly #images = new WeakMap<ImageBitmap, number>()
+    #imageCount = 0
+
+    render(face: Face, nativeCaption: boolean): UsbTileFace {
+        if (face.spinner !== undefined) return tileFrame(face, nativeCaption)
+        const key = this.#key(face, nativeCaption)
+        const frame = this.#frames.get(key) ?? tileFrame(face, nativeCaption)
+        this.#frames.delete(key)
+        this.#frames.set(key, frame)
+        for (const oldest of this.#frames.keys()) {
+            if (this.#frames.size <= CACHED_TILE_FRAMES) break
+            this.#frames.delete(oldest)
+        }
+        return frame
+    }
+
+    #key({label, layout, icon, color, status, demo, rows, image}: Face, nativeCaption: boolean): string {
+        return JSON.stringify([label, layout, icon, color, status, demo, rows, image && this.#imageId(image), nativeCaption])
+    }
+
+    #imageId(image: ImageBitmap): number {
+        let id = this.#images.get(image)
+        if (id === undefined) {
+            id = ++this.#imageCount
+            this.#images.set(image, id)
+        }
+        return id
+    }
+}
+
 function tileContentSize(layout: Face['layout']): TileSize {
     return {width: KEY_SIZE, height: layout === 'caption' ? CAPTION_TOP : KEY_SIZE}
 }

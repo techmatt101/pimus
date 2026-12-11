@@ -1,7 +1,7 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_DIAL_COUNT, USB_LEGACY_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
 import {DECK_FONT, DECK_SEMIBOLD} from '../../controller/src/streamdeck/tile-geometry.mjs'
-import {configuration, Deck, pluginLoader, stripFrame, tileFrame} from './deck.mjs'
+import {configuration, Deck, pluginLoader, stripFrame, TileFrames} from './deck.mjs'
 import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
 import {Usb} from './usb.mjs'
@@ -20,6 +20,10 @@ let pluginSettings: PluginSettingsSession | undefined
 let trayMenus = Promise.resolve()
 let sandbox = false
 let reloads = Promise.resolve()
+const tileFrames = new TileFrames()
+let sentTiles: (UsbTileFace | null)[] = []
+let sentDials = ''
+let sentStrip = ''
 
 const usb = new Usb({
     status(message, connected) {
@@ -71,7 +75,7 @@ function render(slot: number): UsbTileFace | null {
     const face = deck?.face(slot)
     if (!face) return null
     return {
-        ...tileFrame(face, tileCaptions),
+        ...tileFrames.render(face, tileCaptions),
         stripLoading: stripAvailable ? face.stripLoading : undefined,
     }
 }
@@ -79,15 +83,39 @@ function render(slot: number): UsbTileFace | null {
 function publishPage(): void {
     revision++
     const tiles = Array.from({length: slotCount}, (_, slot) => render(slot))
-    usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false, dials: renderDials()})
+    const dials = renderDials()
+    sentTiles = tiles
+    sentDials = JSON.stringify(dials)
+    sentStrip = JSON.stringify(null)
+    usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false, dials})
     if (deck?.activeStrip) publishStrip()
+}
+
+function publishTile(slot: number): void {
+    const face = render(slot)
+    const sent = sentTiles[slot]
+    if (face?.image === sent?.image && face?.label === sent?.label && face?.stripLoading === sent?.stripLoading) return
+    sentTiles[slot] = face
+    usb.send({type: 'tile', slot, revision, face})
+}
+
+function publishDials(): void {
+    const dials = renderDials()
+    const key = JSON.stringify(dials)
+    if (key === sentDials) return
+    sentDials = key
+    usb.send({type: 'dials', revision, dials})
 }
 
 function publishStrip(): void {
     if (!stripAvailable) return
     const active = deck?.activeStrip
     try {
-        usb.send({type: 'strip', revision, strip: active ? stripFrame(active) : null})
+        const strip = active ? stripFrame(active) : null
+        const key = JSON.stringify(strip)
+        if (key === sentStrip) return
+        sentStrip = key
+        usb.send({type: 'strip', revision, strip})
     } catch (error) {
         showError(error)
     }
@@ -175,13 +203,13 @@ async function reload(requested?: string): Promise<void> {
             pendingDialRevision = pageRevision
             queueMicrotask(() => {
                 if (pendingDialRevision === pageRevision) pendingDialRevision = undefined
-                if (next === deck && revision === pageRevision) usb.send({type: 'dials', revision, dials: renderDials()})
+                if (next === deck && revision === pageRevision) publishDials()
             })
         },
         update(slot) {
             if (!next || next !== deck) return
             if (slot === undefined) publishPage()
-            else if (slot < slotCount) usb.send({type: 'tile', slot, revision, face: render(slot)})
+            else if (slot < slotCount) publishTile(slot)
         },
         async openUrl(url, chrome = false) {
             if (sandbox && !url.startsWith('steam://rungameid/')) {

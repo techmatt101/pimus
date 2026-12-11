@@ -3,7 +3,7 @@ import {closeSync, constants, openSync, readSync, writeSync} from 'node:fs'
 import {performance} from 'node:perf_hooks'
 
 import {logger, type Logger} from '../log.mjs'
-import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
+import type {RemoteChange, RemoteTileFace, RemoteTileFeed} from '../types.mjs'
 import {USB_REMOTE_FRAME_BYTES, type RemoteDialFace, type RemoteDialInput, type UsbRemoteReply} from './usb-protocol.mjs'
 import {UsbRemoteSession} from './usb-session.mjs'
 
@@ -13,7 +13,7 @@ const RETRY_MS = 2000
 const MAX_OUTPUT_BYTES = 8192
 
 interface RemoteSerialOptions {
-    onChange: () => void
+    onConnection: () => void
     logger?: Logger
 }
 
@@ -42,6 +42,10 @@ export class RemoteSerial implements RemoteTileFeed {
 
     connected(): boolean {
         return this.#session.connected()
+    }
+
+    watch(listener: (change: RemoteChange) => void): () => void {
+        return this.#session.watch(listener)
     }
 
     tile(slot: number): RemoteTileFace | undefined {
@@ -91,16 +95,14 @@ export class RemoteSerial implements RemoteTileFeed {
         const now = performance.now()
         this.#session.expire(now)
         try {
-            const bytes = nonblocking(() => readSync(fd, this.#input, 0, this.#input.length, null))
-            if (bytes === 0) throw new Error('USB serial device hung up')
-            if (bytes !== null) {
+            for (;;) {
+                const bytes = nonblocking(() => readSync(fd, this.#input, 0, this.#input.length, null))
+                if (bytes === 0) throw new Error('USB serial device hung up')
+                if (bytes === null) break
                 this.#failure = undefined
                 this.#receive(this.#input.subarray(0, bytes), now)
             }
-            if (this.#output.length) {
-                const written = nonblocking(() => writeSync(fd, this.#output)) ?? 0
-                this.#output = this.#output.subarray(written)
-            }
+            this.#flush(fd)
         } catch (failure) {
             this.#retry(failure)
             return
@@ -132,6 +134,18 @@ export class RemoteSerial implements RemoteTileFeed {
         if (reply.type === 'welcome') this.#output = Buffer.alloc(0)
         if (this.#output.length >= MAX_OUTPUT_BYTES) return
         this.#output = Buffer.concat([this.#output, Buffer.from(`${JSON.stringify(reply)}\n`)])
+        if (this.#fd === null) return
+        try {
+            this.#flush(this.#fd)
+        } catch {
+            // Left queued for the poll, which owns reconnecting: a reply sent mid-read must not close its fd.
+        }
+    }
+
+    #flush(fd: number): void {
+        if (!this.#output.length) return
+        const written = nonblocking(() => writeSync(fd, this.#output)) ?? 0
+        this.#output = this.#output.subarray(written)
     }
 
     #retry(failure: unknown): void {

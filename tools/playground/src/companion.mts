@@ -3,7 +3,8 @@ import {WebSocket, WebSocketServer} from 'ws'
 
 import {USB_REMOTE_FRAME_BYTES, type RemoteDialFace, type RemoteDialInput} from '../../../apps/controller/src/remote/usb-protocol.mjs'
 import {UsbRemoteSession} from '../../../apps/controller/src/remote/usb-session.mjs'
-import type {RemoteTileFace, RemoteTileFeed} from '../../../apps/controller/src/types.mjs'
+import {RemoteChanges} from '../../../apps/controller/src/remote/changes.mjs'
+import type {RemoteChange, RemoteTileFace, RemoteTileFeed} from '../../../apps/controller/src/types.mjs'
 import type {PlaygroundBus} from './bus.mjs'
 
 const ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'])
@@ -11,14 +12,21 @@ const ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https:/
 export class PlaygroundCompanion implements RemoteTileFeed {
     readonly #server: WebSocketServer
     readonly #session: UsbRemoteSession
+    readonly #changes = new RemoteChanges()
     #socket: WebSocket | undefined
 
-    constructor(private fallback: RemoteTileFeed | null, onChange: () => void, bus: PlaygroundBus) {
+    constructor(private fallback: RemoteTileFeed | null, onConnection: () => void, bus: PlaygroundBus) {
         this.#session = new UsbRemoteSession({
-            onChange,
+            onConnection,
             send: (reply) => {
                 if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(reply))
             },
+        })
+        this.#session.watch((change) => {
+            if (this.#socket) this.#changes.emit(change)
+        })
+        fallback?.watch((change) => {
+            if (!this.#socket) this.#changes.emit(change)
         })
         this.#server = new WebSocketServer({
             host: '127.0.0.1',
@@ -32,7 +40,8 @@ export class PlaygroundCompanion implements RemoteTileFeed {
             this.#socket = socket
             previous?.close()
             this.#session.reset()
-            onChange()
+            this.#changes.emit('page')
+            onConnection()
             bus.log('remote', 'note', 'companion connected to the playground')
             const timeout = setInterval(() => this.#session.expire(performance.now()), 500)
             timeout.unref()
@@ -45,13 +54,18 @@ export class PlaygroundCompanion implements RemoteTileFeed {
                 if (socket !== this.#socket) return
                 this.#socket = undefined
                 this.#session.reset()
-                onChange()
+                this.#changes.emit('page')
+                onConnection()
             })
         })
     }
 
     connected(): boolean {
         return this.#feed()?.connected() ?? false
+    }
+
+    watch(listener: (change: RemoteChange) => void): () => void {
+        return this.#changes.watch(listener)
     }
 
     tile(slot: number): RemoteTileFace | undefined {

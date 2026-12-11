@@ -6,7 +6,8 @@ import {type RawData, type WebSocket, WebSocketServer} from 'ws'
 
 import {isRecord} from '../json.mjs'
 import {logger as componentLogger, type Logger} from '../log.mjs'
-import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
+import type {RemoteChange, RemoteTileFace, RemoteTileFeed} from '../types.mjs'
+import {RemoteChanges} from './changes.mjs'
 
 const LAN_SLOT_COUNT = 6
 const MAX_PAYLOAD = 512 * 1024
@@ -18,14 +19,15 @@ export interface RemoteTileServerOptions {
     port: number
     token: string
     host?: string
-    onChange?: () => void
+    onConnection?: () => void
     postNotification?: (data: Record<string, unknown>) => void
     logger?: Logger
 }
 
 export class RemoteTileServer implements RemoteTileFeed {
     readonly #options: RemoteTileServerOptions
-    readonly #onChange: () => void
+    readonly #onConnection: () => void
+    readonly #changes = new RemoteChanges()
     readonly #logger: Logger
     readonly #tiles = new Map<number, { face: RemoteTileFace; owner: WebSocket }>()
     readonly #clients = new Set<WebSocket>()
@@ -33,7 +35,7 @@ export class RemoteTileServer implements RemoteTileFeed {
 
     constructor(options: RemoteTileServerOptions) {
         this.#options = options
-        this.#onChange = options.onChange ?? (() => {
+        this.#onConnection = options.onConnection ?? (() => {
         })
         this.#logger = options.logger ?? componentLogger('remote')
     }
@@ -56,6 +58,10 @@ export class RemoteTileServer implements RemoteTileFeed {
 
     connected(): boolean {
         return this.#clients.size > 0
+    }
+
+    watch(listener: (change: RemoteChange) => void): () => void {
+        return this.#changes.watch(listener)
     }
 
     tile(slot: number): RemoteTileFace | undefined {
@@ -89,7 +95,7 @@ export class RemoteTileServer implements RemoteTileFeed {
                 clearTimeout(deadline)
                 this.#logger.info('remote-tile client connected')
                 this.#clients.add(socket)
-                this.#onChange()
+                this.#onConnection()
                 socket.send(JSON.stringify({type: 'welcome', slots: LAN_SLOT_COUNT}))
                 return
             }
@@ -102,7 +108,7 @@ export class RemoteTileServer implements RemoteTileFeed {
             this.#logger.info('remote-tile client disconnected')
             this.#clients.delete(socket)
             this.#dropOwnedBy(socket)
-            this.#onChange()
+            this.#onConnection()
         })
         socket.on('error', () => {
         })
@@ -132,14 +138,14 @@ export class RemoteTileServer implements RemoteTileFeed {
             // The client may have disconnected while its PNG was decoding.
             if (socket.readyState !== socket.OPEN) return
             this.#tiles.set(slot, {face, owner: socket})
-            this.#onChange()
+            this.#changes.emit(slot)
             return
         }
 
         if (message.type === 'clear') {
             const slot = slotOf(message)
             if (slot === undefined) return complain(`clear needs a slot from 0 to ${LAN_SLOT_COUNT - 1}`)
-            if (this.#tiles.delete(slot)) this.#onChange()
+            if (this.#tiles.delete(slot)) this.#changes.emit(slot)
             return
         }
 
@@ -153,7 +159,7 @@ export class RemoteTileServer implements RemoteTileFeed {
 
     #dropOwnedBy(socket: WebSocket): void {
         for (const [slot, entry] of this.#tiles) {
-            if (entry.owner === socket) this.#tiles.delete(slot)
+            if (entry.owner === socket && this.#tiles.delete(slot)) this.#changes.emit(slot)
         }
     }
 }

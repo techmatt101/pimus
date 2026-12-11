@@ -17,12 +17,13 @@ function connect() {
     const replies: UsbRemoteReply[] = []
     const events = new EventEmitter()
     const session = new UsbRemoteSession({
-        onChange: () => events.emit('change'),
+        onConnection: () => events.emit('connection'),
         send: (reply) => {
             replies.push(reply)
             if (reply.type === 'error') events.emit('protocol-error')
         },
     })
+    session.watch((change) => events.emit('change', change))
     const hello = {type: 'hello', version: USB_REMOTE_VERSION}
     const send = (message: unknown, now = 0) => session.receive(JSON.stringify(message), now)
     return {session, replies, send, hello, events}
@@ -65,7 +66,7 @@ test('USB requires hello and routes presses only to the displayed page revision'
     await once(events, 'change')
     assert.equal(session.tile(0)?.label, '')
     send({type: 'tile', revision: 1, slot: 1, face: {...face, label: ' AI Agents '}})
-    await once(events, 'change')
+    assert.deepEqual(await once(events, 'change'), [1])
     assert.equal(session.tile(1)?.label, 'AI Agents')
     session.press(1)
     assert.deepEqual(replies.pop(), {type: 'press', revision: 1, slot: 1})
@@ -240,7 +241,7 @@ test('the REMOTE key opens its page only while a companion is connected', () => 
     const {session, send, hello, events} = connect()
     const opened: string[] = []
     let changes = 0
-    events.on('change', () => changes++)
+    events.on('connection', () => changes++)
     const key = remoteTiles({ha: createOfflineHomeAssistant(), remote: session})?.key
     assert.ok(key)
     key.mount?.({invalidate() {}, openPage: (name) => opened.push(name)})

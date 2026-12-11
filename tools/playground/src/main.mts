@@ -269,7 +269,7 @@ const remote = config.remote?.enabled
         port: config.remote.port,
         token: config.remote.token,
         host: '127.0.0.1',
-        onChange: () => model.notify(),
+        onConnection: () => model.notify(),
         postNotification: (data) => notifications.post(data),
         logger: busLogger(bus, 'remote'),
     })

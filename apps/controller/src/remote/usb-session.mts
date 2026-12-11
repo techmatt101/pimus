@@ -2,7 +2,8 @@ import {loadImage, type Image} from '@napi-rs/canvas'
 
 import {isRecord} from '../json.mjs'
 import {KEY_SIZE} from '../streamdeck/tile-geometry.mjs'
-import type {RemoteTileFace, RemoteTileFeed} from '../types.mjs'
+import type {RemoteChange, RemoteTileFace, RemoteTileFeed} from '../types.mjs'
+import {RemoteChanges} from './changes.mjs'
 import {
     REMOTE_DIAL_COUNT,
     REMOTE_SLOT_COUNT,
@@ -38,12 +39,13 @@ interface StripWait {
 }
 
 interface UsbRemoteSessionOptions {
-    onChange: () => void
+    onConnection: () => void
     send: (reply: UsbRemoteReply) => void
 }
 
 export class UsbRemoteSession implements RemoteTileFeed {
     readonly #options: UsbRemoteSessionOptions
+    readonly #changes = new RemoteChanges()
     #lastPing: number | null = null
     #revision = 0
     #nested = false
@@ -64,6 +66,10 @@ export class UsbRemoteSession implements RemoteTileFeed {
         return this.#lastPing !== null
     }
 
+    watch(listener: (change: RemoteChange) => void): () => void {
+        return this.#changes.watch(listener)
+    }
+
     tile(slot: number): RemoteTileFace | undefined {
         return this.#tiles[slot]
     }
@@ -73,12 +79,12 @@ export class UsbRemoteSession implements RemoteTileFeed {
         if (!face) return
         const changed = this.#clearStripWait()
         if (face.stripLoading && slot !== this.#strip?.slot) this.#waitForStrip(slot, face.stripLoading)
-        if (changed) this.#options.onChange()
+        if (changed) this.#changes.emit('stage')
         this.#options.send({type: 'press', slot, revision: this.#revision})
     }
 
     back(): boolean {
-        if (this.#clearStripWait()) this.#options.onChange()
+        if (this.#clearStripWait()) this.#changes.emit('stage')
         if (!this.#nested && !this.#strip) return false
         this.#waitForStrip(null, 'Returning…')
         this.#options.send({type: 'back', revision: this.#revision, ...(this.#strip && {stripId: this.#strip.id})})
@@ -111,10 +117,10 @@ export class UsbRemoteSession implements RemoteTileFeed {
         wait.timer = setTimeout(() => {
             wait.visible = true
             wait.timer = setTimeout(() => {
-                if (this.#clearStripWait()) this.#options.onChange()
+                if (this.#clearStripWait()) this.#changes.emit('stage')
             }, STRIP_LOADING_TIMEOUT_MS - STRIP_LOADING_DELAY_MS)
             wait.timer.unref()
-            this.#options.onChange()
+            this.#changes.emit('stage')
         }, STRIP_LOADING_DELAY_MS)
         wait.timer.unref()
     }
@@ -138,10 +144,9 @@ export class UsbRemoteSession implements RemoteTileFeed {
             this.#tiles = []
             this.#dials = []
             this.#strip = undefined
-            this.#options.onChange()
-        } else if (wasConnected) {
-            this.#options.onChange()
+            this.#changes.emit('page')
         }
+        if (wasConnected) this.#options.onConnection()
     }
 
     expire(now: number): void {
@@ -164,7 +169,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
                 type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount,
                 dials: REMOTE_DIAL_COUNT, strip: true, tileCaptions: true,
             })
-            this.#options.onChange()
+            this.#options.onConnection()
             return
         }
         if (this.#lastPing === null) return
@@ -209,16 +214,16 @@ export class UsbRemoteSession implements RemoteTileFeed {
             this.#dials = dials
             this.#clearStripWait()
             this.#strip = undefined
-            this.#options.onChange()
+            this.#changes.emit('page')
         } else if (message.type === 'strip' && revision === this.#revision) {
             const strip = await decodeStrip(message.strip, this.#slotCount)
             if (generation !== this.#generation) return
             if (this.#stripWait && (strip?.slot ?? null) === this.#stripWait.slot) this.#clearStripWait()
             this.#strip = strip
-            this.#options.onChange()
+            this.#changes.emit('stage')
         } else if (message.type === 'dials' && revision === this.#revision) {
             this.#dials = decodeDials(message.dials)
-            this.#options.onChange()
+            this.#changes.emit('stage')
         } else if (message.type === 'tile' && revision === this.#revision) {
             const {slot} = message
             if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot >= this.#slotCount) {
@@ -227,7 +232,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             const face = await decodeFace(message.face)
             if (generation !== this.#generation) return
             this.#tiles[slot] = face
-            this.#options.onChange()
+            this.#changes.emit(slot)
         }
     }
 }

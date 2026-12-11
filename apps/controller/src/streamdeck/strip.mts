@@ -66,7 +66,11 @@ export class TouchStrip implements Framed {
     /** Null on the home page; a folder's controls (perhaps none) inside one. */
     showPage(folder: readonly (Dial | null)[] | null, stage?: Screen): void {
         this.#folder = folder
-        this.#pageStage = stage
+        if (stage !== this.#pageStage) {
+            this.#pageStage?.unmount?.()
+            this.#pageStage = stage
+            if (this.#host) stage?.mount?.(this.#host)
+        }
         this.#folderScreen.show(folder ?? [])
         this.#host?.invalidate()
     }
@@ -86,10 +90,12 @@ export class TouchStrip implements Framed {
         if (this.#host) this.unmount()
         this.#host = host
         for (const screen of this.#screens) screen.mount?.(host)
+        this.#pageStage?.mount?.(host)
     }
 
     unmount(): void {
         for (const screen of this.#screens) screen.unmount?.()
+        this.#pageStage?.unmount?.()
         this.#drawn = []
         this.#host = null
     }

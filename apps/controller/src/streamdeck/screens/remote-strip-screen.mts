@@ -1,9 +1,24 @@
+import {affectsStage} from '../../remote/changes.mjs'
 import type {RemoteTileFeed} from '../../types.mjs'
 import {drawText, type Surface} from '../surface.mjs'
-import type {Screen} from './screen.mjs'
+import type {Screen, ScreenHost} from './screen.mjs'
 
 export class RemoteStripScreen implements Screen {
+    #unwatch: (() => void) | undefined
+
     constructor(private readonly remote: RemoteTileFeed) {}
+
+    mount(host: ScreenHost): void {
+        this.#unwatch?.()
+        this.#unwatch = this.remote.watch((change) => {
+            if (affectsStage(change)) host.invalidate()
+        })
+    }
+
+    unmount(): void {
+        this.#unwatch?.()
+        this.#unwatch = undefined
+    }
 
     applies(): boolean {
         return this.remote.stripLoading?.() !== undefined || this.remote.strip?.() !== undefined
