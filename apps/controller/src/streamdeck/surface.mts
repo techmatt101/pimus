@@ -1,4 +1,4 @@
-import {type Canvas, createCanvas, GlobalFonts, type SKRSContext2D} from '@napi-rs/canvas'
+import {type Canvas, createCanvas, GlobalFonts, type Image, type SKRSContext2D} from '@napi-rs/canvas'
 import {fileURLToPath} from 'node:url'
 
 import {iconImage} from './icons.mjs'
@@ -192,6 +192,16 @@ export function drawSpinner(surface: Surface, phase: number, x: number, y: numbe
     ctx.arc(x, y, radius, start, start + SPINNER_SWEEP)
     ctx.stroke()
     ctx.restore()
+}
+
+/** Fills the rectangle with the image, cropped to keep its shape, as a cover is shown. */
+export function drawCover(surface: Surface, image: Image, x: number, y: number, width: number, height: number): void {
+    const scale = Math.max(width / image.width, height / image.height)
+    const drawnWidth = image.width * scale
+    const drawnHeight = image.height * scale
+    drawClipped(surface, x, y, width, height, () => {
+        surface.ctx.drawImage(image, x + (width - drawnWidth) / 2, y + (height - drawnHeight) / 2, drawnWidth, drawnHeight)
+    })
 }
 
 export function drawClipped(

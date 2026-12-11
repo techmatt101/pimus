@@ -180,12 +180,19 @@ there is a level, and takes the colour of the thing itself where it has one.
 |---|---|---|---|
 | `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
 | `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
-| `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped |
+| `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped; the track's cover in place of all of it while there is one (below) |
 | `HOUSE` (the `HOME ▸` key) | — | — | just its icon |
 | `REMOTE` | — | — | just its icon, for now |
 | `SYSTEM` | — | — | just its icon: the brightness is the folder's first dial, and a muted microphone is on `VOICE` beside it |
 
-`OFFICE` is the exception: its key is a `SummaryTile`, a small grid of its
+While the chosen player is playing or paused and reports a cover
+(`entity_picture`, which Music Assistant gives as its own image proxy URL),
+`MUSIC`'s key is that cover, filling the key under its caption, darkened with a
+pause symbol while paused. It falls back to the face above while the cover is
+loading, when the player is stopped, or when the picture cannot be fetched. The
+key is a `MusicTile`, wrapping the plain folder face.
+
+`OFFICE` is another exception: its key is a `SummaryTile`, a small grid of its
 children laid out as the page is: LIGHTS, CLIMATE, and FAN on top, then PC,
 the desk, and BLINDS. Each one is an icon drawn in that device's colour, with
 a soft glow, while it is on (the light in its own colour, the fan cyan, the PC
@@ -296,7 +303,8 @@ central dispatcher:
 | Tile               | What it is                                                                                                                                                                                                                                                                                                                                                     |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading `Heard you` while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed `Offline` face while LVA is unreachable. With the microphone muted and no pipeline running it turns the ring's muted red, with a struck-through microphone captioned `Muted`; a press still starts Assist. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
-| `PlaylistTile`     | One slot of `FavouritePlaylists` (`streamdeck/favourite-playlists.mts`), which reads Music Assistant's favourite playlists through its `get_library` action (`home-assistant/music-library.mts`) whenever the folder opens: a press plays the slot's playlist on the Music Assistant player, and the key is lit while the player reports that playlist back. An empty slot is blank; an unread one draws unknown. MUSIC's bottom row. |
+| `PlaylistTile`     | One slot of `FavouritePlaylists` (`streamdeck/favourite-playlists.mts`), which reads Music Assistant's favourite playlists through its `get_library` action (`home-assistant/music-library.mts`) whenever the folder opens: a press plays the slot's playlist on the Music Assistant player, and the key is lit while the player reports that playlist back. It shows the playlist's cover art (the `image` Music Assistant lists it with) under its name, glowing teal while it plays, and the plain playlist icon until the cover arrives or when there is none. An empty slot is blank; an unread one draws unknown. MUSIC's bottom row. |
+| `MusicTile`        | The MUSIC folder key on HOME: the playing or paused track's cover, from the player's `entity_picture`, and otherwise the plain folder face it wraps. Covers for both keys come through one `Artwork` cache (`streamdeck/artwork.mts`), which fetches each URL once, keeps the sixteen most recent, and repaints the key that asked when one arrives. |
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `SummaryTile`      | A folder key that shows each of its children at a glance: up to six glances, three to a row, each an icon (or a short text, like CLIMATE's temperature) drawn in its own colour while on, grey while off, and faded while unknown. The feature supplies the glances; the key watches every entity they read. The `OFFICE` key. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |

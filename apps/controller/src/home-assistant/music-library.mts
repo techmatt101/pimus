@@ -4,6 +4,7 @@ export interface LibraryItem {
     name: string
     uri: string
     mediaType: string
+    image?: string
 }
 
 // Music Assistant's library actions are integration-wide, so they name its config entry rather than an entity.
@@ -26,8 +27,8 @@ function libraryItems(answer: unknown): LibraryItem[] {
     if (!Array.isArray(items)) throw new Error('Music Assistant sent no library items')
     return items.flatMap((item: unknown) => {
         if (typeof item !== 'object' || item === null) return []
-        const {name, uri, media_type: mediaType} = item as Record<string, unknown>
+        const {name, uri, media_type: mediaType, image} = item as Record<string, unknown>
         if (typeof name !== 'string' || typeof uri !== 'string' || typeof mediaType !== 'string') return []
-        return [{name, uri, mediaType}]
+        return [{name, uri, mediaType, ...(typeof image === 'string' && /^https?:\/\//.test(image) ? {image} : {})}]
     })
 }
