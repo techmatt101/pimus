@@ -9,16 +9,14 @@ data here rather than putting a second audio path in the Node process.
 
 from __future__ import annotations
 
-import array
 import logging
-import math
 import os
 import selectors
 import subprocess
-import sys
 import time
 from typing import Callable
 
+from .. import pcm
 from ..system import parec
 
 
@@ -31,12 +29,9 @@ BLOCK_MILLISECONDS = 40
 BLOCK_SAMPLES = SAMPLE_RATE * BLOCK_MILLISECONDS // 1000
 BLOCK_BYTES = BLOCK_SAMPLES * 2
 
-FULL_SCALE = 32768.0
-
 # Anything below this reads as a pause between words rather than quiet speech;
 # it sets where the ring settles back to during a gap.
 FLOOR_DECIBELS = -45.0
-SILENCE = 1e-6
 
 # Syllables should reach full brightness at once but fall away smoothly, or the
 # ring flickers on every consonant.
@@ -54,19 +49,9 @@ LINGER_SECONDS = 20.0
 
 def block_level(block: bytes) -> float:
     """Reduces one block of little-endian 16-bit mono samples to a 0..1 loudness."""
-    samples = array.array("h")
-    samples.frombytes(block)
-    if not samples:
+    decibels = pcm.rms_decibels(block)
+    if decibels is None:
         return 0.0
-    # array uses the machine's byte order, which is the capture's on every board
-    # this runs on; the swap is what keeps that an assumption and not a bug.
-    if sys.byteorder == "big":
-        samples.byteswap()
-    mean_square = sum(sample * sample for sample in samples) / len(samples)
-    amplitude = math.sqrt(mean_square) / FULL_SCALE
-    if amplitude <= SILENCE:
-        return 0.0
-    decibels = 20 * math.log10(amplitude)
     return max(0.0, min(1.0, 1 - decibels / FLOOR_DECIBELS))
 
 

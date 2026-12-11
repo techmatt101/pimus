@@ -37,12 +37,14 @@ class SavedState:
     music_muted: bool
     voice_volume: int
     sources: dict[str, SourceConfig]
+    # What a loud room adds to the voice level (room_noise.py).
+    noise_boost: int
 
     @classmethod
     def defaults(cls, config: AudioConfig) -> SavedState:
         return cls(
             config.startup_volume_percent, False, config.voice_bus.volume_percent,
-            config.sources,
+            config.sources, config.room_noise.boost_percent,
         )
 
     @classmethod
@@ -83,6 +85,9 @@ class SavedState:
                 name: _source(sources.get(name, {}), source)
                 for name, source in defaults.sources.items()
             },
+            # Absent from a file saved before there was one, which is a file
+            # saved under today's default.
+            _percent(raw.get("noise_boost", defaults.noise_boost)),
         )
 
     def _unless_moved(self, saved_under: SavedState, defaults: SavedState) -> SavedState:
@@ -105,6 +110,7 @@ class SavedState:
                 )
                 for name, source in self.sources.items()
             },
+            _kept(self.noise_boost, saved_under.noise_boost, defaults.noise_boost),
         )
 
     def _document(self) -> dict[str, Any]:
@@ -112,6 +118,7 @@ class SavedState:
             "music_volume": self.music_volume,
             "music_muted": self.music_muted,
             "voice_volume": self.voice_volume,
+            "noise_boost": self.noise_boost,
             "sources": {
                 name: {
                     "trim": source.volume_percent,

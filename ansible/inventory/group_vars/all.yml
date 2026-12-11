@@ -369,6 +369,36 @@ smartamp_voice_sink_name: smartamp_voice
 smartamp_voice_input_name: smartamp_voice_input
 smartamp_voice_capture_name: smartamp_voice_capture
 smartamp_voice_startup_volume_percent: 40
+# Have the assistant speak up in a noisy room and settle back in a quiet one:
+# a kitchen with the extractor on needs replies louder than the same kitchen
+# at breakfast. The audio manager reads how loud the room is from the source
+# the assistant records, only while the amp itself is silent (no music, no
+# reply, no timer, and for three seconds after), and adds a share of the
+# voice level to the voice bus's bridge. Music is never touched, and the
+# voice level itself, on the deck and in Home Assistant, stays where it was
+# set. Off unless a unit's host_vars turns it on. It needs an array whose
+# output has a fixed gain (fixed_gain_capture in its boards.yml row), which
+# preflight checks. With it on, the amp's Home Assistant device page gains a
+# Room noise reading, a Voice boost reading, and a Noise boost slider.
+smartamp_voice_noise_boost_enabled: false
+# What a loud room adds, as a percent of the voice level: 40 plays a voice
+# level of 50% at 70%, about 9 dB, a little under twice as loud. Never past
+# 100%. The Noise boost slider moves it until the next reboot, as the voice
+# level's own slider does; 0 reads the room and adds nothing.
+smartamp_voice_noise_boost_percent: 40
+# The room's level, in dBFS at the assistant's capture source, at or below
+# which nothing is added, and the level at or above which the whole boost
+# is; a straight line between. These two are STARTING GUESSES, not
+# measurements: read the unit's Room noise history in Home Assistant through
+# a quiet evening and a noisy one, and put its own pair in its host_vars.
+# They belong to the array's microphone gain (respeaker_mic_gain), so read
+# them again if make tune ever moves that.
+smartamp_voice_noise_quiet_db: -60
+smartamp_voice_noise_loud_db: -40
+# The reading is the median of this many seconds of the room, counted only
+# while the amp is silent: long enough that a shout or a dropped pan does not
+# move it, short enough that the extractor coming on does within the minute.
+smartamp_voice_noise_window_seconds: 30
 
 # Make the Pi appear as a 48 kHz 16-bit stereo USB sound card to a computer
 # connected to its USB-C port. The AAmp60/DAC stack must power the Pi through

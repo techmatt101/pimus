@@ -83,6 +83,24 @@ inventory value, written by `hifiberry-init.sh`, and `set-output-ceiling` moves 
 across a manager restart and the next boot puts the inventory value back. It is the amplifier's protection rather
 than a gain, so it is a level to set and leave, not one to ride.
 
+On a unit with `smartamp_voice_noise_boost_enabled` the voice bridge carries one more thing: a boost the room earns.
+The manager reads the source the assistant records a second time (`room_noise.py`, an 8 kHz `parec` in half-second
+blocks), takes the median of the last `smartamp_voice_noise_window_seconds` of block levels as the room's level in
+dBFS, and adds a share of the voice level to the voice bridge's gain: nothing at `smartamp_voice_noise_quiet_db`, all
+of the strength at `smartamp_voice_noise_loud_db`, a straight line between, in steps of five points and never past
+100%. It composes as the duck does, on the bridge only: `voice_bus.volume`, the saved level, the deck's dial and Home
+Assistant's Voice level slider all stay where they were set, and `voice_bus.boost` says what is being added. The amp
+must never hear itself, so a block counts only while no client stream is playing and no duck or meter lease is held,
+and for three seconds after; the two newest blocks are always held back, because a stream is on the graph before a
+pass has listed it. The boost is likewise left alone while anything plays, so a reply is one level from its first
+word to its last. `set-room-noise-boost` moves the strength (the device page's Noise boost slider), is applied at
+once, and is saved and restored with the other levels. The state document gains `room_noise: {available, level,
+strength}`, where `level` is `null` until a quarter of the window has been heard. Music is never touched. This is the
+manager's second microphone-side job beside the echo reference and as narrow: it is told a source name and meters it,
+and still builds no capture path, picks no channel, and names no device. It needs a capture with a fixed gain, which
+is the XVF3800's ASR output and not a ReSpeaker Lite's, so preflight refuses the flag on a Lite. An input that is
+always playing, such as an aux route left on with a source connected, holds the reading where it was.
+
 The manager is a mixer, and its channels are the `sources` in `audio.json`: a list of names, each with a trim and,
 for the switchable ones, an on/off. A stream on the music bus belongs to the source its `smartamp.source` property
 names; a stream with no tag belongs to `default_source`, which inventory names `sendspin` — Sendspin's own ALSA-pulse
@@ -443,7 +461,8 @@ share a connection to the audio manager. The adapter reads `audio.json` for
 which switches to expose, then follows the manager's `state` events for every
 value. Home Assistant and the deck both send commands to the manager and
 receive the resulting state. The page uses the same events to show whether the
-audio output is `active` or `idle`. A unit with a deck also shows its panel's
+audio output is `active` or `idle`, and on a unit that reads the room, its
+**Room noise**, **Voice boost** and **Noise boost**. A unit with a deck also shows its panel's
 `lit`, `dim` or `off`: `streamdeck/panel-report.mts` sends each change to the
 assistant as a `smartamp_panel` message on the peripheral socket, and the
 adapter takes it off there before upstream's dispatcher sees a command it

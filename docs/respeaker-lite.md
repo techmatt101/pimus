@@ -57,6 +57,14 @@ installed for either firmware: it speaks to the XVF3800 only.
 The listening ripples that follow a talker round the XVF3800's ring have no
 equivalent on any firmware, because the Lite reports no direction of arrival.
 
+`smartamp_voice_noise_boost_enabled`, which has the assistant speak up in a
+noisy room ([configuration](configuration.md#speaking-up-in-a-noisy-room)), is
+refused on a Lite by preflight. It reads how loud the capture is, and the
+Lite's output is noise-suppressed and levelled by its own gain control: on
+Seeed's firmware the same room read ten decibels apart between identical
+takes. The custom firmware's output has not been measured for it; its row's
+`fixed_gain_capture` is what would change if it were.
+
 ## Switching a unit
 
 In the unit's `host_vars`:

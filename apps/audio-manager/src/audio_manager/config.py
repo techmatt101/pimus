@@ -68,6 +68,30 @@ class EchoReferenceConfig:
 
 
 @dataclass(frozen=True)
+class RoomNoiseConfig:
+    """How loud the room is, and how far the assistant speaks up over it.
+
+    The level is read from the source named here, which inventory points at
+    the one the assistant already records. The daemon builds no capture path
+    for it and learns nothing of the device behind the name; it only reads
+    how loud that source is while the amp itself is silent.
+    """
+
+    enabled: bool
+    source: str
+    # How much of the recent past the reading is the median of.
+    window_seconds: float
+    # The reading, in dBFS, at or below which nothing is added, and the one
+    # at or above which the whole boost is. Both are the room's own, read off
+    # its history; they move with the array's microphone gain.
+    quiet_db: float
+    loud_db: float
+    # What a loud room adds to the voice level, as a percent of that level,
+    # until the control socket moves it.
+    boost_percent: int
+
+
+@dataclass(frozen=True)
 class OutputCeilingConfig:
     """The card's hardware playback ceiling.
 
@@ -121,6 +145,7 @@ class AudioConfig:
     await_inputs: bool
     music_bus: MusicBusConfig
     voice_bus: VoiceBusConfig
+    room_noise: RoomNoiseConfig
     output_ceiling: OutputCeilingConfig
     # The source a bus stream with no `smartamp.source` tag belongs to: the
     # players pointed at the bus by their own units, and anything playing at
@@ -162,6 +187,7 @@ class AudioConfig:
                 latency_ms=int(voice_bus.get("latency_ms", DEFAULT_LATENCY_MS)),
                 volume_percent=volume.clamp(voice_bus.get("volume_percent", 100)),
             ),
+            room_noise=_room_noise(_section(raw, "room_noise")),
             output_ceiling=OutputCeilingConfig(
                 card=str(_section(raw, "output_ceiling").get("card", "")),
                 control=str(_section(raw, "output_ceiling").get("control", "")),
@@ -193,6 +219,28 @@ def _echo_reference(raw: Mapping[str, Any]) -> EchoReferenceConfig:
         latency_ms=int(raw.get("latency_ms", DEFAULT_LATENCY_MS)),
         channels=_reference_channels(raw.get("channels", 1)),
     )
+
+
+def _room_noise(raw: Mapping[str, Any]) -> RoomNoiseConfig:
+    config = RoomNoiseConfig(
+        enabled=bool(raw.get("enabled", False)),
+        source=str(raw.get("source", "")),
+        window_seconds=float(raw.get("window_seconds", 30)),
+        quiet_db=float(raw.get("quiet_db", -60)),
+        loud_db=float(raw.get("loud_db", -40)),
+        boost_percent=volume.clamp(raw.get("boost_percent", 0)),
+    )
+    if not config.enabled:
+        return config
+    # Preflight refuses these too; a hand-written file gets the same answer
+    # here rather than a reading that can never move the level.
+    if not config.source:
+        raise ValueError("room_noise.source must name the source to read")
+    if config.window_seconds <= 0:
+        raise ValueError("room_noise.window_seconds must be above 0")
+    if config.quiet_db >= config.loud_db:
+        raise ValueError("room_noise.quiet_db must be below room_noise.loud_db")
+    return config
 
 
 def _reference_channels(value: object) -> int:

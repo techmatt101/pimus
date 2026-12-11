@@ -287,6 +287,34 @@ class SessionTests(unittest.TestCase):
         self.assertIn({"command": "set-source-state", "name": "usb", "state": "on"}, sent)
         self.assertEqual(sent[0], {"command": "set-duck", "active": False})
 
+    def test_a_noisy_room_is_kept_out_of_the_levels_measured_and_put_back(self) -> None:
+        levels = Levels.of({
+            "event": "state",
+            "music_bus": {"volume": 45, "muted": False},
+            "voice_bus": {"volume": 30, "boost": 20},
+            "room_noise": {"available": True, "level": -48, "strength": 40},
+        })
+        self.assertEqual(levels.noise_boost, 40)
+        self.assertIsNone(Levels.of({"event": "state"}).noise_boost)
+
+        config = SelftestConfig.from_mapping(OFFICE)
+        session = Session(config, Runtime(config), Report("office-amp"), Options())
+        session.levels = levels
+        sent: list[dict[str, Any]] = []
+
+        def record(name: str, /, **fields: Any) -> dict[str, Any]:
+            sent.append({"command": name, **fields})
+            return {}
+
+        with mock.patch.object(session.control, "command", side_effect=record), \
+                mock.patch.object(type(session.control), "connected", new=True), \
+                mock.patch.object(session.runtime, "amixer_set_percent", return_value=True), \
+                mock.patch("time.sleep"):
+            session.quieten()
+            session.restore()
+        boosts = [m["percent"] for m in sent if m["command"] == "set-room-noise-boost"]
+        self.assertEqual(boosts, [0, 40])
+
     def test_a_ceiling_found_under_the_floor_is_never_raised_and_is_put_back(self) -> None:
         config = SelftestConfig.from_mapping(OFFICE)
         session = Session(config, Runtime(config), Report("office-amp"), Options())

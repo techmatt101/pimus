@@ -41,6 +41,9 @@ Environment=SMARTAMP_DECK_FIRMWARE_PIN={{ streamdeck_firmware_version }}
 Environment=SMARTAMP_DECK_AUTO_BRIGHTNESS=true
 {% endif %}
 {% endif %}
+# Whether the audio manager reads the room's noise, which is whether the
+# device page carries its reading, the boost it earns, and the slider.
+Environment=SMARTAMP_ROOM_NOISE={{ 'true' if (smartamp_voice_noise_boost_enabled | bool) else 'false' }}
 Environment=SMARTAMP_RESTART_ENABLED={{ 'true' if (voice_assistant_restart_button_enabled | bool) else 'false' }}
 Environment=SMARTAMP_SHUTDOWN_ENABLED={{ 'true' if (voice_assistant_shutdown_button_enabled | bool) else 'false' }}
 # The assistant derives its ESPHome device name and MAC from the network as it

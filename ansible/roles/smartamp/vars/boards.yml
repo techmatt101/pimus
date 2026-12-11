@@ -202,6 +202,10 @@ smartamp_respeaker_boards:
     # Seeed's xvf_host tool speaks this device's control protocol, so voice.yml
     # installs it for reading and tuning the DSP.
     host_control: true
+    # The ASR output comes straight from the beamformer at a fixed gain, with
+    # no noise suppression, so its level is how loud the room is and
+    # smartamp_voice_noise_boost_enabled can read it.
+    fixed_gain_capture: true
   lite:
     label: "ReSpeaker Lite"
     usb_vendor_id: "2886"
@@ -237,3 +241,9 @@ smartamp_respeaker_boards:
     # requests have their own reader (smartamp_lite_control.py), so there is
     # no host tool to install and no registers for make tune to write.
     host_control: false
+    # Its output is noise-suppressed and gain-levelled: on Seeed's firmware
+    # the same room read ten decibels apart between identical takes
+    # (docs/respeaker-lite.md), and the custom firmware's has not been
+    # measured for this. Its level says nothing steady about the room, so
+    # preflight refuses smartamp_voice_noise_boost_enabled here.
+    fixed_gain_capture: false

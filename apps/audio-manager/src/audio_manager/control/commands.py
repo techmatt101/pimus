@@ -45,6 +45,7 @@ class CommandHandler:
             "set-voice-meter": self._set_voice_meter,
             "set-output-hold": self._set_output_hold,
             "set-voice-volume": self._set_voice_volume,
+            "set-room-noise-boost": self._set_room_noise_boost,
             "set-music-volume": self._set_music_volume,
             "set-music-mute": self._set_music_mute,
             "set-output-ceiling": self._set_output_ceiling,
@@ -135,6 +136,19 @@ class CommandHandler:
         # Like ducking, this only touches one stream volume: apply it directly
         # instead of asking for a full graph reconcile.
         self._manager.set_voice_volume(percent)
+        return self._state()
+
+    def _set_room_noise_boost(
+        self, _: socket.socket, message: dict[str, Any]
+    ) -> Reply:
+        if not self._manager.room_noise.enabled:
+            return _error("this unit does not follow the room's noise")
+        percent = message.get("percent")
+        if not volume.is_percent(percent):
+            return _error("set-room-noise-boost needs a percent between 0 and 100")
+        # How much a loud room adds, not a level: the voice bridge moves only
+        # if the room is already earning some of it.
+        self._manager.set_room_noise_boost(round(percent))
         return self._state()
 
     def _set_music_volume(self, _: socket.socket, message: dict[str, Any]) -> Reply:

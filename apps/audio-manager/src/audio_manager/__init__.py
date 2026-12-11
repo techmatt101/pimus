@@ -11,6 +11,8 @@ owns the manager's loopbacks.
 Small graph, process, socket, volume and status primitives live in the separate
 smartamp_audio package shared with other audio apps. Device-specific mixer and
 capture helpers stay in system/; echo_reference.py owns the far-end reference
-a microphone array with its own echo canceller is sent. What the assistant
-records is PipeWire's own configuration, deployed by Ansible, not this daemon's.
+a microphone array with its own echo canceller is sent, and room_noise.py
+reads how loud the room is from a source it is given by name, so the voice
+bus can speak up over it. What the assistant records is PipeWire's own
+configuration, deployed by Ansible, not this daemon's.
 """

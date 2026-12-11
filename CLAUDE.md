@@ -136,7 +136,11 @@ apps/
                          the transport, and the command vocabulary
       echo_reference.py  The far-end reference the microphone array is sent:
                          the output's monitor looped into the array's own
-                         playback sink; the daemon's one microphone-side job
+                         playback sink; one of the daemon's two
+                         microphone-side jobs
+      room_noise.py      The other: how loud the room is, metered from a
+                         source it is given by name while the amp is silent,
+                         and the boost that earns the voice level
       sources.py         The mixer's channels: the configured source names,
                          and the trim and toggle held on each one's streams
       system/            The command-line boundary: amixer, parec, pw-cli
@@ -599,12 +603,26 @@ and reusable host capabilities in `libs/remote-plugin` and the companion.
   (`templates/pipewire/60-smartamp-voice-capture.conf.j2`) lifts the ASR
   channel out of that node into the mono `smartamp_voice_capture` source,
   which outranks every other source for the default the assistant resolves.
-  The daemon's one microphone-side job is `echo_reference.py`: the output's
-  monitor looped into whichever sink the `echo_reference` section of
-  `audio.json` matches, pinned at unity, released with the other idle bridges.
-  Do not put capture back in the daemon: a channel, a default source, or a
-  card profile is a line in those templates, and both arrays differ only in
-  the `boards.yml` row inventory fills them from. The status file's
+  The daemon has two microphone-side jobs and no more. One is
+  `echo_reference.py`: the output's monitor looped into whichever sink the
+  `echo_reference` section of `audio.json` matches, pinned at unity, released
+  with the other idle bridges. The other is `room_noise.py`, on a unit with
+  `smartamp_voice_noise_boost_enabled`: a meter on the source the
+  `room_noise` section names, reduced to one level, which adds a share of the
+  voice level to the voice bridge and touches nothing else. It is a reader of
+  a name, as the voice meter is of the voice bus's monitor: it builds no
+  capture path, picks no channel, and learns no device. Keep its two guards,
+  because each is what stops the amp hearing itself and turning itself up:
+  blocks count only while nothing plays and no lease is held (and the newest
+  are held back, since a stream is on the graph before a pass lists it), and
+  the boost does not move while anything plays. Keep the boost off the voice
+  level too: `voice_bus.volume` is what is saved and what every surface
+  shows, and the boost is a gain on the bridge beside it, as the duck is. It
+  is only a level on a capture with a fixed gain, which is the array's
+  `fixed_gain_capture` in `boards.yml`; do not turn it on for an array that
+  levels its own output. Do not put capture back in the daemon: a channel, a
+  default source, or a card profile is a line in those templates, and both
+  arrays differ only in the `boards.yml` row inventory fills them from. The status file's
   `aec_reference` key is read by the doctor and keeps its name; the capture
   side is read from PipeWire's source list by `wait-audio-ready.sh` and the
   doctor, never from the status file.

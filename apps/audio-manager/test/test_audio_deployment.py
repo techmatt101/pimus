@@ -25,6 +25,26 @@ class AudioDeploymentTests(unittest.TestCase):
                 self.assertIn("Environment=DISABLE_RTKIT=1", service)
                 self.assertNotIn("CPUSchedulingPolicy=fifo", service)
 
+    def test_the_room_noise_section_is_written_whole_and_refused_on_a_levelling_array(
+        self,
+    ) -> None:
+        template = (ROLE / "templates/audio.json.j2").read_text()
+        section = template[template.index('"room_noise"'):]
+        section = section[: section.index('"output_ceiling"')]
+        # Every key the daemon reads, so none is left to a default that
+        # inventory then cannot move.
+        for key in (
+            "enabled", "source", "window_seconds", "quiet_db", "loud_db", "boost_percent",
+        ):
+            with self.subTest(key=key):
+                self.assertIn(f'"{key}"', section)
+        # The reading is only a level on a capture whose gain is fixed.
+        preflight = (ROLE / "tasks/preflight.yml").read_text()
+        self.assertIn("smartamp_respeaker_caps.fixed_gain_capture | bool", preflight)
+        boards = (ROLE / "vars/boards.yml").read_text()
+        self.assertEqual(boards.count("fixed_gain_capture: true"), 1)
+        self.assertEqual(boards.count("fixed_gain_capture: false"), 1)
+
     def test_soft_mixer_rule_targets_the_platform_card_device(self) -> None:
         # api.alsa.soft-mixer is a device property: a rule matching the output
         # node instead is ignored without a word, and the hardware ceiling

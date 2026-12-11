@@ -54,6 +54,9 @@ class Levels:
     output_volume: int | None
     trims: dict[str, int]
     enabled: dict[str, bool]
+    # What a loud room adds to the voice level, on a unit that reads the
+    # room; None where the manager says nothing about it.
+    noise_boost: int | None = None
 
     @classmethod
     def of(cls, state: Event) -> Levels:
@@ -72,6 +75,7 @@ class Levels:
                 for name, entry in sources.items()
                 if "enabled" in cast(dict[str, Any], entry)
             },
+            noise_boost=_optional_int(section(state, "room_noise", "strength")),
         )
 
 
@@ -156,6 +160,10 @@ class Session:
         if voice_volume is not None:
             steps.append(("voice level",
                           lambda: control.command("set-voice-volume", percent=voice_volume)))
+        noise_boost = levels.noise_boost
+        if noise_boost is not None:
+            steps.append(("noise boost", lambda: control.command(
+                "set-room-noise-boost", percent=noise_boost)))
         output_volume = levels.output_volume
         if output_volume is not None:
             steps.append(("output ceiling", lambda: self.set_ceiling(output_volume)))
@@ -207,6 +215,10 @@ class Session:
         control.command("set-music-volume", percent=QUIET_MUSIC_VOLUME)
         if self.config.voice.enabled:
             control.command("set-voice-volume", percent=QUIET_VOICE_VOLUME)
+        # A room that is loud while the test runs would otherwise be added to
+        # the voice level the tiers measure against.
+        if self.levels is not None and self.levels.noise_boost is not None:
+            control.command("set-room-noise-boost", percent=0)
         # The stimulus plays untagged, as the default source, whose trim
         # would otherwise be folded into every level it is measured at.
         for name in self.config.sources:

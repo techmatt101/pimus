@@ -324,6 +324,36 @@ through the assist satellite (`assist_satellite.announce`), which plays on the v
 Music Assistant player travels with the music and is muted with it. Like the levels, the mute is restored by the
 manager before playback after a clean restart and clears on reboot.
 
+### Speaking up in a noisy room
+
+`smartamp_voice_noise_boost_enabled` (default `false`; `kitchen-amp` turns it on) has the assistant speak up when the
+room is noisy and settle back when it is quiet, so the voice level that is right at breakfast is still heard over an
+extractor fan. Only the assistant follows the room: replies, timer chimes and announcements. Music never moves, and
+the voice level itself, on the deck and in Home Assistant, stays where it was set.
+
+The audio manager reads how loud the room is from the source the assistant already records, and only while the amp is
+silent: not while music, a reply or a timer plays, nor for three seconds after. So the amp never mistakes its own
+sound for the room, and the cost is that music already playing when the cooking starts leaves the boost where it was
+until the amp next falls silent. The mechanism is in [architecture](architecture.md#audio-ownership).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `smartamp_voice_noise_boost_percent` | `40` | What a loud room adds, as a percent of the voice level: a level of 50% plays at 70%, about 9 dB, a little under twice as loud. Never past 100%, so a level already near the top has little to rise into. The device page's **Noise boost** slider moves it until the next reboot. |
+| `smartamp_voice_noise_quiet_db` | `-60` | The room's level, in dBFS at the capture source, at or below which nothing is added. |
+| `smartamp_voice_noise_loud_db` | `-40` | The level at or above which the whole boost is added. Between the two it is a straight line, in steps of five points. |
+| `smartamp_voice_noise_window_seconds` | `30` | The reading is the median of this much of the room, so a shout or a dropped pan does not move it and a fan coming on does within the minute. |
+
+The quiet and loud defaults are starting guesses, not measurements. To set a room's own pair, turn the feature on,
+open the amp's device page in Home Assistant, and read the **Room noise** history through a quiet evening and a noisy
+one: the quiet figure is where it rests, the loud one where it sits with everything running. Put both in the unit's
+`host_vars`, settle the strength with the **Noise boost** slider, and write that there too. The figures belong to the
+array's microphone gain (`respeaker_mic_gain`), so read them again if `make tune` ever moves it.
+
+It needs an array whose output has a fixed gain. The XVF3800's ASR output does; a ReSpeaker Lite levels and
+noise-suppresses its own output, so its level says nothing steady about the room, and preflight refuses the flag
+there. `smartamp-doctor` checks that the room is being read and prints the reading. `make e2e` sets the strength to
+`0` for its run and puts it back.
+
 The manager's `--state` file is `/run/user/<uid>/smartamp-audio-state.json` in the
 deployed service. It saves requested music volume and mute, voice volume, and source
 trims and toggles only when exiting normally (including SIGTERM and SIGINT), using
@@ -597,6 +627,14 @@ the launcher adapter (`files/smartamp_ha_device.py`):
 - **AUX** and **USB** are switches under **Configuration**. Each appears on
   amps with the corresponding input and shares its state with the `SYSTEM`
   key on a Stream Deck.
+- **Room noise**, **Voice boost** and **Noise boost** appear on a unit with
+  `smartamp_voice_noise_boost_enabled`; see
+  [speaking up in a noisy room](#speaking-up-in-a-noisy-room). Room noise
+  (diagnostic) is how loud the room reads, in dBFS at the assistant's capture
+  source, and reads unknown until enough of the room has been heard. Voice
+  boost (diagnostic) is the percent of the voice level being added now. Noise
+  boost, under **Configuration**, is the most a loud room may add; `0` reads
+  the room and adds nothing.
 - **Stream Deck brightness** under **Configuration** sets the panel's lit level
   from 5% to 100% on units with `streamdeck_enabled`. Moving the slider switches
   to manual mode. The room's sleep policy still dims or turns off the panel

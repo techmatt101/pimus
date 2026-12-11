@@ -263,6 +263,13 @@ if [ -r "$STATUS_FILE" ] && jq -e 'type == "object"' "$STATUS_FILE" >/dev/null 2
         && pass 'ReSpeaker AEC routing is ready or intentionally idle (cancellation not measured)' \
         || fail 'ReSpeaker AEC reference path is unavailable'
 {% endif %}
+{% if smartamp_voice_noise_boost_enabled %}
+{# The reading itself may well be null (the amp has been playing, or has not
+   yet heard a quarter of its window); the capture behind it must be running. #}
+    jq -e '.room_noise.available == true' "$STATUS_FILE" >/dev/null 2>&1 \
+        && pass "Room noise is being read ($(jq -r '.room_noise.level // "no reading yet"' "$STATUS_FILE") dBFS, adding $(jq -r '.voice_bus.boost // 0' "$STATUS_FILE")% to the voice level)" \
+        || fail 'Room noise is not being read: the audio manager has no capture on the voice source'
+{% endif %}
 {% if smartamp_aux_enabled %}
 {# The aux stream is the inputs app's, and it drops the loopback while the
    manager reports the graph idle, so an idle amp has no aux stream on the bus

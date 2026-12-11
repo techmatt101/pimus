@@ -33,6 +33,20 @@
     "latency_ms": {{ smartamp_loopback_latency_ms | int }},
     "volume_percent": {{ smartamp_voice_startup_volume_percent | int }}
   },
+{# How loud the room is, read from the source the assistant records while the
+     amp itself is silent, and the share of the voice level a loud room adds
+     to the voice bus's bridge. The manager is told a source name and meters
+     it: the capture path is still PipeWire's own configuration, and nothing
+     here names a device or a channel. The quiet and loud levels are the
+     room's own, in dBFS at that source. #}
+  "room_noise": {
+    "enabled": {{ smartamp_voice_noise_boost_enabled | bool | to_json }},
+    "source": {{ (smartamp_voice_capture_name if smartamp_voice_capture_channel is not none else smartamp_voice_input_name) | to_json }},
+    "window_seconds": {{ smartamp_voice_noise_window_seconds | float }},
+    "quiet_db": {{ smartamp_voice_noise_quiet_db | float }},
+    "loud_db": {{ smartamp_voice_noise_loud_db | float }},
+    "boost_percent": {{ smartamp_voice_noise_boost_percent | int }}
+  },
 {# The amplifier's hardware ceiling: written at boot by hifiberry-init.sh, read
      back by the manager on every pass, and moved by set-output-ceiling within
      the floor the manager holds. It is the speaker protection, not a

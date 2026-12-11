@@ -26,6 +26,7 @@ from smartamp_audio.server import ControlServer
 from smartamp_audio.graph import Graph, Node
 from .idle import IdleTracker, playing_clients
 from .modules import ModuleRegistry
+from .room_noise import RoomNoise
 from .schedule import EVENT_DEBOUNCE_SECONDS, ReconcileSchedule
 from .sources import SourceMixer
 from .state import SavedState
@@ -74,6 +75,11 @@ class AudioManager:
         self.echo_reference = EchoReference(
             config.echo_reference, self.graph, self.modules
         )
+        self.room_noise = RoomNoise(config.room_noise, self.selector, saved.noise_boost)
+        # Whether the last pass found a client stream playing. With the
+        # leases, which change between passes, it is what says the amp is
+        # making sound of its own and the room must not be read.
+        self._streams_playing = True
         self.mixer = SourceMixer(saved.sources, config.default_source, self.graph, self.fades)
         # What the last pass found of the reference path; the document
         # reports it between passes, as it does everything a pass settles.
@@ -97,9 +103,12 @@ class AudioManager:
         self.schedule = ReconcileSchedule(config.resync_seconds)
         # Everything the loop must wake for without an event: a fade step, a
         # monitor restart, and the meter starting once its monitor appears or
-        # stopping once its hold lapses. The quiet spell that earns an idle
-        # teardown is a booked pass instead (see reconcile).
-        self._timed = (self.fades, self.graph_events, self.voice_meter)
+        # stopping once its hold lapses, and the room's capture starting once
+        # its source appears. The quiet spell that earns an idle teardown is
+        # a booked pass instead (see reconcile).
+        self._timed = (
+            self.fades, self.graph_events, self.voice_meter, self.room_noise
+        )
         self._last_broadcast = self.state_event()
 
     def stop(self, *_args: object) -> None:
@@ -122,6 +131,7 @@ class AudioManager:
             self.music.muted,
             self.voice_bus.volume,
             self.mixer.requested(),
+            self.room_noise.strength,
         ).save(self.state_path, SavedState.defaults(self.config))
 
     def _run(self) -> int:
@@ -139,6 +149,7 @@ class AudioManager:
             # After the reconcile, so a pass that just published the voice
             # monitor can start metering it without waiting for the next wake.
             self.voice_meter.tick()
+            self.follow_room_noise()
             # A client can move the bus volume independently of the controller.
             self._broadcast_changes()
         return 0
@@ -154,6 +165,7 @@ class AudioManager:
             ("Stopping graph events", self.graph_events.stop),
             ("Closing control socket", self.control.close),
             ("Closing voice meter", self.voice_meter.close),
+            ("Closing room noise capture", self.room_noise.close),
             ("Closing selector", self.selector.close),
         ):
             self._guard(description, close)
@@ -195,6 +207,10 @@ class AudioManager:
         with `event` in front. Each bus section carries its own level, and
         each source its own trim, so a reader never joins two maps by name.
         """
+        # Only a unit that reads the room says anything about it, as only
+        # the sources a unit has are listed. The voice level stays the one
+        # that was set; the boost is what the room is adding to it now.
+        following = self.room_noise.enabled
         return {
             "sink": self.output.name,
             "output_volume": self.ceiling.volume,
@@ -208,7 +224,9 @@ class AudioManager:
                 "enabled": self.config.voice_bus.enabled,
                 **self.voice_bus.status(),
                 "volume": self.voice_bus.volume,
+                **({"boost": self.voice_bus.boost} if following else {}),
             },
+            **({"room_noise": self.room_noise.status()} if following else {}),
             "aec_reference": self.aec_reference,
             "sources": self.mixer.status(),
             "idle": self.idle.idle,
@@ -252,6 +270,36 @@ class AudioManager:
             "Voice volume", lambda: self.voice_bus.set_volume(percent)
         )
 
+    def set_room_noise_boost(self, percent: int) -> None:
+        self.room_noise.strength = percent
+        # A hand on the slider is heard at once, whatever is playing: it is
+        # the room moving the level mid-reply that would be wrong, not this.
+        self._carry_room_noise()
+
+    def follow_room_noise(self) -> None:
+        """Read the room while the amp is silent, and carry what it earns to
+        the voice bus. The boost is left alone while anything plays, so a
+        reply is one level from its first word to its last."""
+        noise = self.room_noise
+        if not noise.enabled:
+            return
+        silent = not (self._streams_playing or self.leases.held)
+        noise.listen(silent)
+        noise.tick()
+        if silent:
+            self._carry_room_noise()
+
+    def _carry_room_noise(self) -> None:
+        noise = self.room_noise
+        boost = noise.boost
+        if boost == self.voice_bus.boost:
+            return
+        LOG.info(
+            "The room reads %s dBFS; adding %s%% to the voice level",
+            noise.level, boost,
+        )
+        self._apply_or_retry("Voice boost", lambda: self.voice_bus.set_boost(boost))
+
     def set_music_volume(self, percent: float) -> None:
         self.music.set_volume(percent)
         self._apply_or_retry("Music volume", self._apply_music_volume)
@@ -286,6 +334,7 @@ class AudioManager:
         # seen: the DAC opens behind the mute, and before anything is linked.
         self.ceiling.gate(sink is not None)
         was_idle = self.idle.idle
+        self._note_room_noise()
         idle = self.idle.update(self._audio_active())
         if (was_idle and not idle) or self.output.appeared:
             # Said before the rebuild rather than after it: the inputs app
@@ -384,13 +433,30 @@ class AudioManager:
         silence, however busy the computer behind it: it must not keep the
         bridges up.
         """
-        if self.leases.held:
-            return True
+        return self.leases.held or self._clients_playing()
+
+    def _clients_playing(self) -> bool:
         owned = {str(self.modules.id_of(role)) for role in self.modules.roles()}
         audible = [
             stream for stream in self.graph.sink_inputs if not self.mixer.silenced(stream)
         ]
         return playing_clients(audible, owned)
+
+    def _note_room_noise(self) -> None:
+        noise = self.room_noise
+        if not noise.enabled:
+            return
+        # Asked apart from the leases, which are read afresh on every wake: a
+        # duck let go between passes must not make the music it was dipping
+        # look like silence. The streams are only as this pass listed them,
+        # which is why a block is held back before it counts.
+        self._streams_playing = self._clients_playing()
+        # The sources are listed only while there is no capture to keep: a
+        # running one says for itself that its source is there.
+        if not noise.running:
+            noise.set_present(
+                self.graph.source_named(noise.config.source) is not None
+            )
 
     def notice_voice_activity(self) -> None:
         self.idle.touch()

@@ -48,6 +48,7 @@ class SavedStateTests(ManagerTestCase):
             "music_volume": 12,
             "music_muted": True,
             "voice_volume": 18,
+            "noise_boost": 0,
             "sources": {
                 "aux": {"trim": 45, "enabled": False},
                 "sendspin": {"trim": 100},
@@ -56,6 +57,7 @@ class SavedStateTests(ManagerTestCase):
                 "music_volume": 30,
                 "music_muted": False,
                 "voice_volume": 25,
+                "noise_boost": 0,
                 "sources": {
                     "aux": {"trim": 80, "enabled": True},
                     "sendspin": {"trim": 100},

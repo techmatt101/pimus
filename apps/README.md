@@ -109,7 +109,10 @@ either: the voice capture source is PipeWire configuration Ansible deploys
 gain held on each source's streams, `buses/` owns playback sinks and bridge
 gains (the music level and its mute in `buses/music_level.py`, the voice level
 on the voice bus itself), `echo_reference.py` owns the far-end reference
-loopback, and `output.py` owns the hardware sink's unity gain and rebuild mute
+loopback, `room_noise.py` reads how loud the room is from the assistant's
+capture source while the amp is silent and says what that adds to the voice
+level (`pcm.py` is the block-to-decibels arithmetic it shares with the voice
+meter), and `output.py` owns the hardware sink's unity gain and rebuild mute
 and the card's hardware ceiling. `control/` is the socket's vocabulary:
 `commands.py` validates and applies each command, `leases.py` holds the duck
 and meter requests against the connection that asked; the transport is the

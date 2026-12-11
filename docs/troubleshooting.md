@@ -337,6 +337,33 @@ speech-to-text sits between the two. The pipeline debug view (Settings → Voice
 assistants → ⋮ → Debug) times each stage. Setting the silence to `0` disables
 local endpointing entirely and restores the old behaviour.
 
+## The assistant is too loud, or too quiet, in a noisy room
+
+On a unit with `smartamp_voice_noise_boost_enabled` the voice level is the one
+that was set plus whatever the room is earning. Read the three entities on the
+amp's Home Assistant device page, or `room_noise` and `voice_bus.boost` in
+`/run/user/*/smartamp-audio-status.json`:
+
+- **Room noise reads unknown.** The amp has not heard a quarter of its window
+  with nothing playing. It reads only while the amp is silent, so an amp that
+  has played since it started has no reading yet, and neither does one with an
+  input that never stops. `smartamp-doctor` fails if the capture itself is not
+  running.
+- **Voice boost is at the full strength in a quiet room, or never moves in a
+  loud one.** The unit's `smartamp_voice_noise_quiet_db` and `_loud_db` do not
+  fit the room; the shared defaults are guesses. Read the Room noise history
+  for a quiet spell and a noisy one and set the pair in its `host_vars`
+  ([how](configuration.md#speaking-up-in-a-noisy-room)).
+- **It did not get louder although the room did.** Music was playing. The
+  reading stops while the amp makes any sound, and the boost stays where it
+  was until the amp is next silent for a few seconds.
+- **It is right, but too much or too little.** Move **Noise boost**; `0` turns
+  the effect off without turning the reading off. Write the value you settle
+  on to the unit's `host_vars`, or the next reboot puts the old one back.
+
+`journalctl -u smartamp-audio-manager | grep 'The room reads'` lists every
+change of boost with the reading that earned it.
+
 ## Music does not duck or restore
 
 Check the `music_bus` section in `/run/user/*/smartamp-audio-status.json`. `available` confirms that the music

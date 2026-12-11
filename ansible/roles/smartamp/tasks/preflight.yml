@@ -328,6 +328,48 @@
       The music bus requires a PipeWire-safe sink name, a duck volume from 0 to
       100 percent, and a non-negative fade time.
 
+# The room's level is read from the source the assistant records and added
+# to the voice bus, so without the assistant there is neither. It is only a
+# level on an array whose output has a fixed gain: one that levels its own
+# output reads the same room ten decibels apart from one take to the next,
+# and the boost would follow the array's mood rather than the room.
+- name: Require the voice assistant for the room-noise voice boost
+  ansible.builtin.assert:
+    that: voice_assistant_enabled | bool
+    fail_msg: >-
+      smartamp_voice_noise_boost_enabled is on but voice_assistant_enabled is
+      off: there is no voice level to raise and no capture source to read the
+      room from. Take smartamp_voice_noise_boost_enabled out of this unit's
+      host_vars.
+  when: smartamp_voice_noise_boost_enabled | bool
+
+- name: Require a fixed-gain capture for the room-noise voice boost
+  ansible.builtin.assert:
+    that: smartamp_respeaker_caps.fixed_gain_capture | bool
+    fail_msg: >-
+      smartamp_voice_noise_boost_enabled is on but the
+      {{ smartamp_respeaker_caps.label }} levels its own output, so how loud it
+      reads says nothing steady about the room. Take
+      smartamp_voice_noise_boost_enabled out of this unit's host_vars.
+  when: smartamp_voice_noise_boost_enabled | bool
+
+- name: Validate the room-noise voice boost settings
+  ansible.builtin.assert:
+    that:
+      - (smartamp_voice_noise_boost_percent | int) >= 0
+      - (smartamp_voice_noise_boost_percent | int) <= 100
+      - (smartamp_voice_noise_quiet_db | float) >= -120
+      - (smartamp_voice_noise_loud_db | float) <= 0
+      - (smartamp_voice_noise_quiet_db | float) < (smartamp_voice_noise_loud_db | float)
+      - (smartamp_voice_noise_window_seconds | float) >= 5
+      - (smartamp_voice_noise_window_seconds | float) <= 600
+    fail_msg: >-
+      The room-noise voice boost requires smartamp_voice_noise_boost_percent
+      from 0 to 100, smartamp_voice_noise_quiet_db below
+      smartamp_voice_noise_loud_db with both between -120 and 0 dBFS, and
+      smartamp_voice_noise_window_seconds from 5 to 600.
+  when: smartamp_voice_noise_boost_enabled | bool
+
 # Invalid regular expressions otherwise leave the audio manager restarting in
 # a loop. Compile every hardware matcher before any configuration is changed.
 - name: Validate PipeWire device matching expressions

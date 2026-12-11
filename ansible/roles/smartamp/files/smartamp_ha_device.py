@@ -7,6 +7,8 @@ same page, beside the microphone and wake-word settings, without a broker or a
 second device:
 
 - the music and voice levels, and switches for the configured local inputs;
+- on a unit whose assistant speaks up in a noisy room, how loud the room
+  reads, what that is adding to the voice level, and how much it may add;
 - the state of each Smart Amp service and how often it has restarted;
 - whether the audio output is active or has been released as idle, and on a
   unit with a deck whether its panel is lit, dimmed or asleep, so the history
@@ -46,16 +48,18 @@ from aioesphomeapi.api_pb2 import (  # type: ignore[attr-defined]  # pylint: dis
     ListEntitiesButtonResponse,
     ListEntitiesNumberResponse,
     ListEntitiesRequest,
+    ListEntitiesSensorResponse,
     ListEntitiesSwitchResponse,
     ListEntitiesTextSensorResponse,
     NumberCommandRequest,
     NumberStateResponse,
+    SensorStateResponse,
     SubscribeHomeAssistantStatesRequest,
     SwitchCommandRequest,
     SwitchStateResponse,
     TextSensorStateResponse,
 )
-from aioesphomeapi.model import EntityCategory, NumberMode
+from aioesphomeapi.model import EntityCategory, NumberMode, SensorStateClass
 from google.protobuf import message
 
 from linux_voice_assistant.entity import ESPHomeEntity
@@ -141,6 +145,42 @@ class TextSensor(DeviceEntity):
                 key=self.key,
                 name=self.name,
                 icon=self.icon,
+                entity_category=self.category,
+            )
+        elif isinstance(msg, SubscribeHomeAssistantStatesRequest):
+            yield self._state()
+
+
+class Sensor(DeviceEntity):
+    """A number that is read and never set, kept as a measurement so Home
+    Assistant draws its history as a graph."""
+
+    def __init__(self, key: int, object_id: str, name: str, icon: str, unit: str) -> None:
+        super().__init__(key, object_id, name, icon, EntityCategory.DIAGNOSTIC)
+        self._unit = unit
+        self._value: float | None = None
+
+    def set(self, value: float | None) -> None:
+        if value == self._value:
+            return
+        self._value = value
+        self.send(self._state())
+
+    def _state(self) -> SensorStateResponse:
+        if self._value is None:
+            return SensorStateResponse(key=self.key, missing_state=True)
+        return SensorStateResponse(key=self.key, state=self._value)
+
+    def handle_message(self, msg: message.Message) -> Iterable[message.Message]:
+        if isinstance(msg, ListEntitiesRequest):
+            yield ListEntitiesSensorResponse(
+                object_id=self.object_id,
+                key=self.key,
+                name=self.name,
+                icon=self.icon,
+                unit_of_measurement=self._unit,
+                accuracy_decimals=0,
+                state_class=SensorStateClass.MEASUREMENT,
                 entity_category=self.category,
             )
         elif isinstance(msg, SubscribeHomeAssistantStatesRequest):
@@ -286,11 +326,15 @@ class AudioLink:
         levels: dict[str, Slider],
         inputs: dict[str, Switch],
         audio_output: TextSensor,
+        readings: dict[tuple[str, str], Sensor | Slider],
     ) -> None:
         self._path = path
         self._levels = levels
         self._inputs = inputs
         self._audio_output = audio_output
+        # Entities that show one number of the state as it stands, each keyed
+        # by the section and the field it is read from.
+        self._readings = readings
         self._outbox: queue.Queue[dict[str, Any]] = queue.Queue()
         self._socket: socket.socket | None = None
 
@@ -300,6 +344,9 @@ class AudioLink:
 
     def set_volume(self, bus: str, percent: float) -> None:
         self._outbox.put({"command": f"set-{bus}-volume", "percent": max(0.0, min(100.0, percent))})
+
+    def set_noise_boost(self, percent: float) -> None:
+        self._outbox.put({"command": "set-room-noise-boost", "percent": max(0.0, min(100.0, percent))})
 
     def set_source_enabled(self, name: str, enabled: bool) -> None:
         self._outbox.put({"command": "set-source-state", "name": name, "state": "on" if enabled else "off"})
@@ -356,6 +403,8 @@ class AudioLink:
             source = sources.get(name) if isinstance(sources, dict) else None
             enabled = source.get("enabled") if isinstance(source, dict) else None
             switch.set(enabled if isinstance(enabled, bool) else None)
+        for (section, field), entity in self._readings.items():
+            entity.set(state_number(state, section, field))
         self._audio_output.set(describe_audio_output(state))
 
 
@@ -391,6 +440,16 @@ def bus_volume(bus: Any) -> int | None:
     if type(volume) not in (int, float) or not 0 <= volume <= 100:
         return None
     return round(volume)
+
+
+def state_number(state: dict[str, Any], section: str, field: str) -> int | None:
+    """One number of a state event, or None where the manager gives none: a
+    room it has not heard enough of yet reads null."""
+    values = state.get(section)
+    value = values.get(field) if isinstance(values, dict) else None
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return None
+    return round(value)
 
 
 def parse_service_states(output: str) -> dict[str, dict[str, str]]:
@@ -620,8 +679,28 @@ class Device:
                     category=EntityCategory.CONFIG,
                 )
         self.entities.extend(inputs.values())
+
+        # Only on a unit whose audio manager reads the room. The reading is
+        # in dBFS at the assistant's capture source, not a sound pressure
+        # level, so it carries no device class; its history is what the
+        # unit's quiet and loud levels in inventory are chosen from.
+        readings: dict[tuple[str, str], Sensor | Slider] = {}
+        if os.environ.get("SMARTAMP_ROOM_NOISE") == "true":
+            readings[("room_noise", "level")] = Sensor(
+                next(keys), "room_noise", "Room noise", "mdi:waveform", "dBFS",
+            )
+            readings[("voice_bus", "boost")] = Sensor(
+                next(keys), "voice_boost", "Voice boost", "mdi:account-voice", "%",
+            )
+            readings[("room_noise", "strength")] = Slider(
+                next(keys), "noise_boost", "Noise boost", "mdi:tune-vertical",
+                lambda percent: self._audio.set_noise_boost(percent),
+                category=EntityCategory.CONFIG,
+            )
+        self.entities.extend(readings.values())
         self._audio = AudioLink(
             os.environ["SMARTAMP_AUDIO_SOCKET"], {"music": music_level, "voice": voice_level}, inputs, audio_output,
+            readings,
         )
         self._sampler = Sampler(services, firmware)
 
