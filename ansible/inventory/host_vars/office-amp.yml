@@ -79,6 +79,12 @@ smartamp_wifi_off_at_boot: true
 usb_audio_gadget_enabled: true
 usb_audio_product: "Office Amp USB"
 
+# The desk computer's Pimus Remote companion fills the deck's REMOTE page over
+# the same cable: the gadget adds a USB serial function beside the sound card,
+# so no token and no network listener are needed.
+remote_tiles_enabled: true
+remote_tiles_transport: usb
+
 # Cut the rails on halt, for the ~0W floor the deep-sleep automation wants.
 # WAKE_ON_GPIO has to stay off to get it: the Pi 4B bootloader ignores
 # POWER_OFF_ON_HALT whenever that key is set, because watching GPIO3 means

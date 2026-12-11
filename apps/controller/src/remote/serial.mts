@@ -40,6 +40,10 @@ export class RemoteSerial implements RemoteTileFeed {
         this.#connect()
     }
 
+    connected(): boolean {
+        return this.#session.connected()
+    }
+
     tile(slot: number): RemoteTileFace | undefined {
         return this.#session.tile(slot)
     }
@@ -69,7 +73,8 @@ export class RemoteSerial implements RemoteTileFeed {
     }
 
     #connect(): void {
-        execFile('/usr/bin/stty', ['-F', DEVICE, 'raw', '-echo', '-hupcl', 'clocal', '115200'], {timeout: 2000}, (error) => {
+        // The gadget's tty keeps 9600 whatever is asked; naming a speed makes stty fail its read-back.
+        execFile('/usr/bin/stty', ['-F', DEVICE, 'raw', '-echo', '-hupcl', 'clocal'], {timeout: 2000}, (error) => {
             try {
                 if (error) throw error
                 this.#fd = openSync(DEVICE, constants.O_RDWR | constants.O_NOCTTY | constants.O_NONBLOCK)

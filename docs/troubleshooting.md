@@ -706,6 +706,26 @@ macOS labels a USB audio device with its AudioStreaming interface string, and th
 hardcodes that one to "Playback Inactive" — it is not among the strings configfs exposes, so `usb_audio_product`
 cannot reach it. Cosmetic only; Windows and Linux name the device from the product string and show it correctly.
 
+## Pimus Remote does not connect over USB
+
+The `REMOTE` key on `HOME` stays greyed out with a line through its icon until
+a companion says hello. Over USB the companion opens a serial port the amp's
+gadget adds beside its sound card, so check both ends:
+
+```sh
+ls /dev/cu.usbmodem*                     # on the Mac: no port, no gadget serial
+ssh office-amp 'ls /sys/kernel/config/usb_gadget/*/functions/'   # want acm.usb0
+ssh office-amp 'journalctl -u smartamp-controller -b | grep remote-usb'
+```
+
+No `acm.usb0` means the unit's `host_vars` lacks `remote_tiles_enabled: true`
+with `remote_tiles_transport: usb`; set both and provision that unit, which
+reboots it to rebuild the gadget. `USB serial unavailable: … stty … unable to
+perform all requested operations` was a controller that asked the gadget's tty
+for a baud rate: it keeps 9600 whatever is set, so stty failed its read-back
+and the controller never opened the port (office-amp, December 2026). The
+controller no longer names a speed.
+
 ## USB audio plays but sounds like an old radio
 
 Loud static with the music faintly underneath means the sample format, not the route: the dwc2 gadget controller

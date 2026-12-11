@@ -90,7 +90,8 @@ blank when only one of `house.speakers` and the room's `player` is listed,
 since that one is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
-blank otherwise. The `HOME ▸` key opens a folder for the desk and the house
+blank otherwise. While no companion or client is connected the key is greyed
+out with a line through its icon, and pressing it does nothing. The `HOME ▸` key opens a folder for the desk and the house
 around it — the desk presets, the PC, the cameras — and is where more of the
 same belong; in code its page is `HOUSE`, since `HOME` is the top page. Its
 bottom row is `house.cameras`, one key each (see [the strip](#the-strip--stripbinding)). `POWER` and `TRIM` are folders inside `SYSTEM`; each back key

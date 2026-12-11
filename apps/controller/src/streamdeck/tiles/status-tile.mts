@@ -15,6 +15,8 @@ export interface TileStatus {
     level?: number
     /** Replaces the folder's colour, for a state that has one of its own. */
     color?: string
+    /** Greys the key out and strikes through its icon; a press does nothing. */
+    unavailable?: boolean
 }
 
 export interface StatusTileConfig {
@@ -33,6 +35,8 @@ const ICON_COLORS = {off: '#78909c', plain: '#eceff1', active: '#ffffff'} as con
 const HEADLINE_COLORS = {off: '#b0bec5', plain: '#ffffff', active: '#ffffff'} as const
 const DETAIL_COLOR = 'rgba(255,255,255,0.78)'
 const EMPTY_SHADE = 'rgba(0,0,0,0.66)'
+const UNAVAILABLE_BACKGROUND = '#131a1d'
+const UNAVAILABLE_COLOR = '#546e7a'
 
 const ROW_Y = 30
 const ICON_SIZE = 40
@@ -55,6 +59,7 @@ export class StatusTile implements Tile {
     }
 
     press(): void {
+        if (this.#config.status?.().unavailable) return
         if (this.#config.page) this.#host?.openPage(this.#config.page)
     }
 
@@ -72,7 +77,12 @@ export class StatusTile implements Tile {
 
     draw(surface: Surface): void {
         const {label} = this.#config
-        const {headline, detail, tone = 'plain', icon = this.#config.icon, level, color = this.#config.color} = this.#config.status?.() ?? {}
+        const status = this.#config.status?.() ?? {}
+        if (status.unavailable) {
+            drawUnavailable(surface, status.icon ?? this.#config.icon, label)
+            return
+        }
+        const {headline, detail, tone = 'plain', icon = this.#config.icon, level, color = this.#config.color} = status
         const middle = surface.width / 2
 
         drawBackground(surface, color)
@@ -112,6 +122,28 @@ export class StatusTile implements Tile {
         surface.ctx.fillStyle = EMPTY_SHADE
         surface.ctx.fillRect(0, 0, surface.width, Math.round(CAPTION_TOP * (1 - filled)))
     }
+}
+
+function drawUnavailable(surface: Surface, icon: IconName, label: string): void {
+    const {ctx} = surface
+    const x = surface.width / 2
+    const y = CAPTION_TOP / 2
+    const size = 54
+    const reach = size * 0.5
+    drawBackground(surface, UNAVAILABLE_BACKGROUND)
+    drawIcon(surface, icon, {x, y, size, color: UNAVAILABLE_COLOR})
+    ctx.save()
+    ctx.lineCap = 'round'
+    for (const [color, width] of [[UNAVAILABLE_BACKGROUND, 10], [UNAVAILABLE_COLOR, 4]] as const) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = width
+        ctx.beginPath()
+        ctx.moveTo(x - reach, y - reach)
+        ctx.lineTo(x + reach, y + reach)
+        ctx.stroke()
+    }
+    ctx.restore()
+    drawCaption(surface, label, UNAVAILABLE_COLOR)
 }
 
 function shortened(value: string, width: number): string {

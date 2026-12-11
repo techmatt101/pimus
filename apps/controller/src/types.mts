@@ -184,6 +184,8 @@ export interface RemoteTileFace {
 }
 
 export interface RemoteTileFeed {
+    connected(): boolean
+
     tile(slot: number): RemoteTileFace | undefined
 
     press(slot: number): void

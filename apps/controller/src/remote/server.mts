@@ -28,6 +28,7 @@ export class RemoteTileServer implements RemoteTileFeed {
     readonly #onChange: () => void
     readonly #logger: Logger
     readonly #tiles = new Map<number, { face: RemoteTileFace; owner: WebSocket }>()
+    readonly #clients = new Set<WebSocket>()
     #server: WebSocketServer | null = null
 
     constructor(options: RemoteTileServerOptions) {
@@ -51,6 +52,10 @@ export class RemoteTileServer implements RemoteTileFeed {
     get port(): number {
         const address = this.#server?.address()
         return typeof address === 'object' && address ? address.port : this.#options.port
+    }
+
+    connected(): boolean {
+        return this.#clients.size > 0
     }
 
     tile(slot: number): RemoteTileFace | undefined {
@@ -83,6 +88,8 @@ export class RemoteTileServer implements RemoteTileFeed {
                 welcomed = true
                 clearTimeout(deadline)
                 this.#logger.info('remote-tile client connected')
+                this.#clients.add(socket)
+                this.#onChange()
                 socket.send(JSON.stringify({type: 'welcome', slots: LAN_SLOT_COUNT}))
                 return
             }
@@ -93,7 +100,9 @@ export class RemoteTileServer implements RemoteTileFeed {
             clearTimeout(deadline)
             if (!welcomed) return
             this.#logger.info('remote-tile client disconnected')
+            this.#clients.delete(socket)
             this.#dropOwnedBy(socket)
+            this.#onChange()
         })
         socket.on('error', () => {
         })
@@ -143,14 +152,9 @@ export class RemoteTileServer implements RemoteTileFeed {
     }
 
     #dropOwnedBy(socket: WebSocket): void {
-        let dropped = false
         for (const [slot, entry] of this.#tiles) {
-            if (entry.owner === socket) {
-                this.#tiles.delete(slot)
-                dropped = true
-            }
+            if (entry.owner === socket) this.#tiles.delete(slot)
         }
-        if (dropped) this.#onChange()
     }
 }
 

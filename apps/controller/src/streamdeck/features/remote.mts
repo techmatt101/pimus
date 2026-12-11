@@ -9,7 +9,11 @@ import {type Feature, folder, row} from './feature.mjs'
 export function remoteTiles({ha, remote}: Pick<ControllerServices, 'ha' | 'remote'>): Feature | null {
     if (!remote) return null
     return {
-        key: folder(ha, 'REMOTE', {icon: 'computer', color: '#283593'}),
+        key: folder(ha, 'REMOTE', {
+            icon: 'computer',
+            color: '#283593',
+            status: () => ({unavailable: !remote.connected()}),
+        }),
         pages: [{
             name: 'REMOTE',
             retainOnStandby: true,

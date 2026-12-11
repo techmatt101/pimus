@@ -50,6 +50,10 @@ export class PlaygroundCompanion implements RemoteTileFeed {
         })
     }
 
+    connected(): boolean {
+        return this.#feed()?.connected() ?? false
+    }
+
     tile(slot: number): RemoteTileFace | undefined {
         return this.#feed()?.tile(slot)
     }

@@ -233,3 +233,27 @@ test('a slow strip press shows loading until the tile’s strip arrives', {timeo
     assert.equal(session.stripLoading(), undefined)
     assert.equal(session.strip(), undefined)
 })
+
+test('the REMOTE key opens its page only while a companion is connected', () => {
+    const {session, send, hello, events} = connect()
+    const opened: string[] = []
+    let changes = 0
+    events.on('change', () => changes++)
+    const key = remoteTiles({ha: createOfflineHomeAssistant(), remote: session})?.key
+    assert.ok(key)
+    key.mount?.({invalidate() {}, openPage: (name) => opened.push(name)})
+
+    key.press()
+    assert.deepEqual(opened, [])
+    send(hello, 0)
+    assert.ok(session.connected())
+    assert.equal(changes, 1)
+    key.press()
+    assert.deepEqual(opened, ['REMOTE'])
+
+    session.expire(USB_REMOTE_TIMEOUT_MS)
+    assert.equal(session.connected(), false)
+    assert.equal(changes, 2)
+    key.press()
+    assert.deepEqual(opened, ['REMOTE'])
+})

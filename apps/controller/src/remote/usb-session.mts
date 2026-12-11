@@ -59,6 +59,10 @@ export class UsbRemoteSession implements RemoteTileFeed {
         this.#options = options
     }
 
+    connected(): boolean {
+        return this.#lastPing !== null
+    }
+
     tile(slot: number): RemoteTileFace | undefined {
         return this.#tiles[slot]
     }
@@ -122,6 +126,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
     }
 
     reset(): void {
+        const wasConnected = this.#lastPing !== null
         this.#generation++
         this.#lastPing = null
         this.#revision = 0
@@ -132,6 +137,8 @@ export class UsbRemoteSession implements RemoteTileFeed {
             this.#tiles = []
             this.#dials = []
             this.#strip = undefined
+            this.#options.onChange()
+        } else if (wasConnected) {
             this.#options.onChange()
         }
     }
@@ -153,6 +160,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             this.#lastPing = now
             if (message.slots === REMOTE_SLOT_COUNT) this.#slotCount = REMOTE_SLOT_COUNT
             this.#options.send({type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount, dials: REMOTE_DIAL_COUNT, strip: true})
+            this.#options.onChange()
             return
         }
         if (this.#lastPing === null) return
