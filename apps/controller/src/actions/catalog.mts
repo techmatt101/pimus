@@ -139,6 +139,14 @@ export const HA_ACTIONS = {
     },
     activate: ({ha, entity, data}) => ha.call(entityDomain(entity), 'turn_on', entity, data),
     press: ({ha, entity}) => ha.call(entityDomain(entity), 'press', entity),
+    fan_speed: ({ha, entity, data}) => {
+        const percentage = Number(data?.percentage ?? 0)
+        if (percentage > 0) ha.call('fan', 'set_percentage', entity, {percentage})
+        else ha.call('fan', 'turn_off', entity)
+        predict(ha, entity, percentage > 0 ? {state: 'on', attributes: {percentage}} : {state: 'off', attributes: {percentage: 0}})
+    },
+    // The blinds take a while to travel, so the key waits for where they report rather than predicting it.
+    cover_position: ({ha, entity, data}) => ha.call('cover', 'set_cover_position', entity, {position: Number(data?.position ?? 0)}),
     climate_mode: ({ha, entity}) => {
         const mode = nextClimateMode(ha, entity)
         if (mode === undefined) return

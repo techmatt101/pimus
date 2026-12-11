@@ -57,6 +57,7 @@ const ICONS = {
     home: 'Home01Icon',
     // Room devices
     fan: 'Fan01Icon',
+    blinds: 'BlindsIcon',
     computer: 'ComputerIcon',
     bulb: 'BulbIcon',
     thermometer: 'TemperatureIcon',

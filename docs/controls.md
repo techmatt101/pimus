@@ -54,8 +54,14 @@ back.
 HOME     [ Voice   ][ Music ▸  ][ Calendar ][ Remote ▸ ]
          [ Timer ▸ ][ Office ▸ ][ Home ▸   ][ System ▸ ]
 
-OFFICE   [ ← ][ Lights ▸ ][ Climate ▸ ][ Fan ]
-         [ PC ][ Sit ][ Stand ][ Blinds ]
+OFFICE   [ ← ][ Lights ▸ ][ Climate ▸ ][ Fan ▸ ]
+         [ PC ][ Desk ▸ ][ Blinds ▸ ][ ]
+DESK     [ ← ][ ][ ][ ]
+         [ Sit ][ Stand ][ ][ ]
+FAN      [ ← ][ Speed 1 ][ Speed 2 ][ Speed 3 ]
+         [ Speed 4 ][ Speed 5 ][ Off ][ ]
+BLINDS   [ ← ][ ][ ][ ]
+         [ 0% ][ 50% ][ 100% ][ ]
 LIGHTS   [ ← ][ ][ ][ ]
          [ Day ][ Tron ][ ][ ]
 CLIMATE  [ ← ][ Room ][ ][ ]
@@ -81,27 +87,31 @@ gets a blank key in that position, so a key never moves between units: no
 `lights` or `scenes` blanks LIGHTS, no `radiator` blanks CLIMATE,
 no `satellite` blanks TIMER, no `house.calendar` blanks CALENDAR, and no
 `house.cameras` blanks the HOME folder key. The OFFICE key is blank when the
-room has none of LIGHTS, CLIMATE, `desk`, `pc`, `fan`, and `blinds`. Inside
-a folder the same holds per key and per dial: a room with a fan and no blinds
-has a blank where BLINDS would be and no BLINDS dial. CLIMATE's `MODE` sits
+room has none of LIGHTS, CLIMATE, `desk`, `pc`, `fan`, and `blinds`; no
+`desk`, `fan`, or `blinds` blanks DESK, FAN, or BLINDS. Inside a folder the
+same holds per key and per dial: a room with lights and no scenes has a blank
+bottom row in LIGHTS. CLIMATE's `MODE` sits
 directly above the dial that turns the same radiator, and steps the
 radiator to its next mode (off, auto, heat) exactly as pressing the HEAT dial
 does, with a dot per mode the thermostat offers and the current one lit.
-OFFICE's `FAN` toggles the fan, whose speed is the third dial, and its
-`BLINDS` opens or closes the blinds, whose position is the second. LIGHTS puts
-its scene presets along the bottom row. Each of these keys draws on, off, and
-unknown. SYSTEM is always there, and MUSIC whenever there is a player: PLAY ON is
+DESK, FAN, and BLINDS work alike: each is a folder of presets and nothing
+else, with no dials, and the preset the device is at is lit. DESK has the
+desk's stored heights (`SIT`, `STAND`). FAN has its five speeds, 20% apart
+(the fan's own step), and `OFF`. BLINDS has `0%` (closed), `50%`, and `100%`
+(open), each drawn with the blinds at that height; a preset within 5% of where
+the blinds report counts as there. LIGHTS puts its scene presets along the
+bottom row. Each of these keys draws on, off, and unknown. SYSTEM is always there, and MUSIC whenever there is a player: PLAY ON is
 blank when only one of `house.speakers` and the room's `player` is listed,
 since that one is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
 blank otherwise. While no companion or client is connected the key is greyed
 out with a line through its icon, and pressing it does nothing. `OFFICE`
-gathers the room's own devices: the LIGHTS and CLIMATE folders, the desk
-presets, the PC, and the fan. The `HOME ▸` key opens the `HOUSE` page, whose
+gathers the room's own devices: the LIGHTS, CLIMATE, FAN, DESK, and BLINDS
+folders, and the PC. The `HOME ▸` key opens the `HOUSE` page, whose
 bottom row is `house.cameras`, one key each (see [the
 strip](#the-strip--stripbinding)); in code its page is `HOUSE`, since `HOME` is
-the top page. `LIGHTS` and `CLIMATE` open from `OFFICE`, and `POWER` and `TRIM`
+the top page. `LIGHTS`, `CLIMATE`, `FAN`, `DESK`, and `BLINDS` open from `OFFICE`, and `POWER` and `TRIM`
 from `SYSTEM`. Back returns to the parent folder.
 MUSIC's bottom row is the first four of Music Assistant's favourite playlists,
 by name, each key captioned with its playlist's name; star a playlist in Music
@@ -149,7 +159,6 @@ only when nothing is, so the knob can still start playback:
 |---|---|---|---|
 | `TIMER` | the length of a new timer / start it | the running timer's time remaining, its bar draining (blank with no timer) / — | — |
 | `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | — |
-| `OFFICE` | — | blinds position / open or close | fan speed in its 20% steps / fan on and off |
 | `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | — | — |
 | `MUSIC` | media: skip / play or pause (on the now-playing face while a track shows) | — | — |
 | `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | the voice level | the amp ceiling, 70–100% |
@@ -181,6 +190,9 @@ there is a level, and takes the colour of the thing itself where it has one.
 | `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
 | `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
 | `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped; the track's cover in place of all of it while there is one (below) |
+| `DESK` | the desk's height, `115 cm` | the preset it rests at, `Stand`; `Moving` while it travels | none; solid amber while it travels |
+| `FAN` | the speed, `3`, or `OFF` | `Speed 3 of 5` | lit while running, dark when off |
+| `BLINDS` | how far open, `50%` | — | lit while open, dark when closed; its icon the blinds open, half, or closed |
 | `HOUSE` (the `HOME ▸` key) | — | — | just its icon |
 | `REMOTE` | — | — | just its icon, for now |
 | `SYSTEM` | — | — | just its icon: the brightness is the folder's first dial, and a muted microphone is on `VOICE` beside it |
@@ -198,8 +210,8 @@ the desk, and BLINDS. Each one is an icon drawn in that device's colour, with
 a soft glow, while it is on (the light in its own colour, the fan cyan, the PC
 indigo, the desk blue while raised above its lowest preset), grey while off,
 and faded while Home Assistant cannot say. BLINDS is the one that does not
-glow: its icon is the blinds open (rolled up) or closed (slats to the sill),
-always in the same light grey. CLIMATE's
+glow: its icon is the blinds open (rolled up), half down, or closed (slats to
+the sill), always in the same light grey. CLIMATE's
 place shows the room temperature instead, coloured by how warm the room is
 and glowing while the radiator is heating. A device the room lacks leaves its
 place empty. While the desk travels, its icon and the whole key turn amber, as
@@ -310,7 +322,8 @@ central dispatcher:
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `SummaryTile`      | A folder key that shows each of its children at a glance: up to six glances, three to a row, each an icon (or a short text, like CLIMATE's temperature) drawn in its own colour while on, grey while off, and faded while unknown. The feature supplies the glances; the key watches every entity they read. The `OFFICE` key. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
-| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, OFFICE's `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (open or closed blinds as its icon, how far open as the bar) are three of them. A key whose icon itself shows the state takes an `{on, off}` pair of icons. |
+| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE` and OFFICE's `PC` are two of them; `PC` is captioned just `PC`, and its icon glows (`glow`) while the PC is on. |
+| `PresetTile`       | One setting of a device: an icon, the setting as a reading (`60%`), and its name. A press sends the device there; the key is lit while the device reports it, and draws unknown while it cannot say. FAN's speeds and BLINDS' positions. |
 | `DeskPresetTile`   | One stored desk height (`SIT`, `STAND`): the height it moves to, lit while the desk rests there. A press sends the desk there; while it is travelling the key turns amber, captioned `STOP`, and any press stops it. |
 | `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is; with no timer, just the timer icon. It carries the folder arrow, because a press opens the `TIMER` folder — except while the timer is ringing, when the key turns red with a warm glow, reads `STOP`, and a press silences it. |
 
@@ -603,6 +616,8 @@ in the layout.
 | `toggle`          | Flip an entity on or off: a light, fan, switch, cover, or helper. |
 | `activate`        | Activate a scene or run a script, which have no matching "off".   |
 | `press`           | Press a button entity: a desk preset, a wake-on-LAN button.       |
+| `fan_speed`       | Set a fan to a percentage, or turn it off at 0.                    |
+| `cover_position`  | Move a cover to a position, 0 closed to 100 open.                  |
 | `climate_mode`    | Step a thermostat to the next mode it offers: off, auto, heat.    |
 | `play_media`      | Play a media id on a media player, such as a saved playlist.      |
 | `media_play_pause`| Play or pause a media player, from the state it reports.          |

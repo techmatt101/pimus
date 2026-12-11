@@ -828,9 +828,9 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
   | `lights` | LIGHTS' brightness and temperature dials, and its key's reading |
   | `scenes` | LIGHTS' keys: `[{label, entity, color}]`, `color` optional |
   | `radiator` | CLIMATE's reading, MODE key, and HEAT dial |
-  | `fan` | OFFICE's FAN key and dial |
-  | `blinds` | OFFICE's BLINDS key and dial |
-  | `desk` | OFFICE's SIT and STAND keys: `{height, status, stop, presets: [{label, button, height}]}` |
+  | `fan` | OFFICE's FAN folder: speeds 1–5 and off |
+  | `blinds` | OFFICE's BLINDS folder: 0%, 50%, and 100% |
+  | `desk` | OFFICE's DESK folder, its SIT and STAND keys: `{height, status, stop, presets: [{label, button, height}]}` |
   | `pc` | OFFICE's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
   | `satellite` | The TIMER key, which starts timers on that `assist_satellite` |
   | `player` | This amp's own Music Assistant player: PLAY ON's `THIS AMP` |

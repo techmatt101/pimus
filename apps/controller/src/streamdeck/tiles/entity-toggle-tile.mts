@@ -19,9 +19,11 @@ import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 export interface EntityToggleTileConfig {
     label: string
     entity: string
-    icon: IconName | {on: IconName, off: IconName}
+    icon: IconName
     onColor?: string
     offColor?: string
+    /** The colour the icon glows while the entity is on. */
+    glow?: string
 
     /** Clockwise turns at `phase` milliseconds in, while the entity is on. */
     spin?(entity: HomeAssistantEntity | undefined, phase: number): number
@@ -48,6 +50,8 @@ const UNKNOWN_COLOR = '#1a1a1a'
 const UNKNOWN_ICON = '#424242'
 
 const ICON_SIZE = 54
+const ICON_GLOW = 18
+const GLOW_PASSES = 3
 const LEVEL_Y = 78
 const LEVEL_WIDTH = 64
 const LEVEL_HEIGHT = 5
@@ -88,10 +92,9 @@ export class EntityToggleTile implements Tile {
     }
 
     draw(surface: Surface, deltaTime: number): void {
-        const {label, icon, onColor = '#1b5e20', offColor = '#12281a'} = this.#config
+        const {label, icon: iconName, onColor = '#1b5e20', offColor = '#12281a'} = this.#config
         const entity = this.#ha.entity(this.#entity)
         const on = isEntityOn(entity)
-        const iconName = typeof icon === 'string' ? icon : on ? icon.on : icon.off
         this.#phase += deltaTime
         const spin = on ? this.#config.spin?.(entity, this.#phase) ?? 0 : 0
         const x = surface.width / 2
@@ -107,13 +110,15 @@ export class EntityToggleTile implements Tile {
         if (on) {
             surface.fill(radialGradient(surface, x, FACE_CENTER, 58, withAlpha('#ffffff', 0.16), withAlpha('#ffffff', 0)))
         }
-        drawIcon(surface, iconName, {
-            x,
-            y: FACE_CENTER,
-            size: ICON_SIZE,
-            color: on ? '#ffffff' : '#607d8b',
-            rotate: spin,
-        })
+        const icon = {x, y: FACE_CENTER, size: ICON_SIZE, color: on ? '#ffffff' : '#607d8b', rotate: spin}
+        if (on && this.#config.glow) {
+            surface.ctx.save()
+            surface.ctx.shadowColor = this.#config.glow
+            surface.ctx.shadowBlur = ICON_GLOW
+            for (let pass = 0; pass < GLOW_PASSES; pass += 1) drawIcon(surface, iconName, icon)
+            surface.ctx.restore()
+        }
+        drawIcon(surface, iconName, icon)
 
         const level = this.#config.level?.(entity)
         if (level !== undefined) {
