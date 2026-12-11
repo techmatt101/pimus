@@ -286,6 +286,16 @@ INPUTS_STATUS_FILE=/run/user/{{ smartamp_uid }}/smartamp-audio-inputs-status.jso
 jq -e '.inputs.usb.node | type == "string" and length > 0' "$INPUTS_STATUS_FILE" >/dev/null 2>&1 \
     && pass 'USB gadget capture node is present' \
     || fail 'Audio inputs status or the USB gadget capture node is missing'
+{# Cosmetic, so a warning: the stock module names the device "Playback
+   Inactive" on macOS. It is loaded after a kernel upgrade the copied sources
+   no longer match, or before the reboot that follows a fresh build. #}
+UAC2_MODULE="/lib/modules/$(uname -r)/updates/smartamp/usb_f_uac2.ko"
+if [ -f "$UAC2_MODULE" ] \
+    && [ "$(cat /sys/module/usb_f_uac2/srcversion 2>/dev/null)" = "$(/usr/sbin/modinfo -F srcversion "$UAC2_MODULE" 2>/dev/null)" ]; then
+    pass 'USB gadget runs the renamed UAC2 module'
+else
+    warn 'USB gadget runs the stock UAC2 module: macOS names it "Playback Inactive" (provision, or see troubleshooting)'
+fi
 {% endif %}
 {% if smartamp_hifiberry_caps.aux_input | bool %}
 jq -e '.inputs.aux.node | type == "string" and length > 0' "$INPUTS_STATUS_FILE" >/dev/null 2>&1 \

@@ -138,6 +138,19 @@
       failed_when: false
       when: not (usb_audio_gadget_enabled | bool)
 
+    # The renamed UAC2 module is taken out of every kernel it was built for
+    # before the build that put it there is removed with the rest.
+    - name: Remove the renamed UAC2 module when the gadget is disabled
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ smartamp_app_dir }}/uac2-names/build.py"
+          - remove
+        removes: "{{ smartamp_app_dir }}/uac2-names/build.py"
+      register: smartamp_uac2_names_removed
+      changed_when: (smartamp_uac2_names_removed.stdout | from_json).changed
+      when: not (usb_audio_gadget_enabled | bool)
+
     # Without this, dwc2/libcomposite would still load at every boot and a stale
     # unit and script would remain, contradicting the reversible-flag rule.
     - name: Remove USB audio gadget artifacts when disabled
@@ -148,6 +161,7 @@
         - /etc/modules-load.d/smartamp-usb-gadget.conf
         - /etc/systemd/system/smartamp-usb-audio-gadget.service
         - "{{ smartamp_app_dir }}/usb-audio-gadget.sh"
+        - "{{ smartamp_app_dir }}/uac2-names"
       notify: Reload systemd
       when: not (usb_audio_gadget_enabled | bool)
 

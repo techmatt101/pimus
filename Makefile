@@ -117,7 +117,7 @@ test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks 
 	@# The self-test is checked against its own venv (numpy for the tuning
 	@# analysis) and the Pi's Python 3.13, which numpy 2's stubs need.
 	pnpm exec pyright --project tools/e2e
-	python3 -m compileall -q ansible/roles/smartamp/files/smartamp_lva.py ansible/roles/smartamp/files/smartamp_ha_device.py ansible/roles/smartamp/files/smartamp_deck_firmware.py ansible/roles/smartamp/files/smartamp_lite_control.py
+	python3 -m compileall -q ansible/roles/smartamp/files/smartamp_lva.py ansible/roles/smartamp/files/smartamp_ha_device.py ansible/roles/smartamp/files/smartamp_deck_firmware.py ansible/roles/smartamp/files/smartamp_lite_control.py ansible/roles/smartamp/files/uac2-names/build.py
 	python3 -m unittest discover -s apps/audio-manager/test
 	python3 -m unittest discover -s apps/audio-inputs/test
 	$(E2E_PYTHON) -m unittest discover -s tools/e2e/test

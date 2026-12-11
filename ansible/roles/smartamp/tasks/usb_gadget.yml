@@ -61,3 +61,69 @@
   notify:
     - Reload systemd
     - Reboot Smart Amp
+
+# The kernel's UAC2 function hardcodes the names of its AudioStreaming
+# interfaces, and macOS labels the device with them ("Playback Inactive").
+# uac2-names/build.py rebuilds that one module from the Raspberry Pi kernel's
+# own sources with those names taken from the gadget's function_name, and
+# installs it in the running kernel's updates/ directory, which modprobe
+# prefers. It builds only for a kernel whose stock module hashes to the copied
+# sources, so a kernel the copy no longer matches keeps the stock module and
+# the stock names; the doctor warns when that happens.
+#
+# The headers come from the meta-package that follows the kernel flavour
+# (rpi-v8, rpi-2712), so they keep up with kernel upgrades; the compiler is
+# already in the base packages.
+- name: Install kernel headers for the UAC2 module build
+  ansible.builtin.apt:
+    name: "linux-headers-{{ ansible_facts['kernel'] | regex_replace('^.*-(rpi-[^-]+)$', '\\1') }}"
+    state: present
+
+- name: Create the UAC2 module build directories
+  ansible.builtin.file:
+    path: "{{ smartamp_app_dir }}/uac2-names/upstream"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the UAC2 module build
+  ansible.builtin.copy:
+    src: "uac2-names/{{ item }}"
+    dest: "{{ smartamp_app_dir }}/uac2-names/{{ item }}"
+    owner: root
+    group: root
+    mode: "{{ '0755' if item == 'build.py' else '0644' }}"
+  loop:
+    - build.py
+    - names.patch
+    - Kbuild
+    - upstream/f_uac2.c
+    - upstream/u_audio.h
+    - upstream/uac_common.h
+    - upstream/u_uac2.h
+
+# The gadget only takes the module when its configfs function is created,
+# which happens cold at boot, so a new module needs the reboot.
+- name: Build the UAC2 module for the running kernel
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - "{{ smartamp_app_dir }}/uac2-names/build.py"
+      - install
+      - "{{ ansible_facts['kernel'] }}"
+  register: smartamp_uac2_names
+  changed_when: (smartamp_uac2_names.stdout | from_json).changed
+  notify: Reboot Smart Amp
+
+- name: Report a kernel the UAC2 sources do not match
+  ansible.builtin.debug:
+    msg: >-
+      The UAC2 gadget keeps the stock module on {{ ansible_facts['kernel'] }}:
+      its srcversion {{ (smartamp_uac2_names.stdout | from_json).stock }} is not
+      the copied sources' {{ (smartamp_uac2_names.stdout | from_json).sources }}.
+      See "macOS names the USB device Playback Inactive" in docs/troubleshooting.md.
+  # A check run skips the build and so has nothing to report.
+  when:
+    - smartamp_uac2_names.stdout is defined
+    - (smartamp_uac2_names.stdout | from_json).state == 'mismatch'

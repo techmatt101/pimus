@@ -820,6 +820,15 @@ and someone in the room to have placed it.
 - Only a board with a bootloader EEPROM has the halt/wake power flags. A Pi Zero
   2 W is a BCM2710 and boots from the card, so its key list is empty, `eeprom.yml`
   is skipped whole, and preflight names any power flag left on.
+- The UAC2 gadget runs a patched build of the kernel's `usb_f_uac2`
+  (`roles/smartamp/files/uac2-names/`), so that macOS names the device after
+  the product rather than "Playback Inactive". Its `upstream/` copy shares
+  structures with the in-tree `u_audio` through its headers, so `build.py`
+  installs it only when those sources hash to the stock module's
+  `srcversion`, and otherwise leaves the stock module to load. Do not relax
+  that check, pin a kernel to keep the module, or move the build into DKMS (a
+  failed build in a kernel upgrade's hook can fail the upgrade); refresh
+  `upstream/` as `docs/troubleshooting.md` describes.
 - Device discovery must use stable properties or USB IDs, not ALSA card numbers
   that change with enumeration order.
 - On the DAC2 ADC Pro, opening the capture side makes the kernel reconfigure

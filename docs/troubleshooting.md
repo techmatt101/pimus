@@ -702,9 +702,42 @@ powers the Pi through GPIO.
 
 ## macOS names the USB device "Playback Inactive"
 
-macOS labels a USB audio device with its AudioStreaming interface string, and the kernel's UAC2 gadget driver
-hardcodes that one to "Playback Inactive" — it is not among the strings configfs exposes, so `usb_audio_product`
-cannot reach it. Cosmetic only; Windows and Linux name the device from the product string and show it correctly.
+macOS labels a USB audio device with the string of its AudioStreaming interface's first alternate setting, and the
+kernel's UAC2 gadget function hardcodes that one to "Playback Inactive" (and "Playback Active", "Capture Inactive",
+"Capture Active" for the others). Configfs exposes every other string the function has, which is why
+`usb_audio_product` reaches the rest; mainline was still hardcoding these four at 7.4, after a 2024 proposal to make
+them configurable was turned down for not scaling to more alternate settings. Windows and Linux name the device from
+the product string and were never affected.
+
+Provisioning works around it with a patched build of that one module (`roles/smartamp/files/uac2-names/`): the stock
+`f_uac2.c` and its three local headers, copied from the Raspberry Pi kernel tree, plus `names.patch`, which gives all
+four strings the function's `function_name` (the product name). `build.py` compiles it against the running kernel's
+headers and installs it as `/lib/modules/<kernel>/updates/smartamp/usb_f_uac2.ko`, which modprobe prefers over the
+stock module; the gadget picks it up at the next boot. Checked on office-amp (6.18.34+rpt-rpi-v8, December 2026):
+the Mac lists "Office Amp USB".
+
+The copy is only safe on the kernel it came from, because its headers describe structures the in-tree `u_audio` module
+owns. So `build.py` builds only when the copied sources hash to the stock module's `srcversion` — the hash modpost
+records of a module's source and the headers beside it — and on any other kernel it removes its module, and the stock
+one (with the stock names) loads again. Symbol versioning would not catch the difference: an out-of-tree module
+records the in-tree exporter's CRCs, whatever its own copy of the headers says. `smartamp-doctor` warns while the stock
+module is loaded.
+
+After a kernel upgrade that changed these files, refresh the copy. The kernel package's changelog names the Raspberry
+Pi commit it was built from:
+
+```sh
+ssh office-amp 'zcat /usr/share/doc/linux-image-$(uname -r)/changelog.Debian.gz | grep -m1 "Linux commit"'
+cd ansible/roles/smartamp/files/uac2-names
+for f in f_uac2.c u_audio.h uac_common.h u_uac2.h; do
+  curl -fsSL "https://raw.githubusercontent.com/raspberrypi/linux/<commit>/drivers/usb/gadget/function/$f" -o "upstream/$f"
+done
+python3 build.py srcversion upstream/f_uac2.c upstream/u_audio.h upstream/uac_common.h upstream/u_uac2.h
+ssh office-amp '/usr/sbin/modinfo -F srcversion /lib/modules/$(uname -r)/kernel/drivers/usb/gadget/function/usb_f_uac2.ko.xz'
+```
+
+The two hashes must agree. Check that `names.patch` still applies (`patch --dry-run -p5 -d upstream -i names.patch`)
+and provision the unit; a changed module reboots it.
 
 ## Pimus Remote does not connect over USB
 

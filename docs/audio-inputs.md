@@ -87,7 +87,11 @@ manager's source list instead.
 
 The root `smartamp-usb-audio-gadget` service creates the UAC2 peripheral at
 boot; `smartamp-audio-inputs` runs as the normal audio user and uses
-`pw-loopback` from the already-installed `pipewire-bin` package.
+`pw-loopback` from the already-installed `pipewire-bin` package. The UAC2
+function itself is a patched build of the kernel's module, so that macOS shows
+the product name rather than "Playback Inactive"; it is built at provisioning
+only for a kernel whose sources it matches (see that heading in
+`troubleshooting.md`).
 
 An enumerated host does not imply a running capture clock. The gadget's
 capture only ticks while the computer holds its playback stream open, and a
