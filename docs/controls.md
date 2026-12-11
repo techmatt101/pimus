@@ -196,8 +196,10 @@ key is a `MusicTile`, wrapping the plain folder face.
 children laid out as the page is: LIGHTS, CLIMATE, and FAN on top, then PC,
 the desk, and BLINDS. Each one is an icon drawn in that device's colour, with
 a soft glow, while it is on (the light in its own colour, the fan cyan, the PC
-indigo, the blinds blue while open, the desk blue while raised above its lowest
-preset), grey while off, and faded while Home Assistant cannot say. CLIMATE's
+indigo, the desk blue while raised above its lowest preset), grey while off,
+and faded while Home Assistant cannot say. BLINDS is the one that does not
+glow: its icon is the blinds open (rolled up) or closed (slats to the sill),
+always in the same light grey. CLIMATE's
 place shows the room temperature instead, coloured by how warm the room is
 and glowing while the radiator is heating. A device the room lacks leaves its
 place empty. While the desk travels, its icon and the whole key turn amber, as
@@ -308,7 +310,7 @@ central dispatcher:
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `SummaryTile`      | A folder key that shows each of its children at a glance: up to six glances, three to a row, each an icon (or a short text, like CLIMATE's temperature) drawn in its own colour while on, grey while off, and faded while unknown. The feature supplies the glances; the key watches every entity they read. The `OFFICE` key. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
-| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, OFFICE's `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
+| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, OFFICE's `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (open or closed blinds as its icon, how far open as the bar) are three of them. A key whose icon itself shows the state takes an `{on, off}` pair of icons. |
 | `DeskPresetTile`   | One stored desk height (`SIT`, `STAND`): the height it moves to, lit while the desk rests there. A press sends the desk there; while it is travelling the key turns amber, captioned `STOP`, and any press stops it. |
 | `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is; with no timer, just the timer icon. It carries the folder arrow, because a press opens the `TIMER` folder — except while the timer is ringing, when the key turns red with a warm glow, reads `STOP`, and a press silences it. |
 

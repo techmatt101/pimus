@@ -51,7 +51,10 @@ export function office(
                 toggle(fan, 'fan', '#26c6da'),
                 toggle(pc?.tracker, 'computer', '#7c8cff'),
                 desk ? () => deskGlance(ha, desk) : null,
-                toggle(blinds, 'blinds', '#29b6f6'),
+                blinds ? () => {
+                    const open = isEntityOn(ha.entity(blinds))
+                    return {icon: open ? 'blindsOpen' : 'blindsClosed', on: open, steady: true}
+                } : null,
             ],
             background: () => (desk && deskMoving(ha, desk) ? DESK_MOVING_COLOR : undefined),
         }),
@@ -86,7 +89,7 @@ export function office(
                     blinds ? new EntityToggleTile(ha, {
                         label: 'Blinds',
                         entity: blinds,
-                        icon: 'blinds',
+                        icon: {on: 'blindsOpen', off: 'blindsClosed'},
                         onColor: '#1e4d6b',
                         offColor: '#14222c',
                         level: (entity) => fraction(numericAttribute(entity, 'current_position'), 100),

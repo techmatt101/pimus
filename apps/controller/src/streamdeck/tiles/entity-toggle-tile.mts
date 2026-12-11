@@ -19,7 +19,7 @@ import type {HomeAssistantEntity, HomeAssistantService} from '../../types.mjs'
 export interface EntityToggleTileConfig {
     label: string
     entity: string
-    icon: IconName
+    icon: IconName | {on: IconName, off: IconName}
     onColor?: string
     offColor?: string
 
@@ -88,9 +88,10 @@ export class EntityToggleTile implements Tile {
     }
 
     draw(surface: Surface, deltaTime: number): void {
-        const {label, icon: iconName, onColor = '#1b5e20', offColor = '#12281a'} = this.#config
+        const {label, icon, onColor = '#1b5e20', offColor = '#12281a'} = this.#config
         const entity = this.#ha.entity(this.#entity)
         const on = isEntityOn(entity)
+        const iconName = typeof icon === 'string' ? icon : on ? icon.on : icon.off
         this.#phase += deltaTime
         const spin = on ? this.#config.spin?.(entity, this.#phase) ?? 0 : 0
         const x = surface.width / 2

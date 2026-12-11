@@ -9,6 +9,8 @@ export interface Glance {
     on: boolean | undefined
     tint?: string
     text?: string
+    /** Drawn alike on and off, for an icon that already shows which. */
+    steady?: boolean
 }
 
 export interface SummaryTileConfig {
@@ -28,6 +30,7 @@ const ICON_SIZE = 30
 const TEXT_SIZES = [22, 20, 18, 16]
 const DEFAULT_TINT = '#b3e5fc'
 const OFF_COLOR = '#78909c'
+const STEADY_COLOR = '#cfd8dc'
 const OFF_OPACITY = 0.75
 const UNKNOWN_OPACITY = 0.35
 const LIT_LIGHTEN = 0.1
@@ -76,7 +79,14 @@ export class SummaryTile implements Tile {
     }
 }
 
-function drawGlance(surface: Surface, {icon, on, tint = DEFAULT_TINT, text}: Glance, x: number, y: number, width: number, height: number): void {
+function drawGlance(surface: Surface, glance: Glance, x: number, y: number, width: number, height: number): void {
+    const {icon, on, steady} = glance
+    if (steady) {
+        const opacity = on === undefined ? UNKNOWN_OPACITY : 1
+        drawIcon(surface, icon, {x: x + width / 2, y: y + height / 2, size: ICON_SIZE, color: STEADY_COLOR, opacity})
+        return
+    }
+    const {tint = DEFAULT_TINT, text} = glance
     const {ctx} = surface
     const lit = lighten(tint, LIT_LIGHTEN)
     const color = on ? lit : text !== undefined && on === false ? lighten(tint, 0.45) : OFF_COLOR

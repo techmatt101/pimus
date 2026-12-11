@@ -480,7 +480,9 @@ and reusable host capabilities in `libs/remote-plugin` and the companion.
   controller dependency, so the Pi keeps receiving none. Never hand-edit the
   generated module; add a line to `tools/generate-icons.mjs` and regenerate.
   Icon artwork strokes in `currentColor`, so a tile tints per state rather than
-  getting its own glyph.
+  getting its own glyph. The few the free set lacks (the open and closed
+  blinds) are drawn in its 24-unit, 1.5-stroke style in that script's `DRAWN`
+  map, never in the generated module.
 - Text is drawn in the font bundled at `apps/controller/assets/`, registered
   explicitly at startup. Pi OS Lite has almost no fonts, so never rely on a
   system face; `make build` copies `assets/` into `dist/` and Ansible deploys it
