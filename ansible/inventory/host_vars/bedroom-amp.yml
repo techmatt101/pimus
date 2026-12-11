@@ -37,6 +37,15 @@ voice_assistant_name: "Bedroom Amp Voice"
 smartamp_zram_percent: 100
 
 # The Home Assistant WebSocket client exists for deck keys, and there are none
-# here, so this unit carries no HOME_ASSISTANT_TOKEN and needs no secrets file.
-# Assist still reaches Home Assistant: the voice satellite connects on its own.
+# here, so this unit carries no HOME_ASSISTANT_TOKEN. Assist still reaches Home
+# Assistant: the voice satellite connects on its own.
 home_assistant_url: ""
+
+# A 7.3" Inky Impression on a stacking extender above the Amp100, showing what
+# TRMNL HA posts to it; its secrets file carries EPAPER_TOKEN for that. The
+# panel reads BUSY on GPIO17, which the Amp100 drives as its amplifier's reset,
+# so header pin 11 is cut between the extender and the panel and the panel's
+# pin 11 jumpered to pin 37, GPIO26 (docs/hardware.md).
+epaper_board: inky_impression_7_3_spectra6
+epaper_pins:
+  busy: 26

@@ -888,6 +888,40 @@ part — the clock panel — once stayed blank until the minute turned or the vo
 everything in full five seconds after the deck opens (`SETTLE_REPAINT_MILLISECONDS` in `streamdeck/renderer.mts`); a
 part of the deck still blank after that is lost later, not at start.
 
+## The e-paper panel does not change
+
+Start with `sudo smartamp-doctor`, whose **E-paper panel** section says whether
+SPI is up, when the panel last refreshed, and the last error. Then read
+`journalctl -u smartamp-epaper -b`:
+
+- **`Busy: (line 17, GPIO17) currently claimed`.** The panel's BUSY line is
+  still where the Amp100's reset is. `epaper_pins` has not been set, or the
+  unit was provisioned before it was. Move the wire as
+  [hardware](hardware.md#sharing-the-header-with-an-amp100) describes, set
+  `epaper_pins: {busy: 26}`, and provision. Preflight refuses an Amp100 unit
+  that has not done so.
+- **`Chip Select: (line 8, GPIO8) currently claimed by spi0 CS0`.** The SPI
+  block (`# BEGIN SMART AMP EPAPER` in `/boot/firmware/config.txt`, with
+  `dtoverlay=spi0-0cs`) is missing or has not been booted into. Provisioning
+  reboots once after writing it; reboot by hand if that was interrupted.
+- **A refresh takes minutes (`last_duration_seconds` in the doctor), or the
+  journal warns `Busy Wait: Timed out after 40.00s`.** The driver is not
+  seeing BUSY on the line it was given. A line that is already high at the
+  start of a wait it takes to mean "no BUSY wired", and sits out the whole 40
+  s timeout, several times per refresh. A line that never goes high times out
+  with that warning. Check the jumper with a meter: the panel's pin 11 should
+  reach the Pi's pin 37 (GPIO26).
+- **The amp drops out or clicks while the panel refreshes.** The panel's pin
+  11 still reaches the Pi's pin 11, so BUSY is pulling the amplifier's reset
+  down. Cut it on the extender; this is a wire no software can see.
+- **Nothing in the journal at all.** No picture is arriving. In Home Assistant
+  look for TRMNL HA's "screen not delivered" notification: a `401` is a
+  token mismatch with `EPAPER_TOKEN`, and a `400` names the size the panel
+  wants. If there is no notification, the add-on cannot reach the amp: use its
+  IP address, not `bedroom-amp.local` (see [e-paper](epaper.md#example-schedule)).
+  TRMNL HA does not resend an unchanged picture for four hours, so press
+  **Send Now** to test.
+
 ## An amp is missing from Music Assistant after a boot
 
 Sendspin and the voice assistant each read the Pi's address once, as they

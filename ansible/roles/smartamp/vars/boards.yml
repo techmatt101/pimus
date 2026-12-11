@@ -156,6 +156,11 @@ smartamp_hifiberry_boards:
     # can drive. The DAC2 ADC Pro is a DAC: the AAmp60 bolted to it is a plain
     # analogue amplifier the Pi has no control over.
     amplifier_mute: false
+    # The header lines the board holds for itself (BCM numbers): anything else
+    # on the header must keep off them, which preflight checks for an e-paper
+    # panel. The I2S pins only; its codecs share the I2C bus on 2 and 3 by
+    # address, which a second device on that bus may do as well.
+    gpio_claims: [18, 19, 20, 21]
   amp100:
     label: "HiFiBerry Amp100"
     overlay: hifiberry-amp100
@@ -167,6 +172,11 @@ smartamp_hifiberry_boards:
     # 1.2W off its idle draw at the wall. Turned on by hifiberry_auto_mute in
     # inventory.
     amplifier_mute: true
+    # I2S on 18-21, the mute line on 4, and the power stage's reset on 17,
+    # which the kernel driver (hifiberry_dacplus) claims as an output at boot.
+    # 17 is also where Pimoroni's Inky Impression reads its panel's BUSY line,
+    # so a panel stacked on this board has that line moved (docs/hardware.md).
+    gpio_claims: [4, 17, 18, 19, 20, 21]
 
 # The third axis: which ReSpeaker microphone array is plugged in, named by
 # respeaker_board in inventory and published by preflight.yml as
@@ -247,3 +257,28 @@ smartamp_respeaker_boards:
     # measured for this. Its level says nothing steady about the room, so
     # preflight refuses smartamp_voice_noise_boost_enabled here.
     fixed_gain_capture: false
+
+# The fourth axis, and the only optional one: an e-paper panel on the GPIO
+# header, named by epaper_board in inventory (empty for none) and published by
+# preflight.yml as smartamp_epaper_caps. It cannot be detected in a way that
+# helps: the panel's EEPROM says which one it is, but Pimoroni's inky.auto()
+# that reads it takes no pin overrides, and the pins are the point. The daemon
+# (apps/epaper) builds the row's driver with the row's pins, after the unit's
+# epaper_pins have been laid over them.
+smartamp_epaper_boards:
+  inky_impression_7_3_spectra6:
+    label: "Pimoroni Inky Impression 7.3\" (2025 Edition, Spectra 6)"
+    # Pimoroni's driver for the E Ink Spectra 6 panel, EEPROM variant 22 or
+    # 26. The original 7-colour ACeP 7.3" (variant 20) is inky.inky_ac073tc1a
+    # and would be a row of its own.
+    driver: inky.inky_e673
+    resolution: [800, 480]
+    # BCM lines, as the board wires them. SPI0's MOSI and SCLK (10, 11) are
+    # the bus itself; CS is driven by the driver as a plain GPIO, which is why
+    # the boot configuration releases it from SPI0 (spi0-0cs).
+    pins: {cs: 8, dc: 22, reset: 27, busy: 17}
+    # Four buttons, pulled up and read by nothing yet; kept clear all the same.
+    buttons: [5, 6, 16, 24]
+    # TRMNL HA's palette for this panel's six inks, for the schedule that
+    # feeds it (docs/epaper.md). Not color-7a, which adds the ACeP's orange.
+    trmnl_palette: color-6a

@@ -1,0 +1,17 @@
+{# The panel's row from vars/boards.yml with the unit's rewired lines laid over
+     its pins (preflight.yml), and the webhook's settings. The token is not
+     here: the unit loads EPAPER_TOKEN from the secrets file. #}
+{
+  "driver": {{ smartamp_epaper_caps.driver | to_json }},
+  "resolution": [{{ smartamp_epaper_caps.resolution[0] | int }}, {{ smartamp_epaper_caps.resolution[1] | int }}],
+  "pins": {
+    "cs": {{ smartamp_epaper_pins.cs | int }},
+    "dc": {{ smartamp_epaper_pins.dc | int }},
+    "reset": {{ smartamp_epaper_pins.reset | int }},
+    "busy": {{ smartamp_epaper_pins.busy | int }}
+  },
+  "port": {{ epaper_port | int }},
+  "min_refresh_seconds": {{ epaper_min_refresh_seconds | float }},
+  "saturation": {{ epaper_saturation | float }},
+  "rotation": {{ epaper_rotation | int }}
+}

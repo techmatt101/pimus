@@ -1,0 +1,133 @@
+---
+# An e-paper panel on the GPIO header and the webhook that feeds it
+# (apps/epaper, docs/epaper.md). Named "epaper" because display.yml is the HDMI
+# driver's. Everything here is undone in main.yml when epaper_board is empty.
+
+# SPI0 for the panel's controller, with its chip select left as a plain GPIO:
+# Pimoroni's driver toggles CS itself on line 8 and refuses to start while the
+# SPI driver holds it ("Chip Select ... currently claimed by spi0 CS0"). No I2C:
+# the panel's EEPROM is only read by inky.auto(), which this does not use.
+# Boot configuration, so a change needs the reboot it notifies.
+- name: Enable SPI for the e-paper panel
+  ansible.builtin.blockinfile:
+    path: /boot/firmware/config.txt
+    marker: "# {mark} SMART AMP EPAPER"
+    block: |
+      dtparam=spi=on
+      dtoverlay=spi0-0cs
+  notify: Reboot Smart Amp
+
+- name: Install the e-paper driver's dependencies
+  ansible.builtin.apt:
+    name:
+      # Creates the panel's virtual environment, which sees these system
+      # packages so nothing below is compiled on the Pi.
+      - python3-venv
+      # Ansible's pip module imports packaging on the target to evaluate the
+      # "==" pins below (Trixie no longer carries it by default).
+      - python3-packaging
+      # Pillow decodes the posted PNG and the driver quantises it to the inks.
+      - python3-pil
+      # The driver's palette arithmetic.
+      - python3-numpy
+      # The SPI bus to the panel's controller.
+      - python3-spidev
+      # The driver imports it for the EEPROM reader even when it is not used.
+      - python3-smbus2
+      # libgpiod v2's bindings, which the driver drives DC, RESET, CS and BUSY
+      # through; the PyPI package would build its C library on a Zero.
+      - python3-libgpiod
+    state: present
+
+# The GPIO character device and spidev are granted to these groups by Raspberry
+# Pi OS's own udev rules; the service account joins them only while a panel is
+# configured, and main.yml takes it out again when one is not.
+- name: Let the service account reach GPIO and SPI
+  ansible.builtin.user:
+    name: "{{ smartamp_service_user }}"
+    groups: gpio,spi
+    append: true
+  notify: Restart e-paper
+
+# Read straight from the environment first, as sendspin.yml does: the pip
+# module takes several seconds on a Zero even when it has nothing to do.
+- name: Read the installed e-paper driver versions
+  ansible.builtin.command:
+    argv:
+      - "{{ smartamp_app_dir }}/epaper-venv/bin/python"
+      - -c
+      - import importlib.metadata as m; print(m.version("inky"), m.version("gpiodevice"))
+  register: smartamp_epaper_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Without dependencies: every one of them is an apt package above, and pip
+# resolving them itself would fetch gpiod's sources and build them here.
+- name: Install the pinned e-paper driver
+  ansible.builtin.pip:
+    name:
+      - "inky=={{ epaper_inky_version }}"
+      - "gpiodevice=={{ epaper_gpiodevice_version }}"
+    extra_args: --no-deps
+    virtualenv: "{{ smartamp_app_dir }}/epaper-venv"
+    virtualenv_command: python3 -m venv --system-site-packages
+  notify: Restart e-paper
+  when: >-
+    smartamp_epaper_installed.rc != 0
+    or smartamp_epaper_installed.stdout | trim
+       != (epaper_inky_version ~ ' ' ~ epaper_gpiodevice_version)
+
+# --no-deps means nothing checked that the apt packages satisfy the driver, so
+# import it here: a missing module fails the provision by name rather than
+# leaving the unit restarting.
+- name: Check the e-paper driver imports
+  ansible.builtin.command:
+    argv:
+      - "{{ smartamp_app_dir }}/epaper-venv/bin/python"
+      - -c
+      - "import importlib, PIL.Image; importlib.import_module('{{ smartamp_epaper_caps.driver }}')"
+  changed_when: false
+  check_mode: false
+
+- name: Install the e-paper app
+  ansible.builtin.include_tasks: python_package.yml
+  vars:
+    python_package_source: "{{ smartamp_source_dir }}/epaper/src/epaper"
+    python_package_dir: "{{ smartamp_app_dir }}/epaper/epaper"
+    python_package_handlers: [Restart e-paper]
+    python_package_entrypoint: __main__.py
+
+- name: Configure the e-paper app
+  ansible.builtin.template:
+    src: epaper.json.j2
+    dest: "{{ smartamp_config_dir }}/epaper.json"
+    owner: root
+    group: "{{ smartamp_service_user }}"
+    mode: "0644"
+  notify: Restart e-paper
+
+# The same tightening controller.yml gives the file, for a unit that runs no
+# controller: systemd reads it as root, so the account needs no access.
+- name: Secure the secrets file the webhook's token is in
+  ansible.builtin.file:
+    path: "{{ smartamp_secrets_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install the e-paper service
+  ansible.builtin.template:
+    src: smartamp-epaper.service.j2
+    dest: /etc/systemd/system/smartamp-epaper.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart e-paper
+
+- name: Enable the e-paper service
+  ansible.builtin.systemd_service:
+    name: smartamp-epaper.service
+    enabled: true

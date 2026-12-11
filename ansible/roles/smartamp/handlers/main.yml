@@ -109,6 +109,12 @@
     state: restarted
   when: sendspin_enabled | bool
 
+- name: Restart e-paper
+  ansible.builtin.systemd_service:
+    name: smartamp-epaper.service
+    state: restarted
+  when: smartamp_epaper_enabled | bool
+
 - name: Restart controller
   ansible.builtin.systemd_service:
     name: smartamp-controller.service

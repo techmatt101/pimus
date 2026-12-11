@@ -142,3 +142,20 @@ shut until the aux capture is running, and the manager's broadcasts as its
 cue to look. It is deployed only on
 a unit with an input. The separate root gadget setup service still creates the
 UAC2 peripheral at boot. See [audio inputs](../docs/audio-inputs.md).
+
+## `epaper`
+
+The Python daemon in `epaper/src/epaper/` shows the pictures Home Assistant's
+TRMNL HA add-on posts to it on an e-paper panel. It renders nothing.
+`server.py` is the webhook, a stdlib `ThreadingHTTPServer`: `POST /display`
+with a bearer token and a PNG of the panel's size, and `GET /health`.
+`png.py` reads the size from the PNG header, so a wrong picture is refused
+before anything decodes it. `refresher.py` is the policy: a single slot where
+the newest picture wins, identical pictures dropped, and a minimum gap between
+refreshes, with one worker thread and a status file the doctor reads.
+`panel.py` is the only module that touches Pimoroni's `inky` or Pillow, both
+imported by name at run time behind a `Panel` protocol. That keeps the type
+check and the tests free of both. It is deployed only on a unit with an
+`epaper_board`, into a virtual environment that sees apt's packages. It imports
+`smartamp_audio.status` for its status file and nothing else from `libs/`.
+See [e-paper](../docs/epaper.md).

@@ -13,6 +13,7 @@ settings named here are explained in [configuration](configuration.md).
 | ReSpeaker XVF3800 USB 4-mic array | Wake word, far-field voice, echo cancellation, LED ring — see [XVF3800](xvf3800.md) | [Seeed](https://www.seeedstudio.com/ReSpeaker-XVF3800-USB-Mic-Array-p-6488.html) |
 | …or a ReSpeaker Lite | Two-microphone array, echo cancellation, no ring — see [ReSpeaker Lite](respeaker-lite.md) | [Seeed](https://www.seeedstudio.com/ReSpeaker-Lite-p-5928.html) |
 | Elgato Stream Deck+ *(optional)* | Keys, dials, and a touch strip | [Elgato](https://www.elgato.com/us/en/p/stream-deck-plus-black) |
+| Pimoroni Inky Impression 7.3" *(optional)* | A 6-colour e-paper panel Home Assistant posts pictures to — see [E-paper panel](#e-paper-panel) | [Pimoroni](https://shop.pimoroni.com/products/inky-impression) |
 | Passive speakers | The point of the whole thing | anywhere |
 | DC supply for the amplifier | Feeds the Pi through the GPIO header too | see [Power](#power) |
 | Self-powered USB hub | Required on a Pi Zero 2 W, useful anywhere | anywhere |
@@ -162,6 +163,94 @@ so the computer and the amplifier would otherwise feed the rail against each
 other. A Pi 5's PMIC arbitrates instead. A Pi Zero 2 W cannot do this at all, and
 provisioning refuses the flag.
 
+## E-paper panel
+
+`epaper_board` in a unit's `host_vars` names a panel on the GPIO header, and
+is empty for none. The panel shows what Home Assistant's TRMNL HA add-on posts
+to it; [e-paper](epaper.md) covers the webhook and the add-on. bedroom-amp
+carries one above its Amp100, on a stacking header extender.
+
+| `epaper_board` | Panel |
+| --- | --- |
+| `inky_impression_7_3_spectra6` | Pimoroni Inky Impression 7.3" 2025 Edition (PIM773) |
+
+| | Inky Impression 7.3" 2025 Edition |
+| --- | --- |
+| Panel | E Ink Spectra 6, 800x480, 127 PPI |
+| Inks | black, white, red, green, blue, yellow |
+| Active area / board | 160 x 96 mm / 174.2 x 123.2 mm |
+| Full refresh | ~28 s; 20–35 s in practice, the driver waits up to 40 s |
+| Power | Only while refreshing; the picture stays with the power off |
+| Interface | SPI0 at 10 MHz, plus DC, RESET and BUSY lines; an ID EEPROM on I2C1 at 0x50 |
+| Buttons | Four, A–D (on the back on boards made from November 2025) |
+| Driver | Pimoroni [`inky`](https://github.com/pimoroni/inky) 2.7.1, `inky.inky_e673` |
+
+The original 7.3" (PIM667, retired) is a 7-colour ACeP panel with a ~40 s
+refresh and a different driver (`inky.inky_ac073tc1a`). It would need a row of
+its own in `smartamp_epaper_boards`. The EEPROM tells them apart: display
+variant 20 is the ACeP, and 22 or 26 is Spectra 6 (26 marks the AC-waveform
+panels made from April 2026). Pimoroni's `inky.auto()` reads that, but it
+cannot be told about a moved pin, so the inventory names the panel instead.
+
+### Sharing the header with an Amp100
+
+Both boards use the same 40-pin header (BCM numbering):
+
+| BCM (pin) | Inky Impression 7.3" | HiFiBerry Amp100 |
+| --- | --- | --- |
+| 2, 3 (3, 5) | I2C1: the ID EEPROM at 0x50 | I2C1: the PCM5122 DAC at 0x4d |
+| 4 (7) | — | amplifier mute |
+| 8 (24) | SPI chip select, driven as a plain GPIO | — |
+| 10, 11 (19, 23) | SPI0 MOSI, SCLK | — |
+| **17 (11)** | **BUSY**, an input: the panel holds it low while it refreshes | **power-stage reset**, an output the kernel driver claims at boot |
+| 18–21 (12, 35, 38, 40) | — | I2S |
+| 22 (15) | DC (data/command) | — |
+| 27 (13) | RESET | — |
+| 5, 6, 16, 24 (29, 31, 36, 18) | buttons A–D | — |
+
+The shared I2C bus is fine, because the two chips have different addresses.
+The DAC2 ADC Pro uses I2S and I2C only, so it shares nothing with the panel.
+
+**GPIO17 is the clash.** `hifiberry_dacplus` takes the Amp100's reset line as
+an output when the card loads. Two things then go wrong:
+
+- **The driver will not start.** Pimoroni's driver finds the line already
+  claimed and stops with "Busy: … currently claimed".
+- **Refreshes would reset the amp.** Even if the driver started, the panel
+  pulls the line low for half a minute on every refresh, which drags the
+  amplifier into reset mid-song.
+
+The fix is a wire, not software. 🔧 Before you start, turn the amp off at its DC supply:
+
+1. On the extender, isolate header pin 11 between the Pi side and the panel:
+   clip it, or bend it out so it misses the panel's socket. The Amp100 must keep
+   its own pin 11.
+2. Jumper the panel's pin 11 socket to header pin 37, GPIO26. GPIO26 is free on
+   both boards. Do not use GPIO19: a forum fix suggests it, but it is the
+   Amp100's I2S word clock. GPIO 12, 13, 23 and 25 are also free if 26 is taken.
+3. With a meter on continuity, check two things. The panel's pin 11 should reach
+   the Pi's pin 37 and not its pin 11. The Pi's pin 11 should still reach the
+   Amp100.
+4. Record the move in the unit's `host_vars`:
+
+   ```yaml
+   epaper_board: inky_impression_7_3_spectra6
+   epaper_pins:
+     busy: 26
+   ```
+
+Each HiFiBerry row in `roles/smartamp/vars/boards.yml` lists the lines it
+holds, in `gpio_claims`. Preflight refuses a panel whose lines meet them, and
+names the line to move. An Amp100 unit cannot be provisioned with the panel
+until `epaper_pins` says where BUSY went. Software cannot see whether the pin
+was really cut; only step 3 checks that.
+
+The panel needs SPI0 with its chip select left free (`dtparam=spi=on`,
+`dtoverlay=spi0-0cs`). Provisioning writes those lines to `config.txt` in its
+own block and reboots once. A unit whose panel is removed (`epaper_board: ""`)
+loses the block, the service, and the driver again. The panel draws little
+except while refreshing, so it needs no change to the power budget.
+
 ## Data sheets and upstream
 
 - [HiFiBerry DAC2 ADC Pro data sheet](https://www.hifiberry.com/docs/data-sheets/datasheet-studio-dac-adc/)
@@ -174,5 +263,12 @@ provisioning refuses the flag.
 - [ReSpeaker Lite getting started](https://wiki.seeedstudio.com/reSpeaker_usb_v3/)
   and [firmware repository](https://github.com/respeaker/reSpeaker_Lite)
   — the two-microphone array; distilled in [respeaker-lite.md](respeaker-lite.md)
+- [Pimoroni Inky library](https://github.com/pimoroni/inky) (`inky_e673.py` holds the
+  pins and the busy wait) and [Inky Impression pinout](https://pinout.xyz/pinout/inky_impression)
+- [HiFiBerry GPIO usage](https://www.hifiberry.com/docs/hardware/gpio-usage-of-hifiberry-boards/)
+  and the kernel's [`hifiberry-amp100` overlay](https://github.com/raspberrypi/linux/blob/rpi-6.12.y/arch/arm/boot/dts/overlays/hifiberry-amp100-overlay.dts)
+  (mute on GPIO4, reset on GPIO17)
+- [TRMNL HA](https://github.com/usetrmnl/trmnl-home-assistant) — the add-on that
+  renders the e-paper panel's pictures; see [epaper.md](epaper.md)
 - [Linux Voice Assistant](https://github.com/OHF-Voice/linux-voice-assistant)
 - [Raspberry Pi OTG white paper](https://pip-assets.raspberrypi.com/categories/685-app-notes-guides-whitepapers/documents/RP-009276-WP-1-Using%20OTG%20mode%20on%20Raspberry%20Pi%20SBCs)

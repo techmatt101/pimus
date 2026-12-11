@@ -14,7 +14,9 @@ USB devices through a self-powered hub). Three units are configured today:
 
 - `office-amp` — Pi 4 Model B, DAC2 ADC Pro + AAmp60, Stream Deck+, USB sound
   card. The reference build and the only one with a deck or an aux input.
-- `bedroom-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub.
+- `bedroom-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub,
+  and an Inky Impression 7.3" e-paper panel on a header extender, with its BUSY
+  line rewired off the Amp100's GPIO17.
 - `kitchen-amp` — Pi Zero 2 W, Amp100, no deck, USB devices on a powered hub.
 
 Every unit has a ReSpeaker (the office carries the Lite, the other two the
@@ -36,6 +38,7 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 | What a setting does, and where it lives | `docs/configuration.md`, then `ansible/inventory/group_vars/all.yml` (every setting is commented there) |
 | A key, dial, strip screen, or action | `docs/controls.md`, then `apps/controller/src/actions/catalog.mts`, `streamdeck/layout.mts`, and `streamdeck/features/` |
 | The microphone array: capture channels, echo reference, `xvf_host`, tuning, firmware | `docs/xvf3800.md`; `docs/respeaker-lite.md` for the two-mic array |
+| The e-paper panel: its webhook, TRMNL HA, the pins it shares with an Amp100 | `docs/epaper.md`, then `docs/hardware.md#e-paper-panel` |
 | Boards, power, wiring, what each Pi can do | `docs/hardware.md`, then `ansible/roles/smartamp/vars/boards.yml` |
 | A symptom on a live amp | `docs/troubleshooting.md` |
 | Proving a live amp works end to end | `docs/e2e.md`, then `tools/e2e/selftest/tiers/` |
@@ -90,6 +93,10 @@ Keep these boundaries clear:
   onto the music bus as tagged client streams, and holds no level of its own.
   Its one word to the manager is a hold on the output while the aux capture
   is opening (see Hardware constraints).
+- `smartamp-epaper` is a fourth Python daemon, deployed only on a unit with an
+  `epaper_board`. It is the webhook Home Assistant's TRMNL HA add-on posts a
+  finished PNG to, and it refreshes the panel with it over SPI. It shares
+  nothing with the audio path and renders nothing itself.
 - Linux Voice Assistant and Sendspin are external upstream applications
   installed and configured by Ansible; do not duplicate their logic locally.
 
@@ -151,6 +158,12 @@ apps/
                          its host gate and volume agreement), each running a
                          pw-loopback into the music bus tagged with its name
     test/                Python unit tests
+  epaper/
+    src/epaper/          The e-paper panel's webhook: server.py (POST
+                         /display), refresher.py (newest picture wins, a
+                         minimum gap), panel.py (the only module that
+                         imports Pimoroni's inky or Pillow)
+    test/                Python unit tests
 libs/                    Code more than one app needs, owned by none of them
   audio-common/
     src/smartamp_audio/  Graph queries, pactl, process and event monitors, the
@@ -190,7 +203,7 @@ ansible/
   playbooks/             Provisioning and verification entry points
   roles/smartamp/        Tasks, handlers, and generated templates
 docs/                    Architecture, configuration, controls, hardware,
-                         xvf3800, respeaker-lite, playground, setup,
+                         xvf3800, respeaker-lite, epaper, playground, setup,
                          troubleshooting
 ```
 
@@ -217,7 +230,8 @@ tests inside the app that owns them.
 - Runtime JSON and systemd units are generated from
   `ansible/roles/smartamp/templates/`; do not rely on hand-edited target files.
 - Every upstream is pinned: release versions in the inventory
-  (`voice_assistant_version`, `sendspin_version`), and a commit plus per-file
+  (`voice_assistant_version`, `sendspin_version`, `epaper_inky_version`,
+  `epaper_gpiodevice_version`), and a commit plus per-file
   checksums for `xvf_host` (no upstream releases exist), generated into
   `ansible/roles/smartamp/vars/main.yml`. `make update-versions` refreshes
   them all and is the only way the generated vars file is written; never
@@ -246,8 +260,8 @@ tests inside the app that owns them.
 - Service relationships are documented in `docs/architecture.md`.
 - A unit's hostname is its inventory name, set on the Pi by Ansible from
   `smartamp_hostname`; adding a host to `hosts.yml` is what names it.
-- Secrets are never in this repository: the Home Assistant and remote-tile
-  tokens live only in `/etc/smartamp/secrets.env` on each Pi.
+- Secrets are never in this repository: the Home Assistant, remote-tile, and
+  e-paper tokens live only in `/etc/smartamp/secrets.env` on each Pi.
 
 When adding a setting, update the inventory defaults, generated template,
 runtime validation, and relevant documentation together.
@@ -354,7 +368,8 @@ and reusable host capabilities in `libs/remote-plugin` and the companion.
   feature module, and
   never branch on which unit is running: what differs is the room block.
 - Secrets are never stored in this repository and never templated. The Home
-  Assistant and remote-tile tokens are hand-written on the Pi in
+  Assistant and remote-tile tokens (and the e-paper webhook's, which
+  `smartamp-epaper` loads the same way) are hand-written on the Pi in
   `/etc/smartamp/secrets.env`, which the controller's systemd unit loads into
   its environment and `config.mts` folds into the parsed configuration; a
   feature that is switched on but has no token fails preflight with the key
@@ -364,6 +379,9 @@ and reusable host capabilities in `libs/remote-plugin` and the companion.
   `smartamp_notify` event (`home-assistant/notifications.mts`), read over the
   existing WebSocket. Notifications are moments, not states: do not give one a
   helper entity, and do not add an inbound HTTP listener to the Pi for them.
+  The e-paper webhook (`apps/epaper`) is the Pi's one inbound HTTP listener,
+  and it takes pictures only; do not route notifications or commands through
+  it.
 
 **Actions, tiles, dials, screens**
 
@@ -553,7 +571,13 @@ and reusable host capabilities in `libs/remote-plugin` and the companion.
 - The audio manager is the `audio_manager` package, run as `python3 -m
   audio_manager` with its parent directory on `PYTHONPATH`; the inputs app is
   the `audio_inputs` package beside it, run the same way, and both import the
-  shared `smartamp_audio` primitives from `libs/audio-common`. The self-test
+  shared `smartamp_audio` primitives from `libs/audio-common`. The e-paper
+  webhook is the `epaper` package, run the same way from its own virtual
+  environment (`epaper-venv`, which sees apt's packages); it imports only
+  `smartamp_audio.status`. `panel.py` is the only module that touches
+  Pimoroni's `inky` or Pillow, both imported by name at run time behind the
+  `Panel` protocol, so the type check and the tests need neither. The request
+  path reads a PNG's size from its header (`png.py`) and never decodes one. The self-test
   (`tools/e2e/selftest`) is the `selftest` package deployed the same way but
   kept under `tools/`, because it is a test the control computer runs on
   demand as `smartamp-selftest`, not an app of the Pi's; it runs as root and
@@ -793,6 +817,9 @@ and someone in the room to have placed it.
   as `smartamp_board_caps`), the HiFiBerry board (named by `hifiberry_board`
   in inventory, published as `smartamp_hifiberry_caps`), and the ReSpeaker
   array (named by `respeaker_board`, published as `smartamp_respeaker_caps`).
+  An optional fourth, the e-paper panel (`epaper_board`, empty for none,
+  published as `smartamp_epaper_caps`), is the one hardware name with a
+  default.
   Anything board-conditional reads those facts; do not parse the model string
   again, do not give a board its own task file, and do not hard-code a USB id
   or a device match where the row already answers. A setting the board cannot
@@ -886,6 +913,33 @@ and someone in the room to have placed it.
   above and did not cure it; it stays because the echo reference's measured
   set was taken with the array's playback endpoint following this clock. Do
   not add a node that outranks it.
+
+### E-paper panel
+
+- A panel shares the GPIO header with the HiFiBerry board, and each HiFiBerry
+  row lists the lines it holds in `gpio_claims`. Preflight refuses a panel
+  whose pins or buttons meet them. On an Amp100, the Inky Impression's BUSY
+  (GPIO17) is the amplifier's power-stage reset. The kernel claims it as an
+  output at boot, and the panel pulls it low for each half-minute refresh. The
+  fix is a cut pin and a jumper (to GPIO26 on bedroom-amp), recorded in the
+  unit's `epaper_pins`. Do not "fix" it in software by dropping the overlay's
+  reset line or reading BUSY on a shared pin, and do not use GPIO19, which a
+  forum fix suggests but which is the Amp100's I2S word clock.
+- The panel is named, not detected. `inky.auto()` reads its EEPROM but takes no
+  pin overrides, so the daemon builds the row's driver class with the merged
+  pins. A new panel is a row in `smartamp_epaper_boards`. Its driver must
+  accept `cs_pin`, `dc_pin`, `reset_pin`, and `busy_pin`.
+- The driver claims its lines when the daemon starts (`setup()` in
+  `panel.py`), so a held pin fails the unit at boot, where the doctor and the
+  journal show it. Keep that, and keep CS free of SPI0 (`spi0-0cs`): Pimoroni's
+  driver toggles it as a GPIO.
+- Pimoroni's `inky` and `gpiodevice` install with `--no-deps` into the panel's
+  virtual environment; Pillow, numpy, spidev, smbus2, and libgpiod's v2
+  bindings come from apt. Do not let pip resolve them on a Zero, where the
+  PyPI `gpiod` builds its C library from source.
+- Pictures arrive already dithered to the panel's inks by TRMNL HA on the Home
+  Assistant host (`color-6a` for Spectra 6), and `epaper_saturation: 0` makes
+  the driver's quantise a one-to-one map. Keep heavy image work off the Pi.
 
 ### ReSpeaker arrays
 

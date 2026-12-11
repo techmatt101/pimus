@@ -93,6 +93,81 @@
   ansible.builtin.set_fact:
     smartamp_respeaker_caps: "{{ smartamp_respeaker_boards[respeaker_board] }}"
 
+# The e-paper panel is the one optional board, so an empty name is no panel
+# and skips the rest. It is named rather than detected for the same reason the
+# HiFiBerry board is: what matters is the pins, and the panel's EEPROM cannot
+# say a line was moved.
+- name: Check the e-paper panel is supported
+  ansible.builtin.assert:
+    that: epaper_board in smartamp_epaper_boards
+    fail_msg: >-
+      epaper_board is "{{ epaper_board }}", which is not one of
+      {{ smartamp_epaper_boards.keys() | join(', ') }} (or empty for no panel).
+  when: smartamp_epaper_enabled | bool
+
+- name: Select the e-paper panel capabilities and pins
+  ansible.builtin.set_fact:
+    smartamp_epaper_caps: "{{ smartamp_epaper_boards[epaper_board] }}"
+    smartamp_epaper_pins: "{{ smartamp_epaper_boards[epaper_board].pins | combine(epaper_pins) }}"
+  when: smartamp_epaper_enabled | bool
+
+# Two boards on one header share every line, and a line both drive is not a
+# software problem: on an Amp100 the panel's BUSY (GPIO17) is the amplifier's
+# reset, which the kernel holds at boot and the panel pulls low for each
+# half-minute refresh. The fix is a cut pin and a jumper, recorded in the
+# unit's epaper_pins, so a unit that has not said where the line went stops
+# here with the line named rather than resetting its amplifier mid-song.
+- name: Check the e-paper panel's lines are its own
+  vars:
+    smartamp_epaper_lines: >-
+      {{ (smartamp_epaper_pins.values() | map('int') | list)
+         + (smartamp_epaper_caps.buttons | map('int') | list) }}
+    smartamp_epaper_clashing_pins: >-
+      {{ smartamp_epaper_pins | dict2items
+         | selectattr('value', 'in', smartamp_hifiberry_caps.gpio_claims) }}
+    smartamp_epaper_clashes: >-
+      {{ (smartamp_epaper_clashing_pins | map(attribute='key')
+          | zip(smartamp_epaper_clashing_pins | map(attribute='value'))
+          | map('join', ' on GPIO') | list)
+         + (smartamp_epaper_caps.buttons | select('in', smartamp_hifiberry_caps.gpio_claims)
+            | map('string') | map('regex_replace', '^', 'the button on GPIO') | list) }}
+  ansible.builtin.assert:
+    that:
+      - epaper_pins is mapping
+      - epaper_pins.keys() | difference(smartamp_epaper_caps.pins.keys()) | length == 0
+      - smartamp_epaper_lines | unique | length == smartamp_epaper_lines | length
+      - smartamp_epaper_clashes | length == 0
+    fail_msg: >-
+      The {{ smartamp_epaper_caps.label }}'s lines
+      {{ smartamp_epaper_pins }} (buttons {{ smartamp_epaper_caps.buttons }})
+      {% if smartamp_epaper_clashes | length > 0 %}collide with the
+      {{ smartamp_hifiberry_caps.label }}, which holds GPIO
+      {{ smartamp_hifiberry_caps.gpio_claims | join(', ') }}: move
+      {{ smartamp_epaper_clashes | join(', ') }} to a free line (cut that pin
+      between the extender and the panel, jumper it to the new one) and name it
+      in epaper_pins, e.g. {busy: 26}. See docs/hardware.md.{% else %}must be
+      distinct, and epaper_pins may only name
+      {{ smartamp_epaper_caps.pins.keys() | join(', ') }}.{% endif %}
+  when: smartamp_epaper_enabled | bool
+
+- name: Validate the e-paper settings
+  ansible.builtin.assert:
+    that:
+      - (epaper_port | int) >= 1
+      - (epaper_port | int) <= 65535
+      - (epaper_port | int) not in [voice_assistant_port | int, voice_assistant_peripheral_port | int]
+      - not (remote_tiles_enabled | bool and remote_tiles_transport == 'lan')
+        or (epaper_port | int) != (remote_tiles_port | int)
+      - (epaper_min_refresh_seconds | float) >= 0
+      - (epaper_saturation | float) >= 0
+      - (epaper_saturation | float) <= 1
+      - (epaper_rotation | int) in [0, 90, 180, 270]
+    fail_msg: >-
+      epaper_port must be a free port (not the voice assistant's or the remote
+      tiles'), epaper_min_refresh_seconds not negative, epaper_saturation
+      between 0 and 1, and epaper_rotation 0, 90, 180 or 270.
+  when: smartamp_epaper_enabled | bool
+
 # The pin is only useful if "make firmware" can act on it: a version with no
 # checksummed image (vars/main.yml, written by make update-versions) could be
 # warned about for ever and never flashed. The two arrays do not share
@@ -479,13 +554,14 @@
 # Tokens are typed on the Pi itself, in a file this repository never writes and
 # never reads the values of, so provisioning has to confirm they are actually
 # there. Which ones are needed follows from the features that are switched on:
-# a Home Assistant URL implies a token to authenticate with, and the remote-tile
-# listener must not open without its shared secret.
+# a Home Assistant URL implies a token to authenticate with, and neither the
+# remote-tile listener nor the e-paper webhook may open without its shared secret.
 - name: Select the controller secrets this deployment requires
   ansible.builtin.set_fact:
     smartamp_required_secrets: >-
       {{ (['HOME_ASSISTANT_TOKEN'] if home_assistant_url | length > 0 else [])
-         + (['REMOTE_TILES_TOKEN'] if (remote_tiles_enabled | bool and remote_tiles_transport == 'lan') else []) }}
+         + (['REMOTE_TILES_TOKEN'] if (remote_tiles_enabled | bool and remote_tiles_transport == 'lan') else [])
+         + (['EPAPER_TOKEN'] if smartamp_epaper_enabled | bool else []) }}
 
 - name: Check the controller secrets file exists
   ansible.builtin.stat:

@@ -1,0 +1,43 @@
+[Unit]
+Description=Smart Amp e-paper panel and its webhook
+{# Independent of the audio stack: a provision pauses the players, not this,
+   and a picture can arrive while nothing plays. #}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ smartamp_service_user }}
+Group={{ smartamp_service_user }}
+# /dev/gpiochip* and /dev/spidev0.* belong to these groups by Raspberry Pi OS's
+# udev rules; tasks/epaper.yml adds the account to both as well, for a shell.
+SupplementaryGroups=gpio spi
+Environment=LC_ALL=C
+Environment=SMARTAMP_LOG_LEVEL={{ 'debug' if smartamp_debug_logging | bool else 'info' }}
+Environment=PYTHONPATH={{ smartamp_app_dir }}/epaper:{{ smartamp_app_dir }}/audio-common
+# Hand-written on this Pi, never templated. No "-" prefix on purpose: a missing
+# or unreadable secrets file must fail the unit rather than open the webhook
+# without its token (the daemon refuses an empty one as well).
+EnvironmentFile={{ smartamp_secrets_file }}
+ExecStartPre=/usr/bin/rm -f /run/user/{{ smartamp_uid }}/smartamp-epaper-status.json
+ExecStart={{ smartamp_app_dir }}/epaper-venv/bin/python -m epaper --config {{ smartamp_config_dir }}/epaper.json --status /run/user/{{ smartamp_uid }}/smartamp-epaper-status.json
+Restart=always
+RestartSec=10
+# A refresh in progress is let finish (up to 40 s on a Spectra 6) before the
+# process goes, so a restart does not leave the panel half drawn.
+TimeoutStopSec=60
+# Decoding and quantising a picture is a second or two of one core on a Zero
+# 2 W, which is also running the voice assistant and the audio graph: run it
+# behind both, and keep it from pressing on the 512MB they share.
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=96M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=tmpfs
+BindPaths=/run/user/{{ smartamp_uid }}
+ProtectSystem=full
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

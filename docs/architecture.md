@@ -26,6 +26,15 @@ Linux Voice Assistant TTS/media --> voice bus ----------------------------------
 The amplifier is either an AAmp60 bolted to the DAC2 ADC Pro, or an Amp100 that is itself the DAC. An Amp100 has no
 ADC, so the aux path above does not exist on one; see [configuration](configuration.md).
 
+A unit with an e-paper panel (bedroom-amp) runs one more daemon beside all of this, sharing nothing with the audio
+path:
+
+```text
+Home Assistant + TRMNL HA --HTTP POST image/png--> smartamp-epaper (webhook :8471) --SPI0--> Inky Impression
+```
+
+See [e-paper](epaper.md).
+
 ## Audio ownership
 
 PipeWire and WirePlumber run in a persistent `smartamp` system-user session. The audio manager finds the output by a
@@ -243,6 +252,12 @@ with no error at all — so its systemd restart policy and readiness gate reopen
   `--hardware-volume`, so it sets, reads, and subscribes to its output sink's volume — the music bus register — rather
   than applying a gain of its own.
 - `smartamp-voice-assistant`: pinned OHF Linux Voice Assistant checkout and Python virtual environment.
+- `smartamp-epaper`: the e-paper panel's webhook (`apps/epaper`), deployed only with an `epaper_board`. It takes a PNG
+  that Home Assistant's TRMNL HA add-on has already rendered and dithered, checks the bearer token and the size, and
+  refreshes the panel over SPI with Pimoroni's driver. A newer picture replaces one still waiting, and refreshes are kept
+  a minimum gap apart. It is the Pi's only inbound HTTP listener and takes nothing but pictures; strip notifications
+  still arrive as the `smartamp_notify` event. It is independent of the audio stack: a provision does not pause it,
+  and it runs at a low CPU and I/O priority so decoding a picture never competes with the voice assistant.
 - `make provision` announces itself before it does anything else: its first play, ahead of fact gathering and the
   preflight checks, writes `/run/smartamp-provisioning`, powers any USB port a sleeping controller had cut (the
   provisioning mode never touches port power, so the deck and the microphone array would otherwise stay off the bus

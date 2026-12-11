@@ -292,6 +292,52 @@
 
     - *smartamp_provisioning_heartbeat
 
+    - name: Configure the e-paper panel
+      ansible.builtin.import_tasks: epaper.yml
+      when: smartamp_epaper_enabled | bool
+
+    - name: Disable the e-paper webhook when there is no panel
+      ansible.builtin.systemd_service:
+        name: smartamp-epaper.service
+        enabled: false
+        state: stopped
+      failed_when: false
+      when: not (smartamp_epaper_enabled | bool)
+
+    # A unit whose panel is taken off keeps no listener, no driver, and no
+    # SPI bus it has no device on.
+    - name: Remove e-paper artifacts when there is no panel
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/smartamp-epaper.service
+        - "{{ smartamp_app_dir }}/epaper"
+        - "{{ smartamp_app_dir }}/epaper-venv"
+        - "{{ smartamp_config_dir }}/epaper.json"
+        - "/run/user/{{ smartamp_uid }}/smartamp-epaper-status.json"
+      notify: Reload systemd
+      when: not (smartamp_epaper_enabled | bool)
+
+    - name: Remove the e-paper SPI configuration when there is no panel
+      ansible.builtin.blockinfile:
+        path: /boot/firmware/config.txt
+        marker: "# {mark} SMART AMP EPAPER"
+        state: absent
+      notify: Reboot Smart Amp
+      when: not (smartamp_epaper_enabled | bool)
+
+    # base.yml's account task only ever adds groups, so the panel's two are
+    # taken back here; gpasswd fails harmlessly for a group never joined.
+    - name: Take the service account out of the e-paper's groups
+      ansible.builtin.command:
+        argv: [gpasswd, -d, "{{ smartamp_service_user }}", "{{ item }}"]
+      register: smartamp_epaper_group_removed
+      changed_when: smartamp_epaper_group_removed.rc == 0
+      failed_when: false
+      loop: [gpio, spi]
+      when: not (smartamp_epaper_enabled | bool)
+
     # The same tasks "make deploy-controller" runs on their own
     # (deploy_controller.yml), to push a rebuilt controller to an already
     # provisioned Pi without walking the audio, voice, and boot configuration.

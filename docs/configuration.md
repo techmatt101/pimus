@@ -11,7 +11,7 @@ leaves one out, by name. What follows from each choice — the overlay, the capt
 whether there is a ring to light — is derived, so naming the three is normally all a unit's hardware takes.
 
 The other defaults in `all.yml` are deliberately the conservative ones: no USB sound card, no bootloader power
-flags. A new unit names its three and turns on what else it actually has.
+flags, no e-paper panel. A new unit names its three and turns on what else it actually has.
 
 The physical side — what to buy, what each board can do, power and wiring — is in [hardware](hardware.md), and the
 first-run walkthrough is in [setup](setup.md).
@@ -911,10 +911,10 @@ removes the page from the deck and disables its connection.
 
 ### Secrets
 
-The two tokens are the only settings that live in neither `all.yml` nor a unit's
+The tokens are the only settings that live in neither `all.yml` nor a unit's
 `host_vars`. They are typed on each Pi that needs them, in that unit's
-`/etc/smartamp/secrets.env` — an amp with no deck and no Home Assistant URL
-needs no such file at all:
+`/etc/smartamp/secrets.env` — an amp with no deck, no Home Assistant URL, and
+no e-paper panel needs no such file at all:
 
 ```sh
 sudo mkdir -p /etc/smartamp
@@ -924,6 +924,7 @@ sudo nano /etc/smartamp/secrets.env
 ```sh
 HOME_ASSISTANT_TOKEN=eyJhbGciOi...   # when home_assistant_url is set
 REMOTE_TILES_TOKEN=a-long-random-string   # when remote tiles use lan
+EPAPER_TOKEN=another-long-random-string   # when epaper_board is set
 ```
 
 Provisioning never writes this file and never reads the values out of it. It
@@ -931,8 +932,11 @@ checks on the Pi that each key a switched-on feature needs has a non-empty
 value, and stops with that key named if not, so a forgotten token fails before
 anything is reconfigured rather than becoming a controller that crash-loops.
 Ansible does tighten the file to `0600 root:root` on each run; systemd loads it
-into the controller's environment as root before dropping to the service
-account, so nothing else on the Pi can read it.
+into the controller's environment, and `smartamp-epaper`'s, as root before
+dropping to the service account, so nothing else on the Pi can read it. Both
+services see every key in the file, so a unit with a panel and a Home Assistant
+URL hands its Home Assistant token to the e-paper daemon too, which never reads
+it.
 
 Because no secret ever reaches this repository or the control computer, there is
 nothing here to encrypt and no vault password to manage. After changing a value,
@@ -941,3 +945,42 @@ restart the service for it to take effect:
 ```sh
 sudo systemctl restart smartamp-controller
 ```
+
+(`smartamp-epaper` for `EPAPER_TOKEN`.)
+
+## E-paper panel
+
+`epaper_board` names an e-paper panel on the unit's GPIO header, a row of
+`smartamp_epaper_boards` in `roles/smartamp/vars/boards.yml`. It is empty for
+none, which is every unit unless its `host_vars` says otherwise. With a panel,
+provisioning enables SPI0 (one reboot), installs Pimoroni's driver, and starts
+`smartamp-epaper`, the webhook Home Assistant's TRMNL HA add-on posts pictures
+to. [E-paper](epaper.md) covers the webhook and an example schedule;
+[hardware](hardware.md#e-paper-panel) covers the panel and its wiring. Emptying
+the setting takes all of it off again.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `epaper_board` | `""` | The panel's row: `inky_impression_7_3_spectra6` |
+| `epaper_pins` | `{}` | Lines the unit has rewired, laid over the row's `cs`, `dc`, `reset`, `busy` |
+| `epaper_port` | `8471` | The webhook's TCP port |
+| `epaper_min_refresh_seconds` | `180` | Shortest gap between refreshes; a picture inside it waits |
+| `epaper_saturation` | `0.0` | The driver's palette blend, 0 (pure inks) to 1 (measured inks) |
+| `epaper_rotation` | `0` | Degrees clockwise a picture is turned; 90 and 270 take 480x800 |
+| `epaper_inky_version`, `epaper_gpiodevice_version` | pinned | The driver, moved by `make update-versions` |
+
+The panel also needs an `EPAPER_TOKEN` in the [secrets file](#secrets).
+Provisioning stops with the key named if it is missing, and the daemon will not
+listen without it. Every request to `POST /display` must carry it as
+`Authorization: Bearer <token>`.
+
+Preflight refuses any of the panel's lines, buttons included, that the
+HiFiBerry board's `gpio_claims` list. On an Amp100 that is BUSY on GPIO17, the
+amplifier's reset, so a unit with an Amp100 sets `epaper_pins: {busy: 26}`
+once the wire is moved, as bedroom-amp does.
+
+The driver's own dependencies (Pillow, numpy, spidev, smbus2, and libgpiod's
+v2 bindings) come from apt. Pimoroni's two packages are installed into
+`/opt/smartamp/epaper-venv` without dependencies, so nothing is compiled on a
+Zero. A new driver release is checked against that apt list before it is
+provisioned.

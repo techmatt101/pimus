@@ -2,11 +2,15 @@
 // Refreshes every upstream version pin to the latest release. Run it with
 // `make update-versions`, review the diff, then `make test` and provision.
 //
-// Three upstreams are pinned:
+// Four upstreams are pinned:
 //   - linux-voice-assistant: voice_assistant_version in the inventory, from
 //     the latest GitHub release tag.
 //   - sendspin: sendspin_version in the inventory, from the latest PyPI
 //     release.
+//   - inky and gpiodevice (the e-paper panel's driver): epaper_inky_version
+//     and epaper_gpiodevice_version in the inventory, from PyPI. They install
+//     without dependencies over apt's (tasks/epaper.yml), so read a new
+//     release's requirements before provisioning it.
 //   - xvf_host (reSpeaker XVF3800 host control): that repository publishes no
 //     releases or tags, so the pin is the latest master commit plus per-file
 //     sha256 checksums, generated into ansible/roles/smartamp/vars/main.yml.
@@ -197,6 +201,10 @@ if (await pinInventory('voice_assistant_version', await latestGithubRelease('OHF
     console.log('  (review the wake-model list commented above it; models ship with the release)')
 }
 await pinInventory('sendspin_version', await latestPypiRelease('sendspin'))
+if (await pinInventory('epaper_inky_version', await latestPypiRelease('inky'))) {
+    console.log('  (installed --no-deps: check its requirements against the apt list in tasks/epaper.yml)')
+}
+await pinInventory('epaper_gpiodevice_version', await latestPypiRelease('gpiodevice'))
 await reportRespeakerFirmware(await pinRespeaker())
 
 console.log('\nnpm dependencies follow the pnpm flow in CLAUDE.md; currently outdated:')

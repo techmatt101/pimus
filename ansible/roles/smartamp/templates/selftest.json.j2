@@ -7,7 +7,8 @@
    + (['smartamp-usb-audio-gadget'] if usb_audio_gadget_enabled else [])
    + (['smartamp-audio-inputs'] if smartamp_audio_inputs_enabled | bool else [])
    + (['smartamp-sendspin'] if sendspin_enabled else [])
-   + (['smartamp-voice-assistant'] if voice_assistant_enabled else []) %}
+   + (['smartamp-voice-assistant'] if voice_assistant_enabled else [])
+   + (['smartamp-epaper'] if smartamp_epaper_enabled | bool else []) %}
 {% set voice_ducking_enabled = (voice_assistant_enabled | bool) and (smartamp_voice_ducking_enabled | bool) %}
 {
   "service_user": {{ smartamp_service_user | to_json }},

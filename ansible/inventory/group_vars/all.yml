@@ -640,6 +640,36 @@ remote_tiles_enabled: false
 remote_tiles_transport: lan
 remote_tiles_port: 8470
 
+# An e-paper panel on the GPIO header, which shows whatever picture Home
+# Assistant's TRMNL HA add-on posts to it (docs/epaper.md). Empty for none,
+# which is every unit unless its host_vars names a row of
+# smartamp_epaper_boards in roles/smartamp/vars/boards.yml. A panel opens
+# epaper_port on the Pi for that webhook and requires EPAPER_TOKEN in the
+# secrets file; the daemon refuses to listen without one.
+epaper_board: ""
+# BCM lines the unit has rewired, laid over the row's pins: {busy: 26} for a
+# panel whose BUSY line was moved off GPIO17. Preflight refuses any of the
+# panel's lines that the HiFiBerry board claims (its row's gpio_claims) and
+# names the one to move, so the Amp100 needs this and the DAC2 ADC Pro does not.
+epaper_pins: {}
+epaper_port: 8471
+# A Spectra 6 refresh takes about half a minute and flashes the whole panel;
+# a picture that arrives sooner than this after the last one waits, and a
+# newer one replaces it.
+epaper_min_refresh_seconds: 180
+# The driver's blend between its pure and its measured palette, 0 to 1. TRMNL
+# HA dithers to pure RGB inks already, which 0 maps one to one, so the Pi does
+# no dithering of its own; raise it only for pictures sent undithered.
+epaper_saturation: 0.0
+# Degrees clockwise a received picture is turned before it is shown: 0 or 180
+# takes 800x480, 90 or 270 a portrait 480x800.
+epaper_rotation: 0
+# Pimoroni's driver and its GPIO helper, installed without dependencies into
+# the panel's virtual environment; numpy, Pillow, spidev, smbus2 and gpiod
+# come from apt (tasks/epaper.yml). make update-versions moves both.
+epaper_inky_version: "2.7.1"
+epaper_gpiodevice_version: "0.1.0"
+
 # Secrets are not configured here. Tokens are typed on each Pi itself, in that
 # unit's /etc/smartamp/secrets.env, which provisioning reads only to confirm
 # each required key has a value and never writes. A unit needs the file only for
@@ -651,8 +681,10 @@ remote_tiles_port: 8470
 #
 #   HOME_ASSISTANT_TOKEN=...   # profile -> Security -> Long-lived access tokens
 #   REMOTE_TILES_TOKEN=...     # only when remote tiles use lan
+#   EPAPER_TOKEN=...           # only with an epaper_board; the webhook's bearer
 #
-# systemd loads that file into the controller's environment. Provisioning fails
-# with the missing key named if it is absent, so no token can reach this
-# repository, the control computer, or Git by accident. Editing a value there
-# needs "sudo systemctl restart smartamp-controller" to take effect.
+# systemd loads that file into the controller's environment, and the e-paper
+# daemon's. Provisioning fails with the missing key named if it is absent, so no
+# token can reach this repository, the control computer, or Git by accident.
+# Editing a value there needs "sudo systemctl restart smartamp-controller" (or
+# smartamp-epaper) to take effect.
