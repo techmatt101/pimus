@@ -152,7 +152,7 @@
 # peripheral events needed for a reliable physical play/pause control, the
 # pipeline abort the upstream stop_pipeline command only half performs, and the
 # local decision that the speaker has finished talking. smartamp_ha_device.py
-# adds the voice level, service states, versions, and the Restart and Shutdown
+# adds audio controls, service states, versions, and the Restart and Shutdown
 # buttons to the satellite's Home Assistant device page.
 - name: Install Smart Amp voice adapters
   ansible.builtin.copy:

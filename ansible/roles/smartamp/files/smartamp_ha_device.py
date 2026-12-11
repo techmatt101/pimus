@@ -6,8 +6,7 @@ objects in `state.entities`. Appending a few of our own there puts them on the
 same page, beside the microphone and wake-word settings, without a broker or a
 second device:
 
-- the voice level, which is the audio manager's voice bus, the same level the
-  deck's voice control moves;
+- the music and voice levels, and switches for the configured local inputs;
 - the state of each Smart Amp service and how often it has restarted;
 - whether the audio output is active or has been released as idle, and on a
   unit with a deck whether its panel is lit, dimmed or asleep, so the history
@@ -18,10 +17,9 @@ second device:
 - a Restart button that reboots the Pi, as an ESPHome device's does, and a
   Shutdown button that halts it.
 
-It is deliberately light. Nothing here polls faster than once a minute, the
-audio manager is heard only when its state changes, and a value is sent to Home
-Assistant only when it differs from the last one sent, so the device's history
-gains a row only when something actually happened.
+Diagnostics are sampled at most once a minute, and the audio manager pushes
+its own state changes. Each entity sends updates to Home Assistant when its
+value changes.
 
 Diagnostics must never take voice down: a value that cannot be read is shown
 as unknown, and a failure while building the entities leaves the satellite
@@ -161,8 +159,9 @@ class Slider(DeviceEntity):
         on_set: Callable[[float], None],
         *,
         minimum: float = 0.0,
+        category: EntityCategory = EntityCategory.NONE,
     ) -> None:
-        super().__init__(key, object_id, name, icon, EntityCategory.NONE)
+        super().__init__(key, object_id, name, icon, category)
         self._on_set = on_set
         self._minimum = minimum
         self._value: float | None = None
@@ -200,12 +199,21 @@ class Slider(DeviceEntity):
 
 
 class Switch(DeviceEntity):
-    def __init__(self, key: int, object_id: str, name: str, icon: str, on_set: Callable[[bool], None]) -> None:
-        super().__init__(key, object_id, name, icon, EntityCategory.NONE)
+    def __init__(
+        self,
+        key: int,
+        object_id: str,
+        name: str,
+        icon: str,
+        on_set: Callable[[bool], None],
+        *,
+        category: EntityCategory,
+    ) -> None:
+        super().__init__(key, object_id, name, icon, category)
         self._on_set = on_set
         self._value: bool | None = None
 
-    def set(self, value: bool) -> None:
+    def set(self, value: bool | None) -> None:
         if value == self._value:
             return
         self._value = value
@@ -272,9 +280,16 @@ class AudioLink:
     own, so the loop never waits on the socket.
     """
 
-    def __init__(self, path: str, voice_level: Slider, audio_output: TextSensor) -> None:
+    def __init__(
+        self,
+        path: str,
+        levels: dict[str, Slider],
+        inputs: dict[str, Switch],
+        audio_output: TextSensor,
+    ) -> None:
         self._path = path
-        self._voice_level = voice_level
+        self._levels = levels
+        self._inputs = inputs
         self._audio_output = audio_output
         self._outbox: queue.Queue[dict[str, Any]] = queue.Queue()
         self._socket: socket.socket | None = None
@@ -283,8 +298,11 @@ class AudioLink:
         threading.Thread(target=self._read, name="smartamp-audio-link", daemon=True).start()
         threading.Thread(target=self._write, name="smartamp-audio-commands", daemon=True).start()
 
-    def set_voice_volume(self, percent: float) -> None:
-        self._outbox.put({"command": "set-voice-volume", "percent": max(0.0, min(100.0, percent))})
+    def set_volume(self, bus: str, percent: float) -> None:
+        self._outbox.put({"command": f"set-{bus}-volume", "percent": max(0.0, min(100.0, percent))})
+
+    def set_source_enabled(self, name: str, enabled: bool) -> None:
+        self._outbox.put({"command": "set-source-state", "name": name, "state": "on" if enabled else "off"})
 
     def _write(self) -> None:
         while True:
@@ -303,15 +321,14 @@ class AudioLink:
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
                     connection.connect(self._path)
-                    self._socket = connection
                     connection.sendall(b'{"command": "get-state"}\n')
+                    self._socket = connection
                     self._listen(connection)
             except OSError as err:
                 _LOGGER.debug("Audio manager socket unavailable: %s", err)
             finally:
                 self._socket = None
-                self._voice_level.set(None)
-                self._audio_output.set(None)
+                self._apply_state({})
             time.sleep(AUDIO_RECONNECT_SECONDS)
 
     def _listen(self, connection: socket.socket) -> None:
@@ -329,8 +346,17 @@ class AudioLink:
             return
         if not isinstance(event, dict) or event.get("event") != "state":
             return
-        self._voice_level.set(voice_bus_volume(event))
-        self._audio_output.set(describe_audio_output(event))
+        self._apply_state(event)
+
+    def _apply_state(self, state: dict[str, Any]) -> None:
+        for bus, slider in self._levels.items():
+            slider.set(bus_volume(state.get(f"{bus}_bus")))
+        sources = state.get("sources")
+        for name, switch in self._inputs.items():
+            source = sources.get(name) if isinstance(sources, dict) else None
+            enabled = source.get("enabled") if isinstance(source, dict) else None
+            switch.set(enabled if isinstance(enabled, bool) else None)
+        self._audio_output.set(describe_audio_output(state))
 
 
 def describe_audio_output(state: dict[str, Any]) -> str | None:
@@ -358,15 +384,13 @@ def panel_report(raw: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else {}
 
 
-def voice_bus_volume(state: dict[str, Any]) -> float | None:
-    """The voice bus level from a state event, or None when there is none."""
-    bus = state.get("voice_bus")
-    if not isinstance(bus, dict) or not bus.get("enabled"):
+def bus_volume(bus: Any) -> int | None:
+    if not isinstance(bus, dict) or bus.get("enabled") is False:
         return None
     volume = bus.get("volume")
-    if isinstance(volume, bool) or not isinstance(volume, (int, float)):
+    if type(volume) not in (int, float) or not 0 <= volume <= 100:
         return None
-    return float(round(volume))
+    return round(volume)
 
 
 def parse_service_states(output: str) -> dict[str, dict[str, str]]:
@@ -495,13 +519,13 @@ def power(verb: str) -> Callable[[], None]:
     return press
 
 
-def read_build(path: str) -> dict[str, Any]:
+def read_json_object(path: str) -> dict[str, Any]:
     try:
-        build = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as err:
         _LOGGER.warning("Could not read %s: %s", path, err)
         return {}
-    return build if isinstance(build, dict) else {}
+    return data if isinstance(data, dict) else {}
 
 
 class Device:
@@ -513,10 +537,12 @@ class Device:
         self._started = False
         self._peripheral: PeripheralAPIServer | None = None
 
-        voice_level = Slider(next(keys), "voice_level", "Voice level", "mdi:account-voice", self._set_voice_volume)
+        voice_level = Slider(
+            next(keys), "voice_level", "Voice level", "mdi:account-voice",
+            lambda percent: self._audio.set_volume("voice", percent),
+        )
         audio_output = TextSensor(next(keys), "audio_output", "Audio output", "mdi:speaker")
         self.entities.extend([voice_level, audio_output])
-        self._audio = AudioLink(os.environ["SMARTAMP_AUDIO_SOCKET"], voice_level, audio_output)
 
         if os.environ.get("SMARTAMP_RESTART_ENABLED") == "true":
             self.entities.append(Button(next(keys), "restart", "Restart", "", "restart", power("reboot")))
@@ -530,7 +556,7 @@ class Device:
             services[unit] = TextSensor(next(keys), object_id, f"{label} service", "mdi:cog")
         self.entities.extend(services.values())
 
-        build = read_build(os.environ.get("SMARTAMP_BUILD_FILE", "/etc/smartamp/build.json"))
+        build = read_json_object(os.environ.get("SMARTAMP_BUILD_FILE", "/etc/smartamp/build.json"))
         for field, object_id, name, icon in (
             ("commit", "commit", "Smart Amp commit", "mdi:source-commit"),
             ("voice_assistant", "voice_assistant_version", "Voice assistant version", "mdi:package-variant"),
@@ -565,19 +591,39 @@ class Device:
             self._deck_brightness = Slider(
                 next(keys), "stream_deck_brightness", "Stream Deck brightness", "mdi:brightness-6",
                 lambda percent: self._set_panel_brightness(percent=percent), minimum=MIN_DECK_BRIGHTNESS,
+                category=EntityCategory.CONFIG,
             )
             self.entities.append(self._deck_brightness)
             if os.environ.get("SMARTAMP_DECK_AUTO_BRIGHTNESS") == "true":
                 self._deck_auto = Switch(
                     next(keys), "stream_deck_auto_brightness", "Stream Deck auto brightness", "mdi:brightness-auto",
                     lambda auto: self._set_panel_brightness(auto=auto),
+                    category=EntityCategory.CONFIG,
                 )
                 self.entities.append(self._deck_auto)
 
-        self._sampler = Sampler(services, firmware)
+        music_level = Slider(
+            next(keys), "volume", "Volume", "mdi:volume-high",
+            lambda percent: self._audio.set_volume("music", percent),
+        )
+        self.entities.append(music_level)
 
-    def _set_voice_volume(self, percent: float) -> None:
-        self._audio.set_voice_volume(percent)
+        audio_config = read_json_object(os.environ.get("SMARTAMP_AUDIO_CONFIG", "/etc/smartamp/audio.json"))
+        sources = audio_config.get("sources")
+        inputs: dict[str, Switch] = {}
+        for name, label, icon in (("aux", "AUX", "mdi:audio-input-stereo-minijack"), ("usb", "USB", "mdi:usb")):
+            source = sources.get(name) if isinstance(sources, dict) else None
+            if isinstance(source, dict) and "enabled" in source:
+                inputs[name] = Switch(
+                    next(keys), name, label, icon,
+                    lambda enabled, name=name: self._audio.set_source_enabled(name, enabled),
+                    category=EntityCategory.CONFIG,
+                )
+        self.entities.extend(inputs.values())
+        self._audio = AudioLink(
+            os.environ["SMARTAMP_AUDIO_SOCKET"], {"music": music_level, "voice": voice_level}, inputs, audio_output,
+        )
+        self._sampler = Sampler(services, firmware)
 
     def _set_panel_brightness(self, **data: Any) -> None:
         if self._peripheral is not None:

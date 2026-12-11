@@ -432,15 +432,13 @@ duck holds, the panel stays awake, and the voice key cancels rather than
 starting a second request.
 
 The amp's device in Home Assistant is the satellite itself, so the launcher
-adapter also appends a few entities of its own to LVA's entity list
-(`smartamp_ha_device.py`), which puts them on the same device page: the voice
-level, each Smart Amp unit's state, what is deployed, and Restart and Shutdown
-buttons that reboot and halt the Pi. The voice level is a second client of the audio manager's
-socket: it sends `set-voice-volume` and follows the `state` events the manager
-broadcasts on every change, which is also how a move made in Home Assistant
-reaches the deck and the other way round. The same events carry whether the
-manager has released its idle bridges, which the page shows as the audio
-output being `active` or `idle`. A unit with a deck also shows its panel's
+adapter adds the amp's own entities to LVA's list in `smartamp_ha_device.py`.
+The **Volume** and **Voice level** sliders and the **AUX** and **USB** switches
+share a connection to the audio manager. The adapter reads `audio.json` for
+which switches to expose, then follows the manager's `state` events for every
+value. Home Assistant and the deck both send commands to the manager and
+receive the resulting state. The page uses the same events to show whether the
+audio output is `active` or `idle`. A unit with a deck also shows its panel's
 `lit`, `dim` or `off`: `streamdeck/panel-report.mts` sends each change to the
 assistant as a `smartamp_panel` message on the peripheral socket, and the
 adapter takes it off there before upstream's dispatcher sees a command it

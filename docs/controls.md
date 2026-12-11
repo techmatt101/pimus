@@ -203,9 +203,10 @@ a reboot puts the inventory value back, and each move shifts the echo path the
 microphone array cancels against, so the AEC re-converges on the next thing it
 hears. Set it and leave it; make a change that should stick in `host_vars`.
 
-The voice level is also **Voice level** on the amp's device page in Home
-Assistant ([configuration](configuration.md#the-amps-home-assistant-device)):
-both move the same level, and each follows the other.
+The amp's Home Assistant device page has **Volume** and **Voice level** sliders
+that adjust the same music and voice levels as the dials. The **AUX** and **USB**
+switches under **Configuration** follow the corresponding `SYSTEM` keys.
+See [the amp's Home Assistant device](configuration.md#the-amps-home-assistant-device).
 
 The music and voice levels are the two the audio manager holds. While the
 volume mute is on the music level still reads where the dial left it, because

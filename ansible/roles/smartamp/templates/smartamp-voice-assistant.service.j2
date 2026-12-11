@@ -20,8 +20,8 @@ Environment=SMARTAMP_ENDPOINT_SILENCE_MS={{ voice_assistant_endpoint_silence_ms 
 Environment=SMARTAMP_ENDPOINT_PATIENT_SILENCE_MS={{ voice_assistant_endpoint_patient_silence_ms }}
 Environment=SMARTAMP_ENDPOINT_SHORT_PHRASE_MS={{ voice_assistant_endpoint_short_phrase_ms }}
 Environment=SMARTAMP_ENDPOINT_MIN_SPEECH_MS={{ voice_assistant_endpoint_min_speech_ms }}
-# Read by the launcher's Home Assistant device entities: the socket the voice
-# level is set through, the units whose state is shown, what was deployed, the
+# Read by the launcher's Home Assistant device entities: the audio socket and
+# configured inputs, the units whose state is shown, what was deployed, the
 # firmware pins the arrays' readings are compared with, and whether the
 # Restart and Shutdown buttons exist (each needs the polkit rule voice.yml
 # installs with it).
@@ -30,6 +30,7 @@ Environment=SMARTAMP_ENDPOINT_MIN_SPEECH_MS={{ voice_assistant_endpoint_min_spee
      + (['smartamp-sendspin.service'] if (sendspin_enabled | bool) else [])
      + (['smartamp-controller.service'] if (smartamp_controller_enabled | bool) else []) %}
 Environment=SMARTAMP_AUDIO_SOCKET=/run/user/{{ smartamp_uid }}/smartamp-audio.sock
+Environment="SMARTAMP_AUDIO_CONFIG={{ smartamp_config_dir }}/audio.json"
 Environment="SMARTAMP_SERVICE_UNITS={{ smartamp_ha_units | join(' ') }}"
 Environment=SMARTAMP_BUILD_FILE={{ smartamp_config_dir }}/build.json
 Environment="SMARTAMP_RESPEAKER_USB_ID={{ smartamp_respeaker_caps.usb_vendor_id }} {{ smartamp_respeaker_caps.usb_product_id }}"
