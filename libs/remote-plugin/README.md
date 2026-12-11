@@ -44,3 +44,4 @@ reload. Use `onDispose(callback)` for resources you create yourself.
 
 Set `layout: 'caption'` on a face to reserve the bottom of the key for its
 `label`. The default `layout: 'full'` uses the full key for the face.
+Use `tileContentSize?.('caption')` to size artwork for the space above the label.

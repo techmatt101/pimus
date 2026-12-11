@@ -3,14 +3,14 @@ import {fileURLToPath} from 'node:url'
 
 import {iconImage} from './icons.mjs'
 import type {IconName} from './icon-set.mjs'
+import {DECK_FONT as FONT, DECK_SEMIBOLD as BOLD} from './tile-geometry.mjs'
 
-export const FONT = 'Deck'
+export {FONT, BOLD}
 
 /** @napi-rs/canvas declares this type but does not export it. */
 export type Gradient = ReturnType<SKRSContext2D['createLinearGradient']>
 
 export const REGULAR = 500
-export const BOLD = 600
 
 // Pi OS Lite has almost no fonts, and a missing file fails silently as blank text;
 // the path relies on `make build` copying assets/ beside the compiled sources.

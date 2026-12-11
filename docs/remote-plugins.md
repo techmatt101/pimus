@@ -68,6 +68,7 @@ that function so two tiles can use the same plugin independently.
 | `strip` | Draw a 600 × 100 canvas across the first three dials while leaving the keys in place. See [Canvas strip](#canvas-strip). |
 | `showPage(tiles, dials?)` | Open the first subpage or replace the current subpage. A page holds up to seven faces with optional `press()` callbacks and up to three dials. Use `null` for an empty slot. |
 | `tileCount?.()` | Return the number of programmable key slots on the connection. Use six as a fallback with older companions. |
+| `tileContentSize?.(layout)` | Return the artwork width and height in pixels for `full` or `caption`. Use this to size custom bitmaps. The caption area is already excluded. |
 | `updateTile(tile, patch)` | Update a tile passed to `showPage()` or `pushPage()`. Redraws just that tile when it is visible. |
 | `updateDial(dial, patch)` | Update a dial passed to `showPage()` or `pushPage()` without changing what it controls. |
 | `dialCount()` | Return the number of dials the connected controller supports. Returns zero with older controllers or no connection. |
@@ -95,7 +96,7 @@ Set `layout: 'caption'` to use the Stream Deck's native bottom label. The
 companion fits the icon, image or rows into the upper 120 × 92 pixels and
 keeps any `status` text above the caption. The caption uses the face's `label`,
 which starts with the profile label for a home tile. On older controllers the
-companion draws the caption into the image.
+companion draws the caption into the image using the same Stream Deck font.
 
 Use `layout: 'full'` for edge-to-edge artwork or a face that needs all
 120 × 120 pixels. This is the default for plugins. In this layout an
@@ -214,7 +215,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
-| [AI Agents](../plugins/ai-agents/README.md) | Show a color-coded session count and open a grid of Claude and Codex sessions. |
+| [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |
 | [Volume Mixer](../plugins/volume-mixer/README.md) | Use three dials to control Windows app volume through a plugin-owned helper. Includes a simulated mixer in Playground. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 

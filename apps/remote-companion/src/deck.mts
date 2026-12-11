@@ -1,7 +1,7 @@
 import {parse} from 'yaml'
-import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, PluginSettings, ShortcutOptions, StripView} from '@pimus/remote-plugin'
+import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, PluginSettings, ShortcutOptions, StripView, TileSize} from '@pimus/remote-plugin'
 import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, REMOTE_STRIP_HEIGHT, REMOTE_STRIP_WIDTH, type RemoteDialInput, type UsbStripFrame, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
-import {CAPTION_BACKGROUND, CAPTION_CENTER, CAPTION_HEIGHT, CAPTION_SIZE, CAPTION_TOP, CAPTION_WIDTH, FACE_CENTER, KEY_SIZE} from '../../controller/src/streamdeck/tile-geometry.mjs'
+import {CAPTION_BACKGROUND, CAPTION_CENTER, CAPTION_FONT, CAPTION_HEIGHT, CAPTION_TOP, CAPTION_WIDTH, FACE_CENTER, KEY_SIZE} from '../../controller/src/streamdeck/tile-geometry.mjs'
 
 import {record} from './profiles.mjs'
 
@@ -275,6 +275,7 @@ export class Deck {
             },
             dialCount: () => this.options.dialCount?.() ?? REMOTE_DIAL_COUNT,
             tileCount: () => this.#tileCount(),
+            tileContentSize,
             showPage: (tiles, dials) => this.#show(tiles, dials, false),
             isPageVisible: (tiles) => !this.#disposed && this.#currentPage().tiles === tiles,
             updateTile: (pageTile, patch) => this.#updateTile(pageTile, patch),
@@ -313,6 +314,10 @@ export function stripFrame({id, slot, view}: ActiveStrip): UsbStripFrame {
     }
 }
 
+function tileContentSize(layout: Face['layout']): TileSize {
+    return {width: KEY_SIZE, height: layout === 'caption' ? CAPTION_TOP : KEY_SIZE}
+}
+
 export function tileFrame(face: Face, nativeCaption = false): UsbTileFace {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = KEY_SIZE
@@ -320,7 +325,7 @@ export function tileFrame(face: Face, nativeCaption = false): UsbTileFace {
     if (!ctx) throw new Error('Could not render the tile.')
     const captioned = face.layout === 'caption'
     const caption = captioned ? face.label.trim().slice(0, 80) : ''
-    const height = captioned ? CAPTION_TOP : KEY_SIZE
+    const {height} = tileContentSize(face.layout)
     ctx.fillStyle = face.color ?? (face.rows ? '#18202b' : '#38455e')
     ctx.fillRect(0, 0, KEY_SIZE, KEY_SIZE)
     const cover = captioned ? undefined : face.image
@@ -343,7 +348,7 @@ export function tileFrame(face: Face, nativeCaption = false): UsbTileFace {
         ctx.fillStyle = CAPTION_BACKGROUND
         ctx.fillRect(0, CAPTION_TOP, KEY_SIZE, CAPTION_HEIGHT)
         ctx.fillStyle = '#fff'
-        ctx.font = `600 ${CAPTION_SIZE}px system-ui`
+        ctx.font = CAPTION_FONT
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText(caption, KEY_SIZE / 2, CAPTION_CENTER, CAPTION_WIDTH)

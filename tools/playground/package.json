@@ -11,7 +11,7 @@
         "extends": "../../package.json"
     },
     "scripts": {
-        "build": "pnpm run clean && tsc",
+        "build": "pnpm run clean && tsc && cp -R ../../apps/controller/assets dist/apps/controller/assets",
         "typecheck": "tsc --noEmit",
         "clean": "rm -rf dist",
         "start": "pnpm run build && node dist/tools/playground/src/supervisor.mjs",

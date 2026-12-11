@@ -1,5 +1,6 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_DIAL_COUNT, USB_LEGACY_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
+import {DECK_FONT, DECK_SEMIBOLD} from '../../controller/src/streamdeck/tile-geometry.mjs'
 import {configuration, Deck, pluginLoader, stripFrame, tileFrame} from './deck.mjs'
 import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
@@ -217,6 +218,13 @@ function queueReload(profile?: string): void {
     reloads = reloads.then(() => reload(profile)).catch(showError)
 }
 
+async function loadCaptionFont(): Promise<void> {
+    const response = await fetch(new URL('./fonts/BarlowCondensed-SemiBold.ttf', import.meta.url))
+    if (!response.ok) throw new Error('Could not load the Stream Deck caption font.')
+    const font = new FontFace(DECK_FONT, await response.arrayBuffer(), {weight: String(DECK_SEMIBOLD)})
+    document.fonts.add(await font.load())
+}
+
 const events = new Channel<string>()
 events.onmessage = (action) => {
     if (action === 'reload') queueReload()
@@ -228,7 +236,7 @@ events.onmessage = (action) => {
         void usb.configure(sandbox)
     }
 }
-void invoke<boolean>('register_tray', {events}).then((playground) => {
+void loadCaptionFont().catch(console.error).then(() => invoke<boolean>('register_tray', {events})).then((playground) => {
     sandbox = playground
     queueReload()
     return usb.configure(playground)

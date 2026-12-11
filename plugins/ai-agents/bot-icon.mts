@@ -14,20 +14,19 @@ export function botKind(agent: string): BotKind {
     return 'other'
 }
 
-export async function botImage(kind: BotKind, sessionCount?: string): Promise<ImageBitmap | undefined> {
+export async function botImage(kind: BotKind): Promise<ImageBitmap | undefined> {
     if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return
     const canvas = document.createElement('canvas')
     canvas.width = 120
     canvas.height = 88
-    const context = canvas.getContext('2d')
-    if (!context) return
-    const ctx = context
-    const {shell, trim, visor, eyes} = PALETTES[kind]
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    drawBot(ctx, kind)
+    return createImageBitmap(canvas)
+}
 
-    if (sessionCount !== undefined) {
-        ctx.translate(1, 19)
-        ctx.scale(0.63, 0.63)
-    }
+export function drawBot(ctx: CanvasRenderingContext2D, kind: BotKind): void {
+    const {shell, trim, visor, eyes} = PALETTES[kind]
 
     function pill(x: number, y: number, width: number, height: number, radius: number, color: string): void {
         ctx.fillStyle = color
@@ -54,14 +53,4 @@ export async function botImage(kind: BotKind, sessionCount?: string): Promise<Im
     ctx.moveTo(56, 51)
     ctx.quadraticCurveTo(60, 56, 64, 51)
     ctx.stroke()
-
-    if (sessionCount !== undefined) {
-        ctx.resetTransform()
-        ctx.fillStyle = '#fff'
-        ctx.font = '800 38px system-ui'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(sessionCount, 89, 45, 44)
-    }
-    return createImageBitmap(canvas)
 }

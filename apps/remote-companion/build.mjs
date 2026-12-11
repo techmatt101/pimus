@@ -1,4 +1,4 @@
-import {copyFile, rm} from 'node:fs/promises'
+import {copyFile, mkdir, rm} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
 import {build} from 'esbuild'
 
@@ -12,5 +12,10 @@ await build({
     outExtension: {'.js': '.mjs'},
     minify: true,
 })
-await copyFile('src/index.html', 'dist/index.html')
+await mkdir('dist/fonts')
+await Promise.all([
+    copyFile('src/index.html', 'dist/index.html'),
+    copyFile('../controller/assets/fonts/BarlowCondensed-SemiBold.ttf', 'dist/fonts/BarlowCondensed-SemiBold.ttf'),
+    copyFile('../controller/assets/fonts/OFL.txt', 'dist/fonts/OFL.txt'),
+])
 execFileSync(process.execPath, ['../../plugins/bundle-companion.mjs', 'dist/plugins.json'], {stdio: 'inherit'})

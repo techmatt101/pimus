@@ -19,6 +19,11 @@ export interface Face {
     stripLoading?: string
 }
 
+export interface TileSize {
+    width: number
+    height: number
+}
+
 export type Press = () => void | Promise<void>
 export type PageTile = Face & {press?: Press}
 export type Page = (PageTile | null)[]
@@ -112,6 +117,8 @@ export interface PluginContext {
     strip?: PluginStrip
     dialCount(): number
     tileCount?(): number
+    /** Space available for tile artwork in the chosen layout, excluding the caption. */
+    tileContentSize?(layout: NonNullable<Face['layout']>): TileSize
     showPage(tiles: Page, dials?: readonly (PageDial | null)[]): void
     isPageVisible(tiles: Page): boolean
     updateTile(tile: PageTile, patch: Partial<Face>): void

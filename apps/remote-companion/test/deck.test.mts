@@ -181,10 +181,17 @@ test('status-list faces show three rows and count the remaining entries', () => 
     }
 })
 
-test('caption faces reserve space for one label on current and older controllers', (t) => {
+test('caption faces reserve space for one label on current and older controllers', async (t) => {
+    const deck = await Deck.create({tiles: [{label: 'AI Agents', plugin: 'test'}]}, async () => ({tileContentSize}) => {
+        assert.deepEqual(tileContentSize?.('full'), {width: 120, height: 120})
+        assert.deepEqual(tileContentSize?.('caption'), {width: 120, height: 92})
+    }, {update() {}, async openUrl() {}, onError(error) { throw error }})
+    t.after(() => deck.dispose())
+
     const text: [string, number][] = []
     const images: number[][] = []
     const context = {
+        font: '',
         createLinearGradient: () => ({addColorStop() {}}),
         fillRect() {},
         drawImage: (_image: unknown, ...bounds: number[]) => images.push(bounds),
@@ -202,6 +209,7 @@ test('caption faces reserve space for one label on current and older controllers
     assert.deepEqual(images.pop(), [25, 0, 70, 70])
     assert.equal(tileFrame(face).label, undefined)
     assert.deepEqual(text.splice(0), [['Working', 82], ['AI Agents', 106]])
+    assert.equal(context.font, '600 19px Deck, system-ui')
 
     assert.equal(tileFrame({...face, layout: 'full'}, true).label, undefined)
     assert.deepEqual(text, [['AI Agents', 86], ['Working', 106]])
