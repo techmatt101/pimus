@@ -1,19 +1,17 @@
 import {isEntityOn, numericAttribute} from '../../home-assistant/entity.mjs'
 import {haBinding} from '../bindings.mjs'
 import {hexColor, kelvinColor, shade} from '../color.mjs'
-import {fraction} from '../dial.mjs'
 import {entityDial} from '../dials/entity-dial.mjs'
 import {lightTemperatureDial} from '../dials/light-temperature.mjs'
 import type {ControllerServices} from '../layout.mjs'
-import {EntityToggleTile} from '../tiles/entity-toggle-tile.mjs'
 import type {HomeAssistantEntity} from '../../types.mjs'
 import {back, type Feature, folder, key, row, sentence} from './feature.mjs'
 
 const LIGHT_SHADE = 0.6
 
 export function lights({ha, model, room}: Pick<ControllerServices, 'ha' | 'model' | 'room'>): Feature | null {
-    const {lights: light, scenes = [], blinds} = room
-    if (!light && scenes.length === 0 && !blinds) return null
+    const {lights: light, scenes = []} = room
+    if (!light && scenes.length === 0) return null
     const lastScene = (): string | undefined => {
         let latest = Number.NEGATIVE_INFINITY
         let label: string | undefined
@@ -49,21 +47,12 @@ export function lights({ha, model, room}: Pick<ControllerServices, 'ha' | 'model
         pages: [{
             name: 'LIGHTS',
             grid: [
-                row(back(), blinds ? new EntityToggleTile(ha, {
-                    label: 'Blinds',
-                    entity: blinds,
-                    icon: 'blinds',
-                    onColor: '#1e4d6b',
-                    offColor: '#14222c',
-                    level: (entity) => fraction(numericAttribute(entity, 'current_position'), 100),
-                    caption: (_, on) => (on === undefined ? undefined : 'Blinds'),
-                }) : null),
+                row(back('OFFICE')),
                 row(...scenes.map((scene) => key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb'))),
             ],
             controls: [
                 light ? entityDial(ha, 'BRIGHTNESS', light) : null,
                 light ? lightTemperatureDial(ha, 'TEMPERATURE', light) : null,
-                blinds ? entityDial(ha, 'BLINDS', blinds) : null,
             ],
         }],
     }
@@ -78,13 +67,17 @@ function lightsReading(entity: HomeAssistantEntity | undefined, on: boolean | un
     return percentage > 0 && percentage < 100 ? `${percentage}%` : 'ON'
 }
 
-// The light's own colour, darkened so white text stays readable: its colour
-// temperature's, or the colour it is set to.
+// Darkened so white text stays readable.
 function lightColor(light: HomeAssistantEntity | undefined): string | undefined {
+    const color = lightTint(light)
+    return color === undefined ? undefined : shade(color, LIGHT_SHADE)
+}
+
+// Its colour temperature's, or the colour it is set to.
+export function lightTint(light: HomeAssistantEntity | undefined): string | undefined {
     const kelvin = numericAttribute(light, 'color_temp_kelvin')
     const rgb = light?.attributes.rgb_color
-    const color = light?.attributes.color_mode === 'color_temp' && kelvin !== undefined
+    return light?.attributes.color_mode === 'color_temp' && kelvin !== undefined
         ? kelvinColor(kelvin)
         : Array.isArray(rgb) && rgb.length === 3 ? hexColor(rgb.map(Number)) : undefined
-    return color === undefined ? undefined : shade(color, LIGHT_SHADE)
 }

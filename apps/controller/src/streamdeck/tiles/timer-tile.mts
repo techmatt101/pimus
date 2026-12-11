@@ -10,7 +10,6 @@ const RING_WIDTH = 5
 const READING_SIZE = 30
 
 const IDLE_BACKGROUND = '#1c1c1c'
-const IDLE_RING = '#8d6e63'
 const IDLE_ICON = '#ffb74d'
 const TRACK = '#4e342e'
 const RINGING_GLOW = '#ffd180'
@@ -66,8 +65,7 @@ export class TimerTile implements Tile {
         const timer = this.#timer()
         if (!timer) {
             drawBackground(surface, IDLE_BACKGROUND)
-            drawRing(surface, x, 1, IDLE_RING)
-            drawIcon(surface, 'timer', {x, y: FACE_CENTER, size: 40, color: IDLE_ICON})
+            drawIcon(surface, 'timer', {x, y: FACE_CENTER, size: 54, color: IDLE_ICON})
             drawCaption(surface, this.#label)
             drawFolderMarker(surface)
             return

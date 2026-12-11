@@ -46,23 +46,25 @@ strip](#the-touch-strip)).
 
 ## Pages
 
-The keys work like folders. `HOME` holds two keys you press all day and six
-**folder keys**; a folder key shows a summary of its feature and opens a page
-of that feature's keys, whose top-left key goes back:
+`HOME` holds the voice and calendar keys alongside six folder keys. A folder
+key shows a summary of its feature and opens its page. The top-left key goes
+back.
 
 ```text
-HOME     [ Voice   ][ Lights ▸ ][ Climate ▸ ][ Remote ▸ ]
-         [ Timer ▸ ][ Music ▸  ][ Home ▸    ][ System ▸ ]
+HOME     [ Voice   ][ Music ▸  ][ Calendar ][ Remote ▸ ]
+         [ Timer ▸ ][ Office ▸ ][ Home ▸   ][ System ▸ ]
 
-TIMER    [ ← ][ Start ][ Cancel ][ Resume ]
-         [ 10 ][ 15 ][ 30 ][ 1 Hour ]
-LIGHTS   [ ← ][ Blinds ][ ][ ]
+OFFICE   [ ← ][ Lights ▸ ][ Climate ▸ ][ Fan ]
+         [ PC ][ Sit ][ Stand ][ Blinds ]
+LIGHTS   [ ← ][ ][ ][ ]
          [ Day ][ Tron ][ ][ ]
 CLIMATE  [ ← ][ Room ][ ][ ]
-         [ Mode ][ Fan ][ ][ ]
+         [ Mode ][ ][ ][ ]
+TIMER    [ ← ][ Start ][ Cancel ][ Resume ]
+         [ 10 ][ 15 ][ 30 ][ 1 Hour ]
 MUSIC    [ ← ][ Play on ][ Clear ][ ]
          [ Fav 1 ][ Fav 2 ][ Fav 3 ][ Fav 4 ]
-HOUSE    [ ← ][ Sit ][ Stand ][ PC ]
+HOUSE    [ ← ][ ][ ][ ]
          [ Door ][ Printer ][ ][ ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
@@ -76,28 +78,31 @@ That is the office, whose room lists everything. Captions are in mixed case;
 the rest of this page names a folder by its page name in capitals (`LIGHTS`)
 and a key by what it does. A room that lacks a feature
 gets a blank key in that position, so a key never moves between units: no
-`lights`, `scenes`, or `blinds` blanks LIGHTS, no `radiator` or `fan` blanks
-CLIMATE, no `satellite` blanks TIMER, and no `desk`, `pc`, or `house.cameras`
-blanks the HOME folder key. Inside
-a folder the same holds per key and per dial: a room with lights and no blinds
-has a blank where BLINDS would be and no BLINDS dial. CLIMATE's on/off keys
-sit directly above the dials that turn the same devices: `MODE` steps the
+`lights` or `scenes` blanks LIGHTS, no `radiator` blanks CLIMATE,
+no `satellite` blanks TIMER, no `house.calendar` blanks CALENDAR, and no
+`house.cameras` blanks the HOME folder key. The OFFICE key is blank when the
+room has none of LIGHTS, CLIMATE, `desk`, `pc`, `fan`, and `blinds`. Inside
+a folder the same holds per key and per dial: a room with a fan and no blinds
+has a blank where BLINDS would be and no BLINDS dial. CLIMATE's `MODE` sits
+directly above the dial that turns the same radiator, and steps the
 radiator to its next mode (off, auto, heat) exactly as pressing the HEAT dial
-does, with a dot per mode the thermostat offers and the current one lit, and
-`FAN` toggles. LIGHTS puts `BLINDS` beside the back key and its scene presets
-along the bottom row; the blinds toggle there and turn on the third dial. Each
-of these keys draws on, off, and unknown. The blinds are with the
-lights because in a room they mostly set how much daylight comes in. SYSTEM is always there, and MUSIC whenever there is a player: PLAY ON is
+does, with a dot per mode the thermostat offers and the current one lit.
+OFFICE's `FAN` toggles the fan, whose speed is the third dial, and its
+`BLINDS` opens or closes the blinds, whose position is the second. LIGHTS puts
+its scene presets along the bottom row. Each of these keys draws on, off, and
+unknown. SYSTEM is always there, and MUSIC whenever there is a player: PLAY ON is
 blank when only one of `house.speakers` and the room's `player` is listed,
 since that one is then the only choice.
 
 `REMOTE` exists only on a unit with remote tiles enabled; its slot on `HOME` is
 blank otherwise. While no companion or client is connected the key is greyed
-out with a line through its icon, and pressing it does nothing. The `HOME ▸` key opens a folder for the desk and the house
-around it — the desk presets, the PC, the cameras — and is where more of the
-same belong; in code its page is `HOUSE`, since `HOME` is the top page. Its
-bottom row is `house.cameras`, one key each (see [the strip](#the-strip--stripbinding)). `POWER` and `TRIM` are folders inside `SYSTEM`; each back key
-returns to the folder it was opened from.
+out with a line through its icon, and pressing it does nothing. `OFFICE`
+gathers the room's own devices: the LIGHTS and CLIMATE folders, the desk
+presets, the PC, and the fan. The `HOME ▸` key opens the `HOUSE` page, whose
+bottom row is `house.cameras`, one key each (see [the
+strip](#the-strip--stripbinding)); in code its page is `HOUSE`, since `HOME` is
+the top page. `LIGHTS` and `CLIMATE` open from `OFFICE`, and `POWER` and `TRIM`
+from `SYSTEM`. Back returns to the parent folder.
 MUSIC's bottom row is the first four of Music Assistant's favourite playlists,
 by name, each key captioned with its playlist's name; star a playlist in Music
 Assistant to put it there. They are read again each time the folder opens, a
@@ -105,7 +110,12 @@ slot with no favourite to fill it is a blank key that does nothing, and while
 the favourites cannot be read (Home Assistant or Music Assistant unreachable)
 the four draw unknown, a grey `?`.
 `TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
-press silences it. `PLAY ON` in `MUSIC` chooses which Music Assistant player
+press silences it.
+`CALENDAR` shows the event title from `house.calendar` in Home Assistant.
+Events in progress are marked `Now`. Upcoming events are marked `Next` and
+show a start time or `All day`. The key shows `No events` when the calendar
+is empty and `?` when it is unavailable.
+`PLAY ON` in `MUSIC` chooses which Music Assistant player
 every music control acts on — the playlists, `CLEAR`, the media dial, and the
 track and transport on `HOME`: `HOUSE`, the house's dynamic speaker group
 (`media_player.house_speakers`), or `THIS AMP`, the amp's own player, which is
@@ -132,8 +142,9 @@ only when nothing is, so the knob can still start playback:
 | Folder | Dial 1: turn / press | Dial 2: turn / press | Dial 3: turn / press |
 |---|---|---|---|
 | `TIMER` | the length of a new timer / start it | the running timer's time remaining, its bar draining (blank with no timer) / — | — |
-| `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | blinds position / open or close |
-| `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | fan speed in its 20% steps / fan on and off | — |
+| `LIGHTS` | brightness / light on and off | colour temperature, 2000–6535 K, its bar drawn in that colour / — | — |
+| `OFFICE` | — | blinds position / open or close | fan speed in its 20% steps / fan on and off |
+| `CLIMATE` | heat target in the thermostat's 0.5° steps / next mode (off, auto, heat) | — | — |
 | `MUSIC` | media: skip / play or pause (on the now-playing face while a track shows) | — | — |
 | `SYSTEM` | the panel's brightness (see [auto brightness](#auto-brightness)) / auto or manual | the voice level | the amp ceiling, 70–100% |
 | `TRIM` | the first source's trim | the second's | the third's |
@@ -164,9 +175,20 @@ there is a level, and takes the colour of the thing itself where it has one.
 | `LIGHTS` | `ON`, `60%`, `OFF` | the colour temperature, `2700 K`; the scene most recently applied when the light is off | fills to the brightness, in the colour of the light's temperature (or the colour it is set to); dark when off |
 | `CLIMATE` | the room temperature | `Set to 19.0°`, or `Heating off` | coloured by how warm the room is, blue through green to red; brighter, with a flame, while the radiator is heating |
 | `MUSIC` | — | the track, `Paused`, or `Stopped` — a state, never a transport glyph (the strip shows the action) | lit while playing, dark when stopped |
-| `HOUSE` (the `HOME ▸` key) | — (the deck sits on the desk, so its height is not repeated) | `PC on` / `PC off`; `Moving` while the desk travels | none; solid amber while it travels, as the preset keys turn |
+| `HOUSE` (the `HOME ▸` key) | — | — | just its icon |
 | `REMOTE` | — | — | just its icon, for now |
 | `SYSTEM` | — | — | just its icon: the brightness is the folder's first dial, and a muted microphone is on `VOICE` beside it |
+
+`OFFICE` is the exception: its key is a `SummaryTile`, a small grid of its
+children laid out as the page is: LIGHTS, CLIMATE, and FAN on top, then PC,
+the desk, and BLINDS. Each one is an icon drawn in that device's colour, with
+a soft glow, while it is on (the light in its own colour, the fan cyan, the PC
+indigo, the blinds blue while open, the desk blue while raised above its lowest
+preset), grey while off, and faded while Home Assistant cannot say. CLIMATE's
+place shows the room temperature instead, coloured by how warm the room is
+and glowing while the radiator is heating. A device the room lacks leaves its
+place empty. While the desk travels, its icon and the whole key turn amber, as
+the preset keys do.
 
 An unreachable Home Assistant reads `?`. A folder key carries a small arrow at
 the right of its caption, which is how to tell it from a key that acts; `TIMER`
@@ -270,10 +292,11 @@ central dispatcher:
 | `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading `Heard you` while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed `Offline` face while LVA is unreachable. With the microphone muted and no pipeline running it turns the ring's muted red, with a struck-through microphone captioned `Muted`; a press still starts Assist. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
 | `PlaylistTile`     | One slot of `FavouritePlaylists` (`streamdeck/favourite-playlists.mts`), which reads Music Assistant's favourite playlists through its `get_library` action (`home-assistant/music-library.mts`) whenever the folder opens: a press plays the slot's playlist on the Music Assistant player, and the key is lit while the player reports that playlist back. An empty slot is blank; an unread one draws unknown. MUSIC's bottom row. |
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
+| `SummaryTile`      | A folder key that shows each of its children at a glance: up to six glances, three to a row, each an icon (or a short text, like CLIMATE's temperature) drawn in its own colour while on, grey while off, and faded while unknown. The feature supplies the glances; the key watches every entity they read. The `OFFICE` key. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
-| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
+| `EntityToggleTile` | A Home Assistant on/off key: an icon, an optional `spin`, `level`, or `steps`, and a caption that reads its own state. Its service comes from the entity's own domain; a key for something that reports a state but cannot be switched takes a `press` binding instead, which is how `PC` reads a device tracker and presses the wake-on-LAN button, and how CLIMATE's `MODE` steps the thermostat's mode, drawing a dot per mode in place of the bar (`steps`). CLIMATE's `MODE`, OFFICE's `FAN` (spinning while on, with its speed as the bar) and `BLINDS` (how far open as the bar) are three of them. |
 | `DeskPresetTile`   | One stored desk height (`SIT`, `STAND`): the height it moves to, lit while the desk rests there. A press sends the desk there; while it is travelling the key turns amber, captioned `STOP`, and any press stops it. |
-| `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is; with no timer, the timer icon inside a full ring. It carries the folder arrow, because a press opens the `TIMER` folder — except while the timer is ringing, when the key turns red with a warm glow, reads `STOP`, and a press silences it. |
+| `TimerTile`        | The amp's assistant timer, whichever way it was set: a draining ring and a countdown, named if the timer is; with no timer, just the timer icon. It carries the folder arrow, because a press opens the `TIMER` folder — except while the timer is ringing, when the key turns red with a warm glow, reads `STOP`, and a press silences it. |
 
 A tile paints onto a `Surface` (`streamdeck/surface.mts`) the renderer owns: a
 Skia canvas (`@napi-rs/canvas`) wrapped in the operations the control surface
@@ -849,9 +872,12 @@ message.
 ```yaml
 # Home Assistant automation
 triggers:
-  - trigger: state
-    entity_id: binary_sensor.front_doorbell
-    to: 'on'
+  - trigger: event.received        # the doorbell's event entity, on a ring
+    target:
+      entity_id: event.doorbell_doorbell
+    options:
+      event_type:
+        - ring
 actions:
   - event: smartamp_notify
     event_data:

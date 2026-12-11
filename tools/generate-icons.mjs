@@ -48,6 +48,7 @@ const ICONS = {
     sliders: 'SlidersVerticalIcon',
     clearQueue: 'PlayListRemoveIcon',
     timer: 'Timer01Icon',
+    calendar: 'Calendar01Icon',
     alarm: 'AlarmClockIcon',
     power: 'ShutDownIcon',
     restart: 'RefreshIcon',

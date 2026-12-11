@@ -134,8 +134,8 @@ Loudness itself is two independent levels held by the audio manager: the **music
 and aux) and the **voice level** (everything the assistant plays). The output sink is pinned at 100% and each level is
 a gain on that class's own bridge stream, so voice speaks at its set loudness whether the music is at 5% or 80%. The
 volume dial and Music Assistant's volume for this player both move the music level;
-`smartamp_startup_volume_percent` is where it starts each boot so
-the device always wakes at a predictable loudness. Because the sink is pinned, the manager also holds any stream that
+`smartamp_startup_volume_percent` sets the music level at boot to 40% by default. `office-amp` overrides it to 50%.
+Because the sink is pinned, the manager also holds any stream that
 plays straight at the output — something not routed through a bus — at the music level rather than letting it play at
 full amplifier gain once the stream has been discovered. Direct clients can still produce an initial burst before
 reconciliation; use the named buses for normal playback.
@@ -313,8 +313,9 @@ wants an analogue input which never ducks gives aux `"target": "output"` in the 
 it no longer following the shared music level.
 
 Voice playback has a bus of its own, `smartamp_voice_sink_name`, so how loud the assistant speaks is fully independent
-of the music level: TTS, timer chimes, and announcements play at `smartamp_voice_startup_volume_percent` whether the
-music sits at 5% or 80%. From boot onwards the level belongs to the deck: the SYSTEM folder's second dial sets it,
+of the music level. `smartamp_voice_startup_volume_percent` sets the boot level for TTS, timer chimes, and announcements
+to 40% by default. `office-amp` also sets it explicitly to 40%. From boot onwards the level belongs to the deck:
+the SYSTEM folder's second dial sets it,
 and the volume dial adjusts it live whenever Assist is listening, thinking, speaking, or ringing a timer. Like the
 route toggles both levels survive a clean audio manager restart (the manager restores them before playback) but return to the
 inventory defaults on reboot. The volume mute keeps that independence: it silences the music paths and leaves the
@@ -811,9 +812,11 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
 
 - **`house`** in `group_vars/all.yml` — what every deck in the house shares:
   `speakers`, the dynamic speaker group MUSIC's PLAY ON key offers beside the
-  amp's own player; `weather`, the HOME strip's weather; and `cameras`, the
-  HOME folder's bottom row (`[{label, entity}]`, at most four), each a key that
-  shows that camera's still on the strip until it is pressed again. The
+  amp's own player; `weather`, the HOME strip's weather; `calendar`, the Home
+  Assistant calendar entity shown on the top-level CALENDAR key (defaults to
+  `calendar.me`, and an empty value leaves the key blank); and `cameras`, the
+  Home folder's camera keys (`[{label, entity}]`, at most four). A camera key
+  shows its still on the strip until pressed again. The
   MUSIC folder's playlist keys are not configured: they are Music Assistant's
   first four favourite playlists, read through Home Assistant when the folder
   opens.
@@ -825,10 +828,10 @@ The deck builds its keys from two blocks, rendered into `controller.json`:
   | `lights` | LIGHTS' brightness and temperature dials, and its key's reading |
   | `scenes` | LIGHTS' keys: `[{label, entity, color}]`, `color` optional |
   | `radiator` | CLIMATE's reading, MODE key, and HEAT dial |
-  | `fan` | CLIMATE's FAN key and dial |
-  | `blinds` | LIGHTS' BLINDS key and dial |
-  | `desk` | The HOME folder's SIT and STAND keys: `{height, status, stop, presets: [{label, button, height}]}` |
-  | `pc` | The HOME folder's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
+  | `fan` | OFFICE's FAN key and dial |
+  | `blinds` | OFFICE's BLINDS key and dial |
+  | `desk` | OFFICE's SIT and STAND keys: `{height, status, stop, presets: [{label, button, height}]}` |
+  | `pc` | OFFICE's PC key: `{tracker, wake}`, the tracker it reads and the wake-on-LAN button it presses |
   | `satellite` | The TIMER key, which starts timers on that `assist_satellite` |
   | `player` | This amp's own Music Assistant player: PLAY ON's `THIS AMP` |
   | `presence` | Sleep: without it the panel dims but never sleeps ([standby and sleep](controls.md#standby-and-sleep)) |

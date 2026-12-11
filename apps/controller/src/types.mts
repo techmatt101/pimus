@@ -79,6 +79,7 @@ export interface HomeAssistantConfig {
 export interface HouseConfig {
     speakers?: string
     weather?: string
+    calendar?: string
     cameras?: CameraConfig[]
 }
 

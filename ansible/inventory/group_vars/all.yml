@@ -554,7 +554,8 @@ home_assistant_url: "https://home.techmatt101.xyz"
 #              room's `player`; without it PLAY ON is a blank key and the
 #              music controls drive the amp alone
 #   weather    the weather the HOME strip shows when nothing is playing
-#   cameras    the HOME folder's bottom row, at most four: [{label, entity}].
+#   calendar   the calendar entity for the top-level calendar key
+#   cameras    the HOME folder's cameras, at most four: [{label, entity}].
 #              A key shows that camera's still on the strip until it is
 #              pressed again; an offline camera says so rather than showing
 #              nothing. A doorbell automation names its camera separately, in
@@ -569,6 +570,7 @@ home_assistant_url: "https://home.techmatt101.xyz"
 house:
   speakers: media_player.house_speakers
   weather: weather.met_office_stafford
+  calendar: calendar.me
   cameras:
     - {label: Door, entity: camera.doorbell_high_resolution_channel}
     - {label: Printer, entity: camera.3d_printer_h2s_camera}

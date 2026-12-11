@@ -19,7 +19,7 @@ function applySecrets(value: Record<string, unknown>, env: Record<string, string
 }
 
 // A field's rule: an entity id, a label, a colour, a nested device, or a list of entries.
-type Rule = 'entity' | 'text' | 'color' | {readonly shape: Shape} | {readonly list: Shape}
+type Rule = 'entity' | 'calendar' | 'text' | 'color' | {readonly shape: Shape} | {readonly list: Shape}
 
 interface Shape {
     readonly [field: string]: Rule
@@ -28,7 +28,7 @@ interface Shape {
 const SCENE: Shape = {label: 'text', entity: 'entity', color: 'color'}
 const DESK_PRESET: Shape = {label: 'text', button: 'entity', height: 'entity'}
 const CAMERA: Shape = {label: 'text', entity: 'entity'}
-const HOUSE: Shape = {speakers: 'entity', weather: 'entity', cameras: {list: CAMERA}}
+const HOUSE: Shape = {speakers: 'entity', weather: 'entity', calendar: 'calendar', cameras: {list: CAMERA}}
 const ROOM: Shape = {
     lights: 'entity',
     scenes: {list: SCENE},
@@ -64,6 +64,8 @@ function checkShape(value: unknown, shape: Shape, path: string, top: boolean): v
 function checkRule(value: unknown, rule: Rule, path: string): void {
     if (rule === 'entity') {
         if (typeof value !== 'string' || !ENTITY_ID.test(value)) throw new Error(`${path} must be a Home Assistant entity id such as "light.office"`)
+    } else if (rule === 'calendar') {
+        if (typeof value !== 'string' || !/^calendar\.[a-z0-9_]+$/.test(value)) throw new Error(`${path} must be a Home Assistant calendar entity id such as "calendar.me"`)
     } else if (rule === 'text') {
         if (typeof value !== 'string' || value.length === 0) throw new Error(`${path} must be a non-empty string`)
     } else if (rule === 'color') {

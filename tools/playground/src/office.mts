@@ -5,6 +5,11 @@ import type {HouseConfig, RoomConfig} from '../../../apps/controller/src/types.m
 export const OFFICE_HOUSE: HouseConfig = {
     speakers: 'media_player.house_speakers',
     weather: 'weather.met_office_stafford',
+    calendar: 'calendar.me',
+    cameras: [
+        {label: 'Door', entity: 'camera.doorbell_high_resolution_channel'},
+        {label: 'Printer', entity: 'camera.3d_printer_h2s_camera'},
+    ],
 }
 
 export const OFFICE_ROOM: RoomConfig = {

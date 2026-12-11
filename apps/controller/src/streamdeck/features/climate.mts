@@ -2,13 +2,10 @@ import {numericAttribute} from '../../home-assistant/entity.mjs'
 import {haBinding} from '../bindings.mjs'
 import {entityDial, formatTemperature} from '../dials/entity-dial.mjs'
 import type {ControllerServices} from '../layout.mjs'
-import {fraction} from '../dial.mjs'
 import {EntityToggleTile, type Steps} from '../tiles/entity-toggle-tile.mjs'
 import {StatusTile, type TileStatus} from '../tiles/status-tile.mjs'
 import type {HomeAssistantEntity} from '../../types.mjs'
 import {back, type Feature, folder, row} from './feature.mjs'
-
-const FAN_TURN_MILLISECONDS = 1200
 
 // Room temperature in Celsius to a key colour, coldest first.
 const TEMPERATURE_COLORS: ReadonlyArray<readonly [below: number, color: string]> = [
@@ -20,10 +17,9 @@ const TEMPERATURE_COLORS: ReadonlyArray<readonly [below: number, color: string]>
 ]
 
 export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Feature | null {
-    const {radiator, fan} = room
-    if (!radiator && !fan) return null
+    const {radiator} = room
+    if (!radiator) return null
     const status = (): TileStatus => {
-        if (!radiator) return {}
         const thermostat = ha.entity(radiator)
         const temperature = numericAttribute(thermostat, 'current_temperature')
         const target = numericAttribute(thermostat, 'temperature')
@@ -36,40 +32,25 @@ export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Fe
             color: temperature === undefined ? undefined : temperatureColor(temperature),
         }
     }
-    const reading = {icon: 'thermometer' as const, color: '#37474f', entities: radiator ? [radiator] : [], status}
+    const reading = {icon: 'thermometer' as const, color: '#37474f', entities: [radiator], status}
     return {
         key: folder(ha, 'CLIMATE', reading),
         pages: [{
             name: 'CLIMATE',
-            // Each toggle sits over the dial that turns the same device.
             grid: [
-                row(back(), radiator ? new StatusTile(ha, {label: 'Room', ...reading}) : null),
-                row(
-                    radiator ? new EntityToggleTile(ha, {
-                        label: 'Mode',
-                        entity: radiator,
-                        icon: 'flame',
-                        onColor: '#b25a00',
-                        offColor: '#2a1a0d',
-                        steps: modeSteps,
-                        caption: (_, on) => (on === undefined ? undefined : 'Mode'),
-                        press: haBinding(ha, 'climate_mode', radiator),
-                    }) : null,
-                    fan ? new EntityToggleTile(ha, {
-                        label: 'Fan',
-                        entity: fan,
-                        icon: 'fan',
-                        onColor: '#00695c',
-                        offColor: '#0d2622',
-                        level: (entity) => fraction(numericAttribute(entity, 'percentage'), 100),
-                        spin: (entity, phase) => (phase / FAN_TURN_MILLISECONDS) * Math.max(0.25, (numericAttribute(entity, 'percentage') ?? 100) / 100),
-                    }) : null,
-                ),
+                row(back('OFFICE'), new StatusTile(ha, {label: 'Room', ...reading})),
+                row(new EntityToggleTile(ha, {
+                    label: 'Mode',
+                    entity: radiator,
+                    icon: 'flame',
+                    onColor: '#b25a00',
+                    offColor: '#2a1a0d',
+                    steps: modeSteps,
+                    caption: (_, on) => (on === undefined ? undefined : 'Mode'),
+                    press: haBinding(ha, 'climate_mode', radiator),
+                })),
             ],
-            controls: [
-                radiator ? entityDial(ha, 'HEAT', radiator, haBinding(ha, 'climate_mode', radiator).run) : null,
-                fan ? entityDial(ha, 'FAN', fan) : null,
-            ],
+            controls: [entityDial(ha, 'HEAT', radiator, haBinding(ha, 'climate_mode', radiator).run)],
         }],
     }
 }
@@ -81,6 +62,6 @@ function modeSteps(thermostat: HomeAssistantEntity | undefined): Steps | undefin
     return current < 0 ? undefined : {count: offered.length, current}
 }
 
-function temperatureColor(celsius: number): string | undefined {
+export function temperatureColor(celsius: number): string | undefined {
     return TEMPERATURE_COLORS.find(([below]) => celsius < below)?.[1]
 }

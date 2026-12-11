@@ -8,6 +8,7 @@ import {houseFolder} from './features/house.mjs'
 import {type Feature, type Page, row} from './features/feature.mjs'
 import {lights} from './features/lights.mjs'
 import {music} from './features/music.mjs'
+import {office} from './features/office.mjs'
 import {remoteTiles} from './features/remote.mjs'
 import {system} from './features/system.mjs'
 import {timer} from './features/timer.mjs'
@@ -23,6 +24,7 @@ import {TimerAlertScreen} from './screens/timer-alert-screen.mjs'
 import type {ClockFormat} from './screens/screen.mjs'
 import {TouchStrip} from './strip.mjs'
 import {TrackChange} from './track-change.mjs'
+import {CalendarTile} from './tiles/calendar-tile.mjs'
 import {VoiceTile} from './tiles/voice-tile.mjs'
 import type {ControlModel} from '../state.mjs'
 import type {
@@ -69,10 +71,12 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     const media = player ? new MediaDial(ha, {player, tracks}) : null
     const cameras = house.cameras ?? []
     const cameraView = cameras.length > 0 ? new CameraScreen(ha, () => model.notify()) : undefined
+    const calendar = house.calendar ? {key: new CalendarTile(ha, house.calendar, clock), pages: []} : null
 
     const home: Array<Feature | null> = [
-        null, lights(services), climate(services), remoteTiles(services),
-        timer(services), player && media ? music(services, player, tracks, media) : null, houseFolder(services, cameras, cameraView), system(services),
+        null, player && media ? music(services, player, tracks, media) : null, calendar, remoteTiles(services),
+        timer(services), office(services, lights(services), climate(services)),
+        houseFolder(services, cameras, cameraView), system(services),
     ]
     const homeKeys = home.map((feature) => feature?.key ?? null)
     const pages: Page[] = [

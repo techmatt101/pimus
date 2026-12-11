@@ -39,6 +39,7 @@ test('a room lists what it has, and the controller reads every field', () => {
     }
     const house = {
         speakers: 'media_player.house_speakers',
+        calendar: 'calendar.personal',
         cameras: [{label: 'DOOR', entity: 'camera.doorbell'}, {label: 'PRINTER', entity: 'camera.3d_printer_h2s_camera'}],
     }
     const config = load({house, room})
@@ -57,4 +58,5 @@ test('a mistyped room is refused with the field named', () => {
     assert.throws(() => load({room: {pc: {tracker: 'device_tracker.pc'}}}), /home_assistant\.room\.pc\.wake is required/)
     assert.throws(() => load({room: {scenes: [{label: 'DAY', entity: 'scene.day', color: 'yellow'}]}}), /home_assistant\.room\.scenes\[0\]\.color must be a colour/)
     assert.throws(() => load({house: {playlists: []}}), /home_assistant\.house\.playlists is not something the controller knows/)
+    assert.throws(() => load({house: {calendar: 'sensor.calendar'}}), /home_assistant\.house\.calendar must be a Home Assistant calendar entity id/)
 })

@@ -396,7 +396,7 @@
 # controller restarting. Empty values are allowed: the template drops them.
 - name: Validate the house and room entity blocks
   vars:
-    smartamp_house_fields: [speakers, weather, cameras]
+    smartamp_house_fields: [speakers, weather, calendar, cameras]
     smartamp_room_fields:
       [lights, scenes, radiator, fan, blinds, desk, pc, satellite, player, presence, illuminance]
     smartamp_room_desk: "{{ room.desk | default({}) }}"
@@ -423,13 +423,15 @@
       - house.keys() | difference(smartamp_house_fields) | length == 0
       - room.keys() | difference(smartamp_room_fields) | length == 0
       - smartamp_room_not_entities | length == 0
+      - house.calendar | default(none) in ['', none] or house.calendar is match('^calendar[.][a-z0-9_]+$')
       - house.cameras | default([]) | length <= 4
     fail_msg: >-
       The house or room block is wrong. Unknown house fields:
       {{ house.keys() | difference(smartamp_house_fields) | list }}; unknown room
       fields: {{ room.keys() | difference(smartamp_room_fields) | list }}; values
-      that are not entity ids: {{ smartamp_room_not_entities }}; cameras listed:
-      {{ house.cameras | default([]) | length }}, of the four keys that hold them.
+      that are not entity ids: {{ smartamp_room_not_entities }}; house.calendar
+      must be empty or a calendar entity id; cameras listed:
+      {{ house.cameras | default([]) | length }} (at most four).
       group_vars/all.yml lists every field.
 
 # Tokens are typed on the Pi itself, in a file this repository never writes and
