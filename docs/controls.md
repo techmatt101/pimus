@@ -111,10 +111,16 @@ the favourites cannot be read (Home Assistant or Music Assistant unreachable)
 the four draw unknown, a grey `?`.
 `TIMER` on `HOME` opens its folder, except while a timer is ringing, when a
 press silences it.
-`CALENDAR` shows the event title from `house.calendar` in Home Assistant.
-Events in progress are marked `Now`. Upcoming events are marked `Next` and
-show a start time or `All day`. The key shows `No events` when the calendar
-is empty and `?` when it is unavailable.
+`CALENDAR` shows the current or next event of `house.calendar` in Home
+Assistant in three lines: a calendar icon and when, the time, and the title.
+The icon is Hugeicons' `Calendar03`, a grid of days, because the set's
+`Calendar01` prints a date (17) that reads as today's. An upcoming event
+reads `TODAY` (in amber), `TOMORROW`, its weekday within the week, or its date
+(`FRI 25 DEC`) further out, over its start time or `All day`; one in progress
+reads `NOW`, over `till 8 pm` or `All day`, on a brighter key. It shows no
+date it could be mistaken for today's. The key reads `NOTHING ON` and `Free`
+when the calendar is empty and `?` when it is unavailable, and redraws at
+midnight so `TOMORROW` becomes `TODAY`.
 `PLAY ON` in `MUSIC` chooses which Music Assistant player
 every music control acts on — the playlists, `CLEAR`, the media dial, and the
 track and transport on `HOME`: `HOUSE`, the house's dynamic speaker group
