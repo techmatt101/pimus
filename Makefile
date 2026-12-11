@@ -18,7 +18,7 @@ ANSIBLE_LIMIT := $(if $(LIMIT),--limit $(LIMIT),)
 E2E_VENV := tools/e2e/.venv
 E2E_PYTHON := $(E2E_VENV)/bin/python
 
-.PHONY: help install build icons cad update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune listen firmware
+.PHONY: help install build remote-install icons cad update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune listen firmware
 
 help:
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -42,6 +42,11 @@ build: ## Compile and bundle the TypeScript controller to apps/controller/dist
 	[ -d apps/controller/node_modules ] && [ -d node_modules/esbuild ] || pnpm install --frozen-lockfile
 	pnpm --filter pimus-controller build
 	node tools/bundle-controller.mjs
+
+REMOTE_APPLICATIONS_DIR ?= /Applications
+remote-install: ## Rebuild, install, and open Pimus Remote on this Mac
+	@[ "$$(uname -s)" = Darwin ] || { echo "make remote-install requires macOS" >&2; exit 1; }
+	lockf -k -t 0 "$(REMOTE_APPLICATIONS_DIR)/.pimus-remote-install.lock" sh apps/remote-companion/install-macos.sh "$(REMOTE_APPLICATIONS_DIR)"
 
 # Rewrites the committed icon set from only the icons listed in
 # tools/generate-icons.mjs, read from the @hugeicons/core-free-icons

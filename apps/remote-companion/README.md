@@ -78,6 +78,15 @@ connection and previews web and standalone keyboard shortcuts. The Discord
 plugin and Steam tiles backed by your local library use their desktop apps.
 Uncheck **Use playground** to go back to USB.
 
+## Rebuild and install on this Mac
+
+From the repository root, run `make remote-install`. It builds the `.app`,
+replaces the copy in `/Applications`, and opens it. Install the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) first.
+
+If Discord mute stops syncing after an update, remove and re-add Pimus Remote
+under **System Settings → Privacy & Security → Accessibility**.
+
 ## Build installers
 
 Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and
