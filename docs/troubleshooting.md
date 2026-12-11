@@ -759,6 +759,16 @@ for a baud rate: it keeps 9600 whatever is set, so stty failed its read-back
 and the controller never opened the port (office-amp, December 2026). The
 controller no longer names a speed.
 
+After Mac sleep, the USB serial port can reappear on the Mac while the amp's
+open `/dev/ttyGS0` handle keeps returning end-of-file (office-amp, December
+2026). The controller now closes and reopens the handle on hangup. On older
+controller builds, restart `smartamp-controller` on the affected amp to reopen
+the port.
+
+If the reopened port still receives no bytes, stop `smartamp-controller`,
+disconnect and reconnect the amp's USB cable, then start the controller once
+the Mac sees the port again. This also briefly disconnects USB audio.
+
 ## USB audio plays but sounds like an old radio
 
 Loud static with the music faintly underneath means the sample format, not the route: the dwc2 gadget controller

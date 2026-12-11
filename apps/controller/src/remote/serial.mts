@@ -92,12 +92,13 @@ export class RemoteSerial implements RemoteTileFeed {
         this.#session.expire(now)
         try {
             const bytes = nonblocking(() => readSync(fd, this.#input, 0, this.#input.length, null))
-            if (bytes > 0) {
+            if (bytes === 0) throw new Error('USB serial device hung up')
+            if (bytes !== null) {
                 this.#failure = undefined
                 this.#receive(this.#input.subarray(0, bytes), now)
             }
             if (this.#output.length) {
-                const written = nonblocking(() => writeSync(fd, this.#output))
+                const written = nonblocking(() => writeSync(fd, this.#output)) ?? 0
                 this.#output = this.#output.subarray(written)
             }
         } catch (failure) {
@@ -147,11 +148,11 @@ export class RemoteSerial implements RemoteTileFeed {
     }
 }
 
-function nonblocking(operation: () => number): number {
+function nonblocking(operation: () => number): number | null {
     try {
         return operation()
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EAGAIN') return 0
+        if ((error as NodeJS.ErrnoException).code === 'EAGAIN') return null
         throw error
     }
 }
