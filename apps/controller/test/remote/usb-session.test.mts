@@ -3,7 +3,7 @@ import {EventEmitter, once} from 'node:events'
 import test from 'node:test'
 import {createCanvas} from '@napi-rs/canvas'
 
-import {REMOTE_SLOT_COUNT, USB_REMOTE_TIMEOUT_MS, USB_REMOTE_VERSION, type UsbRemoteReply} from '../../src/remote/usb-protocol.mjs'
+import {REMOTE_SLOT_COUNT, REMOTE_STRIP_HEIGHT, REMOTE_STRIP_WIDTH, USB_REMOTE_TIMEOUT_MS, USB_REMOTE_VERSION, type UsbRemoteReply} from '../../src/remote/usb-protocol.mjs'
 import {UsbRemoteSession} from '../../src/remote/usb-session.mjs'
 import {createOfflineHomeAssistant} from '../../src/home-assistant/client.mjs'
 import {remoteTiles} from '../../src/streamdeck/features/remote.mjs'
@@ -44,7 +44,7 @@ test('a companion that supports seven slots can use physical key eight', {timeou
     assert.deepEqual(replies.pop(), {type: 'press', slot: 6, revision: 1})
 
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true})
     send(page)
     await once(events, 'change')
     assert.equal(session.tile(6), undefined)
@@ -59,7 +59,7 @@ test('USB requires hello and routes presses only to the displayed page revision'
     send({...hello, version: 1})
     assert.deepEqual(replies.pop(), {type: 'error', code: 'version'})
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true})
 
     send(page)
     await once(events, 'change')
@@ -155,4 +155,81 @@ test('Back targets the displayed nested page and falls through on Remote home or
     session.reset()
     back.press()
     assert.deepEqual(opened, ['HOME', 'HOME', 'HOME'])
+})
+
+test('strip frames leave the Remote keys in place and scope dial and Back replies', {timeout: 2000}, async () => {
+    const {session, replies, send, hello, events} = connect()
+    const image = createCanvas(REMOTE_STRIP_WIDTH, REMOTE_STRIP_HEIGHT).toBuffer('image/png').toString('base64')
+    const strip = {id: 3, image, dials: [{canTurn: true}, null, {canPress: true}]}
+    send(hello)
+    send(page)
+    await once(events, 'change')
+    const original = session.tile(0)
+
+    send({type: 'strip', revision: 1, strip})
+    await once(events, 'change')
+    assert.equal(session.strip()?.width, REMOTE_STRIP_WIDTH)
+    assert.equal(session.tile(0), original)
+    session.dialInput(0, -2)
+    assert.deepEqual(replies.pop(), {type: 'dial', index: 0, input: -2, revision: 1, stripId: 3})
+    session.dialInput(1, -2)
+    assert.equal(replies.at(-1)?.type, 'welcome')
+    session.dialInput(2, 'press')
+    assert.deepEqual(replies.pop(), {type: 'dial', index: 2, input: 'press', revision: 1, stripId: 3})
+    assert.equal(session.back(), true)
+    assert.deepEqual(replies.pop(), {type: 'back', revision: 1, stripId: 3})
+
+    send({type: 'strip', revision: 1, strip: null})
+    await once(events, 'change')
+    assert.equal(session.strip(), undefined)
+    assert.equal(session.back(), false)
+    assert.equal(session.tile(0), original)
+
+    send({type: 'strip', revision: 1, strip})
+    await once(events, 'change')
+    send({...page, revision: 2})
+    send({type: 'strip', revision: 1, strip})
+    await once(events, 'change')
+    assert.equal(session.strip(), undefined)
+})
+
+test('a slow strip press shows loading until the tile’s strip arrives', {timeout: 2000}, async () => {
+    const {session, replies, send, hello, events} = connect()
+    const image = createCanvas(REMOTE_STRIP_WIDTH, REMOTE_STRIP_HEIGHT).toBuffer('image/png').toString('base64')
+    const strip = {id: 3, image, dials: [], slot: 0}
+    const tiles = [{...face, stripLoading: 'Loading details…'}, {...face, stripLoading: 'Loading other view…'}, ...page.tiles.slice(2)]
+    send(hello)
+    send({...page, tiles})
+    await once(events, 'change')
+
+    session.press(0)
+    assert.deepEqual(replies.pop(), {type: 'press', slot: 0, revision: 1})
+    assert.equal(session.stripLoading(), undefined)
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), 'Loading details…')
+    send({type: 'strip', revision: 1, strip})
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), undefined)
+    assert.ok(session.strip())
+
+    // The active tile toggles its view closed without announcing another load.
+    session.press(0)
+    assert.equal(session.stripLoading(), undefined)
+    session.press(1)
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), 'Loading other view…')
+    send({type: 'strip', revision: 1, strip})
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), 'Loading other view…')
+    send({type: 'strip', revision: 1, strip: {...strip, id: 4, slot: 1}})
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), undefined)
+
+    assert.equal(session.back(), true)
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), 'Returning…')
+    send({type: 'strip', revision: 1, strip: null})
+    await once(events, 'change')
+    assert.equal(session.stripLoading(), undefined)
+    assert.equal(session.strip(), undefined)
 })

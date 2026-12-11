@@ -45,6 +45,7 @@ export class TouchStrip implements Framed {
     readonly #panelSurface = new Surface(PANEL_WIDTH, STRIP_HEIGHT)
     readonly #folderScreen = new ControlsScreen()
     readonly #notificationScreen: NotificationScreen
+    #pageStage: Screen | undefined
     #folder: readonly (Dial | null)[] | null = null
     #host: ScreenHost | null = null
     #preferred: Screen | null = null
@@ -63,8 +64,9 @@ export class TouchStrip implements Framed {
     }
 
     /** Null on the home page; a folder's controls (perhaps none) inside one. */
-    showPage(folder: readonly (Dial | null)[] | null): void {
+    showPage(folder: readonly (Dial | null)[] | null, stage?: Screen): void {
         this.#folder = folder
+        this.#pageStage = stage
         this.#folderScreen.show(folder ?? [])
         this.#host?.invalidate()
     }
@@ -153,11 +155,16 @@ export class TouchStrip implements Framed {
     #stageScreen(): Screen {
         const alert = this.#alerts.find((screen) => screen.applies?.() ?? false)
         if (alert) return alert
-        return this.#showsFolder() ? this.#folderScreen : this.#restingScreen()
+        return this.#activePageStage() ?? (this.#showsFolder() ? this.#folderScreen : this.#restingScreen())
     }
 
     #stageControls(): readonly (Dial | null)[] {
-        return this.#showsFolder() ? this.#folder ?? [] : this.#restingScreen().controls?.() ?? []
+        if (this.#activePageStage() || this.#showsFolder()) return this.#folder ?? []
+        return this.#restingScreen().controls?.() ?? []
+    }
+
+    #activePageStage(): Screen | undefined {
+        return this.#pageStage?.applies?.() === false ? undefined : this.#pageStage
     }
 
     #showsFolder(): boolean {

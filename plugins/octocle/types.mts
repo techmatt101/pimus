@@ -17,4 +17,5 @@ export interface OctocleSnapshot {
     items: readonly OctocleItem[]
     url?: string
     stopped?: string
+    unassigned?: number
 }

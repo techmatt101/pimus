@@ -163,6 +163,7 @@ export default definePlugin(({
         for (const image of images.values()) image.close()
     })
 
+    setFace({stripLoading: 'Loading agents…'})
     showSummary()
     void refresh()
     every(2000, () => void refresh())

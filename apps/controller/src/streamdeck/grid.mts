@@ -2,6 +2,7 @@
 
 import type {Dial} from './dial.mjs'
 import type {TouchStrip} from './strip.mjs'
+import type {Screen} from './screens/screen.mjs'
 import type {Tile} from './tile.mjs'
 
 export type PageRow = [Tile | null, Tile | null, Tile | null, Tile | null]
@@ -20,6 +21,7 @@ export interface StreamDeckPage {
     retainOnStandby?: boolean
     /** What each knob controls while the page is open, by physical dial; null leaves a knob as it is. The first page is home, and every other page is a folder. */
     controls?: readonly (Dial | null)[]
+    stage?: Screen
 }
 
 export interface StreamDeckLayout {

@@ -62,6 +62,14 @@ export class PlaygroundCompanion implements RemoteTileFeed {
         return this.#feed()?.back?.() ?? false
     }
 
+    strip(): ReturnType<NonNullable<RemoteTileFeed['strip']>> {
+        return this.#feed()?.strip?.()
+    }
+
+    stripLoading(): string | undefined {
+        return this.#feed()?.stripLoading?.()
+    }
+
     dial(index: number): RemoteDialFace | undefined {
         return this.#feed()?.dial?.(index)
     }

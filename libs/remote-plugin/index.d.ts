@@ -13,6 +13,8 @@ export interface Face {
     image?: ImageBitmap
     spinner?: number
     rows?: readonly StatusRow[]
+    /** Text shown on the strip while this tile opens a preview or submenu. */
+    stripLoading?: string
 }
 
 export type Press = () => void | Promise<void>
@@ -32,6 +34,23 @@ export interface PageDial extends DialFace {
     /** Signed number of detents. Negative means counter-clockwise. */
     turn?(steps: number): void | Promise<void>
     press?: Press
+}
+
+export type StripDial = Pick<PageDial, 'turn' | 'press'>
+
+export interface StripView {
+    /** Draw the canvas over the three plugin dials. The clock and volume panel stay on the right. */
+    draw(context: CanvasRenderingContext2D): void
+    onHide?(): void
+    dials?: readonly (StripDial | null)[]
+}
+
+export interface PluginStrip {
+    /** Display a strip for this tile. Returns false when the connected controller lacks canvas support. */
+    show(view: StripView): boolean
+    hide(): void
+    isVisible(): boolean
+    invalidate(): void
 }
 
 export interface PluginMenuItem {
@@ -88,6 +107,7 @@ export interface PluginContext {
     setFace(patch: Partial<Face>): void
     /** Defaults to the plugin's own name. Related plugins can opt into a common scope. */
     pluginSettings?(scope?: string): PluginSettings
+    strip?: PluginStrip
     dialCount(): number
     tileCount?(): number
     showPage(tiles: Page, dials?: readonly (PageDial | null)[]): void

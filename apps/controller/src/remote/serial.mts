@@ -52,6 +52,14 @@ export class RemoteSerial implements RemoteTileFeed {
         return this.#session.back()
     }
 
+    strip(): ReturnType<NonNullable<RemoteTileFeed['strip']>> {
+        return this.#session.strip()
+    }
+
+    stripLoading(): string | undefined {
+        return this.#session.stripLoading()
+    }
+
     dial(index: number): RemoteDialFace | undefined {
         return this.#session.dial(index)
     }

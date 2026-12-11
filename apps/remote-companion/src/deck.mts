@@ -1,6 +1,6 @@
 import {parse} from 'yaml'
-import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, PluginSettings, ShortcutOptions} from '@pimus/remote-plugin'
-import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, type RemoteDialInput} from '../../controller/src/remote/usb-protocol.mjs'
+import type {DialFace, Face, Page, PageDial, PageTile, Plugin, PluginContext, PluginInstance, PluginSettings, ShortcutOptions, StripView} from '@pimus/remote-plugin'
+import {REMOTE_DIAL_COUNT, REMOTE_SLOT_COUNT, REMOTE_STRIP_HEIGHT, REMOTE_STRIP_WIDTH, type RemoteDialInput, type UsbStripFrame} from '../../controller/src/remote/usb-protocol.mjs'
 
 import {record} from './profiles.mjs'
 
@@ -75,6 +75,8 @@ async function loadModule(name: string, source: string): Promise<Plugin> {
 interface DeckOptions {
     update: (slot?: number) => void
     updateDials?: () => void
+    updateStrip?: () => void
+    stripAvailable?: () => boolean
     dialCount?: () => number
     tileCount?: () => number
     openUrl: PluginContext['openUrl']
@@ -96,10 +98,18 @@ interface DeckPage {
     dials?: readonly (PageDial | null)[]
 }
 
+interface ActiveStrip {
+    id: number
+    slot: number
+    view: StripView
+}
+
 export class Deck {
     readonly #home: DeckPage = {tiles: Array.from({length: REMOTE_SLOT_COUNT}, () => null)}
     readonly #pages: DeckPage[] = []
     #disposed = false
+    #strip: ActiveStrip | undefined
+    #stripId = 0
     #instances: PluginInstance[] = []
 
     private constructor(private options: DeckOptions) {}
@@ -125,13 +135,18 @@ export class Deck {
         return this.#currentPage().dials?.[index] ?? null
     }
 
-    dialInput(index: number, input: RemoteDialInput): void {
-        if (this.#disposed) return
-        const dial = this.dial(index)
+    get activeStrip(): ActiveStrip | undefined {
+        return this.#strip
+    }
+
+    dialInput(index: number, input: RemoteDialInput, stripId?: number): void {
+        if (this.#disposed || this.#strip?.id !== stripId) return
+        const currentDial = () => this.#strip ? this.#strip.view.dials?.[index] : this.dial(index)
+        const dial = currentDial()
         if (!dial) return
         if (input !== 'press' && (!Number.isInteger(input) || Math.abs(input) > 10 || input === 0)) return
         void Promise.resolve().then(() => {
-            if (this.#disposed || dial !== this.dial(index)) return
+            if (this.#disposed || this.#strip?.id !== stripId || dial !== currentDial()) return
             return input === 'press' ? dial.press?.() : dial.turn?.(input)
         }).catch(this.options.onError)
     }
@@ -140,15 +155,20 @@ export class Deck {
         return this.#pages.length > 0
     }
 
-    back(): void {
-        if (this.#disposed || !this.nested) return
-        this.#pages.pop()
-        this.options.update()
+    back(stripId?: number): void {
+        if (this.#disposed || this.#strip?.id !== stripId) return
+        if (this.#strip) {
+            this.#hideStrip(this.#strip.slot)
+        } else if (this.nested) {
+            this.#pages.pop()
+            this.options.update()
+        }
     }
 
     home(): void {
         if (this.#disposed) return
         this.#pages.length = 0
+        this.#clearStrip()
         this.options.update()
     }
 
@@ -173,14 +193,40 @@ export class Deck {
         if (this.#disposed) return
         if (tiles.length > REMOTE_SLOT_COUNT) throw new Error(`A page holds up to ${REMOTE_SLOT_COUNT} tiles.`)
         if (dials && dials.length > REMOTE_DIAL_COUNT) throw new Error('A page holds up to three dials.')
+        this.#clearStrip()
         const page = {tiles, dials}
         if (push || !this.nested) this.#pages.push(page)
         else this.#pages[this.#pages.length - 1] = page
         this.options.update()
     }
 
+    #showStrip(slot: number, view: StripView): boolean {
+        if (this.#disposed || this.options.stripAvailable?.() === false || slot >= this.#tileCount()) return false
+        if (view.dials && view.dials.length > REMOTE_DIAL_COUNT) throw new Error('The strip supports up to three dials.')
+        this.#clearStrip()
+        this.#strip = {slot, view, id: ++this.#stripId}
+        this.options.updateStrip?.()
+        return true
+    }
+
+    #hideStrip(slot: number): void {
+        if (this.#disposed || this.#strip?.slot !== slot) return
+        this.#clearStrip()
+        this.options.updateStrip?.()
+    }
+
     #tileCount(): number {
         return this.options.tileCount?.() ?? REMOTE_SLOT_COUNT
+    }
+
+    #clearStrip(): void {
+        const view = this.#strip?.view
+        this.#strip = undefined
+        try {
+            view?.onHide?.()
+        } catch (error) {
+            this.options.onError(error)
+        }
     }
 
     press(slot: number): void {
@@ -190,6 +236,7 @@ export class Deck {
 
     dispose(): void {
         this.#disposed = true
+        this.#clearStrip()
         for (const instance of this.#instances) {
             try {
                 instance.dispose?.()
@@ -217,6 +264,14 @@ export class Deck {
             runTool: runTool && ((input) => this.#disposed ? Promise.resolve(null) : runTool(plugin, input)),
             pluginSettings: pluginSettings && ((scope = plugin) => pluginSettings(scope)),
             setFace: (patch) => this.#updateTile(tile, patch),
+            strip: {
+                show: (view) => this.#showStrip(slot, view),
+                hide: () => this.#hideStrip(slot),
+                isVisible: () => !this.#disposed && this.#strip?.slot === slot,
+                invalidate: () => {
+                    if (!this.#disposed && this.#strip?.slot === slot) this.options.updateStrip?.()
+                },
+            },
             dialCount: () => this.options.dialCount?.() ?? REMOTE_DIAL_COUNT,
             tileCount: () => this.#tileCount(),
             showPage: (tiles, dials) => this.#show(tiles, dials, false),
@@ -239,6 +294,21 @@ export class Deck {
             this.#instances.push(instance)
             tile.press = instance.press?.bind(instance)
         }
+    }
+}
+
+export function stripFrame({id, slot, view}: ActiveStrip): UsbStripFrame {
+    const canvas = document.createElement('canvas')
+    canvas.width = REMOTE_STRIP_WIDTH
+    canvas.height = REMOTE_STRIP_HEIGHT
+    const context = canvas.getContext('2d', {alpha: false, willReadFrequently: true})
+    if (!context) throw new Error('Could not render the strip.')
+    view.draw(context)
+    return {
+        id,
+        slot,
+        image: canvas.toDataURL('image/png').split(',')[1] ?? '',
+        dials: view.dials?.map((dial) => dial ? {canTurn: !!dial.turn, canPress: !!dial.press} : null) ?? [],
     }
 }
 

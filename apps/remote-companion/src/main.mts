@@ -1,6 +1,6 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_DIAL_COUNT, USB_LEGACY_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
-import {configuration, Deck, pluginLoader, tileImage} from './deck.mjs'
+import {configuration, Deck, pluginLoader, stripFrame, tileImage} from './deck.mjs'
 import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
 import {Usb} from './usb.mjs'
@@ -8,6 +8,7 @@ import {Usb} from './usb.mjs'
 let revision = 0
 let dialCount = 0
 let slotCount = USB_LEGACY_SLOT_COUNT
+let stripAvailable = false
 let deck: Deck | undefined
 let layout = ''
 let activeProfile: string | undefined
@@ -23,14 +24,16 @@ const usb = new Usb({
         if (!connected) {
             dialCount = 0
             slotCount = USB_LEGACY_SLOT_COUNT
-            if (deck?.nested) deck.home()
+            stripAvailable = false
+            if (deck?.nested || deck?.activeStrip) deck.home()
         }
         connection = message
         updateStatus()
     },
-    welcome(slots, dials) {
+    welcome(slots, dials, strip) {
         slotCount = slots
         dialCount = dials === REMOTE_DIAL_COUNT ? dials : 0
+        stripAvailable = strip
         if (deck) deck.home()
         else publishPage()
     },
@@ -39,12 +42,12 @@ const usb = new Usb({
             deck?.press(slot)
         }
     },
-    back(pageRevision) {
-        if (revision === pageRevision) deck?.back()
+    back(pageRevision, stripId) {
+        if (revision === pageRevision) deck?.back(stripId)
     },
-    dial(index, input, pageRevision) {
+    dial(index, input, pageRevision, stripId) {
         if (revision === pageRevision && Number.isInteger(index) && index >= 0 && index < dialCount) {
-            deck?.dialInput(index, input)
+            deck?.dialInput(index, input, stripId)
         }
     },
 })
@@ -62,13 +65,28 @@ function showError(error: unknown): void {
 
 function render(slot: number): UsbTileFace | null {
     const face = deck?.face(slot)
-    return face ? {image: tileImage(face).split(',')[1] ?? ''} : null
+    if (!face) return null
+    return {
+        image: tileImage(face).split(',')[1] ?? '',
+        stripLoading: stripAvailable ? face.stripLoading : undefined,
+    }
 }
 
 function publishPage(): void {
     revision++
     const tiles = Array.from({length: slotCount}, (_, slot) => render(slot))
     usb.send({type: 'page', revision, tiles, nested: deck?.nested ?? false, dials: renderDials()})
+    if (deck?.activeStrip) publishStrip()
+}
+
+function publishStrip(): void {
+    if (!stripAvailable) return
+    const active = deck?.activeStrip
+    try {
+        usb.send({type: 'strip', revision, strip: active ? stripFrame(active) : null})
+    } catch (error) {
+        showError(error)
+    }
 }
 
 function renderDials(): (RemoteDialFace | null)[] {
@@ -117,6 +135,7 @@ async function reload(requested?: string): Promise<void> {
     })
     let next: Deck | undefined
     let pendingDialRevision: number | undefined
+    let pendingStripRevision: number | undefined
     next = await Deck.create(config, pluginLoader([...bundled, ...plugins]), {
         pluginSettings: (scope) => nextSettings.scope(scope),
         disposePluginSettings: () => nextSettings.dispose(),
@@ -133,6 +152,16 @@ async function reload(requested?: string): Promise<void> {
         runTool: (plugin, input) => invoke('run_plugin_tool', {plugin, input, pluginsDir: prefs.pluginsDir}),
         dialCount: () => dialCount,
         tileCount: () => slotCount,
+        stripAvailable: () => stripAvailable,
+        updateStrip() {
+            if (!next || next !== deck || pendingStripRevision === revision || !stripAvailable) return
+            const pageRevision = revision
+            pendingStripRevision = pageRevision
+            queueMicrotask(() => {
+                if (pendingStripRevision === pageRevision) pendingStripRevision = undefined
+                if (next === deck && revision === pageRevision) publishStrip()
+            })
+        },
         updateDials() {
             if (!next || next !== deck || pendingDialRevision === revision || !dialCount) return
             const pageRevision = revision

@@ -30,12 +30,15 @@ organisation from your default. The companion saves the device session in
 macOS Keychain or Windows Credential Manager.
 
 - **Your CI** shows your pull requests with check or deploy status. Press
-  the tile to see the selected PR and its completed-job progress on the strip.
-- **Problems** shows recent open problems and occurrence counts. Press the
-  tile to see the newest problem title on the strip.
+  the tile to show a wide PR summary with job progress on the strip.
+- **Problems** shows recent open problems. Press the tile to show the open
+  and unassigned counts, the newest title, repository, age and occurrences.
 - Turn the left dial to browse entries, the middle dial to page through a
-  long title, and the third dial to switch feeds. Press the left dial or
-  the selected tile to open the entry in your browser.
+  long title, and the third dial to switch feeds. Press the left dial to open
+  the entry in your browser. Press the tile again or use Back to dismiss the
+  strip. The Work keys and clock remain visible while the strip is open.
+
+The canvas strip requires an up-to-date companion and controller or Playground.
 
 Set `options: {demo: true}` on either tile to try the strip and dials with
 sample data without pairing.

@@ -180,6 +180,7 @@ export interface RemoteTileFace {
     label: string
     color: string
     image?: Image
+    stripLoading?: string
 }
 
 export interface RemoteTileFeed {
@@ -187,6 +188,8 @@ export interface RemoteTileFeed {
 
     press(slot: number): void
     back?(): boolean
+    strip?(): Image | undefined
+    stripLoading?(): string | undefined
     dial?(index: number): RemoteDialFace | undefined
     dialInput?(index: number, input: RemoteDialInput): void
 }

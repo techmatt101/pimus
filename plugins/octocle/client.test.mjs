@@ -78,7 +78,7 @@ test('one scoped socket keeps personal CI and newest problems current and catche
             })
             if (path.endsWith('/org_work/problems')) return Response.json({problems: [
                 {reference: 'older', name: 'Older problem', most_recently_logged_at: '2026-01-01', count: 50},
-                {reference: 'current', name: 'New problem', most_recently_logged_at: '2026-01-02', count: problemCount},
+                {reference: 'current', name: 'New problem', assigned_account_reference: 'account', most_recently_logged_at: '2026-01-02', count: problemCount},
             ]})
             return new Response(null, {status: 404})
         },
@@ -94,6 +94,7 @@ test('one scoped socket keeps personal CI and newest problems current and catche
     assert.equal(ci?.items[0]?.level, .5)
     assert.equal(ci?.items[0]?.status, 'Building')
     assert.equal(problems?.items[0]?.title, 'New problem')
+    assert.equal(problems?.unassigned, 1)
     const socket = sockets[0]
     socket.open()
     assert.deepEqual(socket.sent, [{message_type: 'identify_socket'}])

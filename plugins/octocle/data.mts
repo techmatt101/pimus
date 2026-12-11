@@ -132,22 +132,23 @@ export function personalPipeline(data: unknown, login: string, url: string): Oct
 }
 
 export function openProblems(data: unknown, url: string): OctocleSnapshot {
-    const items = records(data, 'problems')
-        .filter((problem) => field(problem, 'reference'))
-        .map((problem): OctocleItem => {
-            const occurrences = typeof problem.count === 'number' ? problem.count : 0
-            const id = field(problem, 'reference')
-            return {
-                id,
-                label: field(problem, 'repository_name') || 'Problem',
-                title: title(problem, 'name') || 'Untitled problem',
-                status: `${occurrences}×`,
-                detail: occurrences === 1 ? '1 occurrence' : `${occurrences} occurrences`,
-                color: COLORS.failed,
-                at: timestamp(problem, 'most_recently_logged_at'),
-                url: `${url}/${encodeURIComponent(id)}`,
-            }
-        })
-        .sort((a, b) => b.at - a.at)
-    return {state: 'ready', items, url}
+    const problems = records(data, 'problems').filter((problem) => field(problem, 'reference'))
+    const items = problems.map((problem): OctocleItem => {
+        const occurrences = typeof problem.count === 'number' ? problem.count : 0
+        const id = field(problem, 'reference')
+        return {
+            id,
+            label: field(problem, 'repository_name') || 'Problem',
+            title: title(problem, 'name') || 'Untitled problem',
+            status: `${occurrences}×`,
+            detail: occurrences === 1 ? '1 occurrence' : `${occurrences} occurrences`,
+            color: COLORS.failed,
+            at: timestamp(problem, 'most_recently_logged_at'),
+            url: `${url}/${encodeURIComponent(id)}`,
+        }
+    }).sort((a, b) => b.at - a.at)
+    return {
+        state: 'ready', items, url,
+        unassigned: problems.filter((problem) => !field(problem, 'assigned_account_reference')).length,
+    }
 }

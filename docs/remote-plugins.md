@@ -65,6 +65,7 @@ that function so two tiles can use the same plugin independently.
 | `every(ms, callback)` | Repeat a synchronous callback at the given interval. Returns a stop function. |
 | `pollJson(url, settings)` | Fetch JSON immediately and poll again after each request finishes. Pass `onData` and optionally `onError`, `intervalMs` and `timeoutMs`. Defaults are 30 seconds between requests and a 5-second timeout. Returns a stop function. |
 | `onDispose(cleanup)` | Run cleanup when the layout is replaced. The package already stops its own timers and aborts polling. Use this for resources you create. |
+| `strip` | Draw a 600 × 100 canvas across the first three dials while leaving the keys in place. See [Canvas strip](#canvas-strip). |
 | `showPage(tiles, dials?)` | Open the first subpage or replace the current subpage. A page holds up to seven faces with optional `press()` callbacks and up to three dials. Use `null` for an empty slot. |
 | `tileCount?.()` | Return the number of programmable key slots on the connection. Use six as a fallback with older companions. |
 | `updateTile(tile, patch)` | Update a tile passed to `showPage()` or `pushPage()`. Redraws just that tile when it is visible. |
@@ -110,6 +111,44 @@ file when copying or overriding a plugin.
 Existing standalone JavaScript plugins can still export a plain default
 function that receives `options`, `setFace`, `showPage`, `pushPage`, `showHome` and
 `openUrl`, and returns optional `press()` and `dispose()` callbacks.
+
+## Canvas strip
+
+Use `strip.show({draw, dials, onHide})` to take over the 600 × 100 area
+over the first three dials. The clock, volume dial and keys stay in place.
+Draw with the standard Canvas 2D API. Up to three `dials` can declare
+`turn(steps)` or `press()` handlers. Only the active strip receives those
+inputs. Back closes the strip and `onHide` can release any resources.
+Call `strip.invalidate()` when the data changes. Set a tile’s
+`stripLoading` text through `setFace()` to show feedback while opening a canvas
+or submenu. `strip.show()` returns
+`false` if the connected controller lacks canvas support.
+
+```ts
+export default definePlugin(({strip, onPress}) => {
+    let count = 0
+    onPress(() => {
+        if (!strip) return
+        if (strip.isVisible()) {
+            strip.hide()
+            return
+        }
+        strip.show({
+            draw(ctx) {
+                ctx.fillStyle = '#17222c'
+                ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+                ctx.fillStyle = '#fff'
+                ctx.font = '28px system-ui'
+                ctx.fillText(`Count ${count}`, 20, 60)
+            },
+            dials: [{turn(steps) { count += steps; strip.invalidate() }}],
+        })
+    })
+})
+```
+
+Use `showPage(tiles, dials)` for subpages with one labelled readout per dial.
+The canvas API is also available inside those pages.
 
 ## Tray settings
 

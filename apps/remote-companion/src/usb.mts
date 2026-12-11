@@ -12,10 +12,10 @@ type UsbEvent = {type: 'line' | 'closed'; data: string}
 
 interface Options {
     status: (message: string, connected?: boolean) => void
-    welcome: (slotCount: number, dialCount: number) => void
+    welcome: (slotCount: number, dialCount: number, strip: boolean) => void
     press: (slot: number, revision: number) => void
-    back: (revision: number) => void
-    dial: (index: number, input: RemoteDialInput, revision: number) => void
+    back: (revision: number, stripId?: number) => void
+    dial: (index: number, input: RemoteDialInput, revision: number, stripId?: number) => void
 }
 
 export class Usb {
@@ -99,13 +99,13 @@ export class Usb {
             (reply.slots === REMOTE_SLOT_COUNT || reply.slots === USB_LEGACY_SLOT_COUNT)) {
             this.#ready = true
             this.options.status(this.#sandbox ? 'Playground connected' : `USB connected · ${this.#port}`, true)
-            this.options.welcome(reply.slots, reply.dials ?? 0)
+            this.options.welcome(reply.slots, reply.dials ?? 0, reply.strip === true)
         } else if (reply?.type === 'press' && this.#ready) {
             this.options.press(reply.slot, reply.revision)
         } else if (reply?.type === 'back' && this.#ready) {
-            this.options.back(reply.revision)
+            this.options.back(reply.revision, reply.stripId)
         } else if (reply?.type === 'dial' && this.#ready) {
-            this.options.dial(reply.index, reply.input, reply.revision)
+            this.options.dial(reply.index, reply.input, reply.revision, reply.stripId)
         } else if (reply?.type === 'error') {
             if (reply.code === 'version') this.#failed(id, 'Update Pimus and the companion to matching versions.', false)
             if (reply.code === 'message') this.#failed(id, 'Pimus rejected a deck update.', true)

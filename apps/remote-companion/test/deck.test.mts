@@ -246,36 +246,61 @@ test('an audio app scan that finishes after Back cannot reopen the mixer', async
     assert.equal(deck.dial(0), null)
 })
 
-test('Octocle tiles browse PR progress and problem titles on the strip', async (t) => {
+test('Octocle paints one wide strip while the layout stays active', async (t) => {
+    const updates: string[] = []
     const deck = await Deck.create(
         configuration('work', 'tiles: [{plugin: octocle-ci, label: CI, options: {demo: true}}, {plugin: octocle-problems, label: Logs, options: {demo: true}}]'),
         async (name) => name === 'octocle-ci' ? octocleCi : octocleProblems,
-        {update() {}, async openUrl() {}, onError(error) { throw error }},
+        {
+            update() { updates.push('tile') },
+            updateStrip() { updates.push('strip') },
+            async openUrl() {},
+            onError(error) { throw error },
+        },
     )
     t.after(() => deck.dispose())
-    assert.equal(deck.face(0)?.rows?.[0]?.label, 'frontend #128')
-    assert.equal(deck.face(0)?.rows?.[0]?.detail, '3/5 · Building')
-    assert.equal(deck.face(1)?.rows?.[0]?.detail, '12× · payments')
+    const home = [deck.face(0), deck.face(1)]
+    assert.equal(home[0]?.rows?.[0]?.detail, '3/5 · Building')
+    assert.equal(home[1]?.rows?.[0]?.detail, '12× · payments')
+    updates.length = 0
 
-    deck.press(0)
-    await Promise.resolve()
-    assert.equal(deck.dial(0)?.level, .6)
-    assert.match(deck.dial(0)?.detail ?? '', /3\/5 jobs/)
-    deck.dialInput(0, 1)
-    await Promise.resolve()
-    assert.equal(deck.dial(0)?.label, 'backend #42 · 2/2')
-    deck.dialInput(2, 1)
-    await Promise.resolve()
-    assert.equal(deck.dial(2)?.detail, 'Problems')
-    assert.match(deck.dial(1)?.label ?? '', /Payment gateway/)
-    deck.dialInput(0, 1)
-    await Promise.resolve()
-    assert.match(deck.dial(1)?.label ?? '', /Unable to load/)
-    deck.back()
-    assert.equal(deck.dial(0), null)
+    function visibleText(): string[] {
+        const text: string[] = []
+        const canvas = {
+            canvas: {width: 600, height: 100},
+            fillRect() {},
+            fillText(next: string) { text.push(next) },
+            measureText(next: string) { return {width: next.length * 9} },
+        }
+        deck.activeStrip?.view.draw(canvas as unknown as CanvasRenderingContext2D)
+        return text
+    }
 
     deck.press(1)
     await Promise.resolve()
-    assert.match(deck.dial(1)?.label ?? '', /Payment gateway/)
-    assert.equal(deck.dial(0)?.level, undefined)
+    assert.equal(deck.nested, false)
+    assert.deepEqual([deck.face(0), deck.face(1)], home)
+    assert.deepEqual(updates, ['strip'])
+    assert.match(visibleText().join(' '), /2 open 1 unassigned.*Payment gateway timed out during checkout/)
+
+    const first = deck.activeStrip?.id
+    deck.dialInput(0, 1, first)
+    await Promise.resolve()
+    assert.match(visibleText().join(' '), /Unable to load customer preferences/)
+    deck.dialInput(2, 1, first)
+    await Promise.resolve()
+    assert.match(visibleText().join(' '), /Building 3\/5 jobs.*Remember dashboard filters/)
+
+    deck.press(0)
+    await Promise.resolve()
+    const second = deck.activeStrip?.id
+    assert.notEqual(first, second)
+    deck.dialInput(0, 1, first)
+    await Promise.resolve()
+    assert.match(visibleText().join(' '), /Remember dashboard filters/)
+    deck.back(first)
+    assert.equal(deck.activeStrip?.id, second)
+    deck.back(second)
+    assert.equal(deck.activeStrip, undefined)
+    assert.deepEqual([deck.face(0), deck.face(1)], home)
 })
