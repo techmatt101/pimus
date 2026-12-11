@@ -64,3 +64,27 @@ test('the active profile owns plugin menus, actions, shared values and credentia
     assert.deepEqual(publications.at(-1), [])
     assert.equal(events.at(-1), 'cleanup')
 })
+
+test('every installed plugin is listed, with its scope settings or why it has none', async () => {
+    const publications = []
+    const session = new PluginSettingsSession({}, {
+        async publish(menus) { publications.push(menus) },
+        async openSettings() {},
+        async readSecret() { return null },
+        async writeSecret() {},
+        onError(error) { throw error },
+    }, {installed: ['tracker-ci', 'clock', 'tracker-logs', 'steam', 'clock'], active: new Set(['tracker-ci', 'tracker-logs', 'clock'])})
+    session.scope('tracker', 'tracker-ci').setMenu({label: 'Tracker', items: [{label: 'Pair', onSelect() {}}]})
+    session.scope('tracker', 'tracker-logs')
+    session.activate()
+    await settle()
+    assert.deepEqual(publications.at(-1).map(({label, items}) => [label, items.map(({label}) => label)]), [
+        ['clock', ['No settings']],
+        ['steam', ['Not in this profile']],
+        ['tracker-ci', ['Pair']],
+        ['tracker-logs', ['Pair']],
+    ])
+    const [ci, logs] = publications.at(-1).slice(2)
+    assert.notEqual(ci.items[0].action, logs.items[0].action)
+    session.dispose()
+})

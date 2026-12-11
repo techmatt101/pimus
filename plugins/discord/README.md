@@ -17,7 +17,7 @@ in Discord appear on the tile automatically.
    pnpm --filter pimus-plugins build:discord
    ```
 
-2. Add the tile to your Gaming profile and choose **Reload configuration** from
+2. Add the tile to your Gaming profile and choose **Settings → Reload configuration** from
    the tray.
 
    ```yaml

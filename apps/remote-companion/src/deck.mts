@@ -88,7 +88,7 @@ interface DeckOptions {
     isPlayground?: () => boolean
     runTool?: (plugin: string, input: unknown) => Promise<unknown>
     readData?: (plugin: string) => Promise<unknown[]>
-    pluginSettings?: (scope: string) => PluginSettings
+    pluginSettings?: (scope: string, plugin: string) => PluginSettings
     disposePluginSettings?: () => void
     onError: (error: unknown) => void
 }
@@ -262,7 +262,7 @@ export class Deck {
             readData: () => this.options.readData?.(plugin) ?? Promise.resolve([]),
             isPlayground: () => this.options.isPlayground?.() ?? false,
             runTool: runTool && ((input) => this.#disposed ? Promise.resolve(null) : runTool(plugin, input)),
-            pluginSettings: pluginSettings && ((scope = plugin) => pluginSettings(scope)),
+            pluginSettings: pluginSettings && ((scope = plugin) => pluginSettings(scope, plugin)),
             setFace: (patch) => this.#updateTile(tile, patch),
             strip: {
                 show: (view) => this.#showStrip(slot, view),

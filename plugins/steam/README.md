@@ -23,7 +23,7 @@ with `--steam-dir` and `--config-dir`.
 
 Point `plugins_dir` at the [workspace output](../README.md) and use the Steam
 tile already in the Gaming profile, or add this entry to your profile's
-`tiles` list. Choose **Reload configuration** in the tray after building.
+`tiles` list. Choose **Settings → Reload configuration** in the tray after building.
 
 ```yaml
 - label: Steam

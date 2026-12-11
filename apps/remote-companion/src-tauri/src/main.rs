@@ -220,8 +220,8 @@ fn main() {
                 true,
                 &[&manage_profiles(app.handle())?],
             )?;
-            let settings =
-                MenuItem::with_id(app, "settings", "Open settings.yml", true, None::<&str>)?;
+            let edit_settings =
+                MenuItem::with_id(app, "settings", "Edit settings.yml", true, None::<&str>)?;
             let reload =
                 MenuItem::with_id(app, "reload", "Reload configuration", true, None::<&str>)?;
             let playground = CheckMenuItem::with_id(
@@ -241,6 +241,8 @@ fn main() {
                 app.autolaunch().is_enabled().unwrap_or(false),
                 None::<&str>,
             )?;
+            let settings =
+                Submenu::with_items(app, "Settings", true, &[&edit_settings, &reload, &login])?;
             let plugins = Submenu::with_items(
                 app,
                 "Plugins",
@@ -254,11 +256,9 @@ fn main() {
                 &[
                     &status,
                     &profiles,
+                    &plugins,
                     &separator,
                     &settings,
-                    &reload,
-                    &plugins,
-                    &login,
                     &debug,
                     &quit,
                 ],

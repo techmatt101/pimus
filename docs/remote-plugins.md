@@ -36,7 +36,7 @@ into `dist/counter.js`. The build accepts JavaScript and TypeScript. Add
 Copy the resulting `.js` file into **Plugins → Manage plugins** in the Pimus Remote
 tray menu. Use letters, digits, hyphens or underscores in the filename. Add this
 entry to the active profile's `tiles` list in **Profiles → Manage profiles**, then choose
-**Reload configuration**.
+**Settings → Reload configuration**.
 
 ```yaml
 - plugin: counter
@@ -152,9 +152,11 @@ The canvas API is also available inside those pages.
 
 ## Tray settings
 
-Use `pluginSettings?.()` inside a tile to add a submenu under **Plugins**.
-The scope defaults to the plugin’s filename without the extension. A scope
-contributes one submenu while its profile is active. Status rows omit
+**Plugins** in the tray lists every installed plugin by filename. Use
+`pluginSettings?.()` inside a tile to fill its submenu; a plugin without one
+shows **No settings**, and one that isn’t in the active profile shows **Not in
+this profile**. The scope defaults to the plugin’s filename without the
+extension. Plugins that share a scope each show its items. Status rows omit
 `onSelect`. Set `checked` for checkboxes and `enabled: false` to disable an
 action. Call `setMenu()` again to update the labels and state.
 

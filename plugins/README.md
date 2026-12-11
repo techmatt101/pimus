@@ -10,7 +10,7 @@ pnpm --filter pimus-plugins dev
 The watcher builds [AI Agents](ai-agents/README.md), [App Shortcut](app-shortcut/README.md),
 [Discord](discord/README.md), [Slack](slack/README.md), [Steam](steam/README.md), [Volume Mixer](volume-mixer/README.md)
 and the [Octocle CI and Problems tiles](octocle/README.md)
-into `plugins/dist`. In the companion's **Open settings.yml**, set
+into `plugins/dist`. In the companion's **Settings → Edit settings.yml**, set
 `plugins_dir` to the absolute path of the repo's `plugins/dist` directory.
 The path can also be relative to `settings.yml`. Files in this directory take
 precedence when a plugin has the same name as one in the standard folder.

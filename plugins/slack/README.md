@@ -8,7 +8,7 @@ browser.
 
 Build the plugin as described in the [plugin workspace guide](../README.md).
 Add this entry to the `tiles` list in the active profile and select
-**Reload configuration**.
+**Settings → Reload configuration**.
 
 ```yaml
 - plugin: slack
@@ -28,7 +28,7 @@ press reports the URL it would open.
    [Slack API reference](https://docs.slack.dev/reference/methods/conversations.info/)
 2. Beside the companion's `settings.yml`, create
    `plugin-data/slack/credentials.json` containing
-   `{"token":"YOUR_USER_OAUTH_TOKEN"}`. **Open settings.yml** in the tray
+   `{"token":"YOUR_USER_OAUTH_TOKEN"}`. **Settings → Edit settings.yml** in the tray
    locates the configuration directory. The usual path is
    `~/Library/Application Support/app.pimus.remote` on macOS or
    `%APPDATA%\app.pimus.remote` on Windows. Keep the credentials file private.

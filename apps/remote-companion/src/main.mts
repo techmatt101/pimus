@@ -132,12 +132,15 @@ async function reload(requested?: string): Promise<void> {
         readSecret: (scope, key) => invoke('read_plugin_secret', {scope, key}),
         writeSecret: (scope, key, value) => invoke('write_plugin_secret', {scope, key, value}),
         onError: showError,
+    }, {
+        installed: [...bundled, ...plugins].map(([name]) => name),
+        active: new Set(config.tiles.flatMap((tile) => tile?.plugin ? [tile.plugin] : [])),
     })
     let next: Deck | undefined
     let pendingDialRevision: number | undefined
     let pendingStripRevision: number | undefined
     next = await Deck.create(config, pluginLoader([...bundled, ...plugins]), {
-        pluginSettings: (scope) => nextSettings.scope(scope),
+        pluginSettings: (scope, plugin) => nextSettings.scope(scope, plugin),
         disposePluginSettings: () => nextSettings.dispose(),
         readData: (plugin) => invoke<unknown[]>('read_plugin_data', {plugin}),
         readApplication: (target) => invoke('read_application', {target}),

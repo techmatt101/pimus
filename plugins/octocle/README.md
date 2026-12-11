@@ -21,7 +21,7 @@ Problems strip to the CI feed. If you set `plugin_settings.octocle.login` in
 `settings.yml` before, move its value to the CI tile’s `options.login`; the
 old setting is no longer read.
 
-Choose **Reload configuration**, then **Plugins → Octocle → Pair Octocle…** in the tray.
+Choose **Settings → Reload configuration**, then **Plugins → Octocle → Pair Octocle…** in the tray.
 Approve the code in Octocle in your browser. Use the organisation’s
 **Authorise TV monitor** settings if you’re pairing with a different
 organisation from your default. The companion saves the device session in

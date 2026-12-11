@@ -26,7 +26,7 @@ pnpm --filter pimus-plugins build:volume-mixer-tool
 
 Place `volume-mixer.js` and `volume-mixer-tool.exe` together in **Open plugins
 folder**, or point `plugins_dir` to the repo's `plugins/dist` directory. Add a
-tile to the active profile's `tiles` list and choose **Reload configuration**.
+tile to the active profile's `tiles` list and choose **Settings → Reload configuration**.
 
 ```yaml
 - plugin: volume-mixer

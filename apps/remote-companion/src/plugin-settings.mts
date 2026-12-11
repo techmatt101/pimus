@@ -1,4 +1,4 @@
-import type {PluginMenu, PluginSettings, Press} from '@pimus/remote-plugin'
+import type {PluginMenu, PluginMenuItem, PluginSettings, Press} from '@pimus/remote-plugin'
 import {record} from './profiles.mjs'
 
 interface TrayMenu {
@@ -20,20 +20,35 @@ interface Scope {
     menu?: PluginMenu
 }
 
+export interface InstalledPlugins {
+    installed: readonly string[]
+    active: ReadonlySet<string>
+}
+
 let nextAction = 0
 
 export class PluginSettingsSession {
     readonly #scopes = new Map<string, Scope>()
     readonly #actions = new Map<string, Press>()
     readonly #dispose = new Set<() => void>()
+    readonly #uses = new Map<string, Set<string>>()
     #active = false
     #closed = false
     #pending = false
 
-    constructor(private readonly values: Record<string, unknown>, private readonly host: Host) {}
+    constructor(
+        private readonly values: Record<string, unknown>,
+        private readonly host: Host,
+        private readonly plugins: InstalledPlugins = {installed: [], active: new Set()},
+    ) {}
 
-    scope(name: string): PluginSettings {
+    scope(name: string, plugin?: string): PluginSettings {
         if (!/^[a-z0-9_-]{1,64}$/i.test(name)) throw new Error('Invalid plugin settings scope.')
+        if (plugin) {
+            const uses = this.#uses.get(plugin) ?? new Set()
+            uses.add(name)
+            this.#uses.set(plugin, uses)
+        }
         const existing = this.#scopes.get(name)
         if (existing) return existing.api
         const resources = new Map<string, unknown>()
@@ -97,20 +112,35 @@ export class PluginSettingsSession {
             this.#pending = false
             if (!this.#active) return
             this.#actions.clear()
-            const menus: TrayMenu[] = []
-            for (const {menu} of this.#scopes.values()) {
-                if (!menu?.items.length) continue
-                menus.push({
-                    label: menu.label,
-                    items: menu.items.map(({label, checked, enabled, onSelect}) => {
-                        if (enabled === false || !onSelect) return {label, checked}
-                        const action = String(++nextAction)
-                        this.#actions.set(action, onSelect)
-                        return {label, action, checked}
-                    }),
-                })
-            }
+            const menus = this.#menus().map(({label, items}) => ({
+                label,
+                items: items.map(({label, checked, enabled, onSelect}) => {
+                    if (enabled === false || !onSelect) return {label, checked}
+                    const action = String(++nextAction)
+                    this.#actions.set(action, onSelect)
+                    return {label, action, checked}
+                }),
+            }))
             void this.host.publish(menus).catch(this.host.onError)
         })
+    }
+
+    #menus(): PluginMenu[] {
+        const claimed = new Set<string>()
+        const menus: PluginMenu[] = [...new Set(this.plugins.installed)].sort().map((plugin) => {
+            const items: PluginMenuItem[] = []
+            for (const name of this.#uses.get(plugin) ?? []) {
+                claimed.add(name)
+                items.push(...this.#scopes.get(name)?.menu?.items ?? [])
+            }
+            if (!items.length) {
+                items.push({label: this.plugins.active.has(plugin) ? 'No settings' : 'Not in this profile'})
+            }
+            return {label: plugin, items}
+        })
+        for (const [name, {menu}] of this.#scopes) {
+            if (!claimed.has(name) && menu?.items.length) menus.push(menu)
+        }
+        return menus
     }
 }

@@ -1,12 +1,13 @@
 # Pimus Remote
 
 Pimus Remote runs in the Windows system tray or the macOS menu bar. Its menu
-shows the connection status and opens settings. **Profiles** switches profiles
-and **Manage profiles** opens their folder; **Plugins** holds plugin settings
-and **Manage plugins** opens the plugins folder.
-Use **Reload configuration** after editing files. Check **Open at login** to
-start the app when you sign in to your computer. Invalid changes leave the
-last valid layout active and show the error in the menu.
+shows the connection status. **Profiles** switches profiles and **Manage
+profiles** opens their folder; **Plugins** holds plugin settings and **Manage
+plugins** opens the plugins folder. **Settings** has **Edit settings.yml**,
+**Reload configuration** and **Open at login**, which starts the app when you
+sign in to your computer. Choose **Reload configuration** after editing files.
+Invalid changes leave the last valid layout active and show the error in the
+menu.
 
 ## Setup
 
@@ -61,8 +62,8 @@ API and examples for a counter, stopwatch, submenu and JSON status tile.
 For plugins built in this repository, point `plugins_dir` at the
 [plugins workspace output](../../plugins/README.md).
 
-Plugins can contribute a submenu under **Plugins** when they’re
-in the active profile. See the [authoring guide](../../docs/remote-plugins.md#tray-settings)
+**Plugins** lists every installed plugin by filename. A plugin in the active
+profile can add settings to its submenu. See the [authoring guide](../../docs/remote-plugins.md#tray-settings)
 and the bundled [Octocle tiles](../../plugins/octocle/README.md).
 
 ## Try it without hardware
