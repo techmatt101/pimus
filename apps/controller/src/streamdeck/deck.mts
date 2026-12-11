@@ -53,7 +53,7 @@ export type DeckInput = 'key' | 'dial' | 'strip'
 export interface DeckLoopOptions {
     layout: StreamDeckLayout
     renderer: DeckRenderer
-    /** True when the input was spent waking the deck and must not also run; a dial acts regardless. */
+    /** True if the panel woke. Only touch strip actions are suppressed on wake. */
     onActivity?: (input: DeckInput) => boolean
     /** Settles once the deck's port has power, so a sleeping amp is not searched for a deck that cannot be there. */
     powered?: () => Promise<void>
@@ -76,7 +76,7 @@ export async function runDeckLoop({
     let deck: StreamDeck | null = null
     let wokeAt = 0
     const dispatch = createDispatcher(logger)
-    const spentWaking = (input: DeckInput): boolean => onActivity?.(input) === true
+    const stripActivity = () => onActivity?.('strip')
 
     while (true) {
         try {
@@ -102,7 +102,7 @@ export async function runDeckLoop({
             deck.on('down', (controlDefinition) => {
                 log.debug('down', controlDefinition.type, controlDefinition.index)
                 if (controlDefinition.type === 'button') {
-                    if (spentWaking('key')) return
+                    onActivity?.('key')
                     void dispatch(renderer.pressAt(controlDefinition.index))
                 } else if (controlDefinition.type === 'encoder') {
                     onActivity?.('dial')
@@ -128,9 +128,11 @@ export async function runDeckLoop({
             })
             deck.on('lcdShortPress', (_controlDefinition, position) => {
                 log.debug('strip tap', position.x)
-                if (spentWaking('strip')) return
+                if (stripActivity()) return
                 void dispatch(layout.strip.pressAt(position.x))
             })
+            deck.on('lcdLongPress', stripActivity)
+            deck.on('lcdSwipe', stripActivity)
             await disconnected
         } catch (error) {
             logger.error('Stream Deck unavailable', error)

@@ -369,7 +369,8 @@ every animation holds still and resumes where it stopped. The renderer keeps the
 strip (`streamdeck/frames.mts`); no face runs a timer of its own.
 Nothing else sleeps: the wake word, the ReSpeaker ring, and music playback are untouched. It fails towards a lit
 panel — an unreachable Home Assistant, a sensor reporting `unavailable`, or a hand on a deck the sensor thinks nobody is
-near all keep it awake, and the first press on a dark or dimmed panel wakes it without also running the key.
+near all keep it awake. Keys and dials act as soon as they wake the panel. A gesture on the touch strip only wakes it
+when it is dark or dimmed, and subsequent taps run their usual actions.
 
 How bright that lit level is comes from the room, not from a key: `streamdeck/auto-brightness.mts` reads an illuminance
 sensor over the same connection and writes the panel percent, rate-limiting the sensor's constant drift to one change a

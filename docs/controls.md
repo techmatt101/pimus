@@ -894,11 +894,10 @@ there is no movement in the corner of your eye in a dark room, and each resumes
 from that point rather than jumping when the light comes back. What the faces
 *say* stays current: a state change still repaints, the strip keeps its
 clock honest on the minute, and a running timer still counts its seconds. Those
-ticks are the only timers a dimmed deck keeps, and a dark one keeps none. The first key press or strip tap on a dimmed panel
-is spent waking it, exactly as on a dark one, so a key you press without being
-able to read it does nothing until you press it again. A dial is the exception:
-its turn or press wakes the panel and acts at once, because you reach for a knob
-by feel and a volume turn that did nothing would only be turned again, harder.
+ticks are the only timers a dimmed deck keeps, and a dark one keeps none.
+A key press or dial turn or press wakes the panel and acts immediately. A tap,
+long press, or swipe on the touch strip only wakes the panel when it is dimmed
+or dark. Once awake, strip taps work as usual.
 
 **Sleep** is about the room. Five minutes after the presence sensor reads
 `off` — or at once when the POWER key's SLEEP choice on the SYSTEM page or the
@@ -916,7 +915,7 @@ Waking from sleep, in the order you will meet them:
 |--------------------------------------|---------------------------------------------------------------|
 | The presence sensor turning `on`     | Walking back in; everything is powered before you reach it    |
 | The board's power button (Pi 5)      | Its shutdown meaning is disabled by provisioning; a press wakes a sleeping amp and forces sleep on a waking one. A Pi 4B and a Pi Zero 2 W have none, and keep stock power-key handling |
-| A key press, strip tap, or dial      | Only when USB power stays on; **the first key press or strip tap on a dark or dimmed deck only wakes it**, while a dial turn or press wakes it and acts. On a Pi 4B with the USB power cut there is no button either, so presence is the only wake. A Pi Zero 2 W cannot cut USB power at all, so a key press is always a wake there |
+| A key press, strip gesture, or dial | Works while USB power stays on. Keys and dials wake the deck and act immediately. The first strip gesture only wakes it. On a Pi 4B with USB power cut, presence is the only wake. A Pi Zero 2 W keeps USB power on. |
 
 A forced sleep holds while you remain in the room; leave and return (or press
 the power button) and it wakes as usual.

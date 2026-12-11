@@ -101,8 +101,8 @@ shows seven simulated apps so you can test dial input and switching groups.
   default. Turn on **Preview display brightness** in the header to see the
   controller's brightness, standby dimming, and sleep. The deck heading always
   shows the page and panel state (`CLIMATE · panel dim 18%`). Standby starts
-  after thirty seconds (`--standby=<seconds>`). The first key press or strip tap
-  on a dimmed panel only wakes it, and a dial turn or press wakes it and acts.
+  after thirty seconds (`--standby=<seconds>`). Keys and dials wake the panel
+  and act immediately. The first strip tap on a dimmed panel only wakes it.
 - **Deck size** — the `deck` button in the header switches between one deck
   pixel per CSS pixel and one per physical pixel, which on a high-density
   display is life size. Either shrinks to fit a narrow window, where the page

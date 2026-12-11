@@ -56,7 +56,7 @@ export class SleepController {
         this.#clearTimer()
     }
 
-    /** True when the input was spent waking the panel and must not also run. */
+    /** True if the panel was dimmed or off before the input. */
     touch(now = Date.now()): boolean {
         const woke = this.#model.state.panel !== 'lit'
         this.#forced = false

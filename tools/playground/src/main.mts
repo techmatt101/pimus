@@ -375,9 +375,7 @@ void runDeckLoop({
     renderer,
     onActivity: (input) => {
         const woke = sleep.touch()
-        // The deck swallows this touch in silence; say so, or a first click
-        // after a pause looks like a key that does nothing.
-        if (woke && input !== 'dial') bus.log('deck', 'note', 'that touch only woke the panel')
+        if (woke && input === 'strip') bus.log('deck', 'note', 'that touch only woke the panel')
         return woke
     },
     listDevices: hardware.listDevices,
