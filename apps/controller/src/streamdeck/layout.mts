@@ -61,8 +61,8 @@ export function createLayout(services: ControllerServices): StreamDeckLayout {
     const {house, room, model, clock, lva, audio, ha, notifications} = services
 
     const players = [
-        ...(house.speakers ? [{label: 'HOUSE', entity: house.speakers, icon: 'home' as const}] : []),
-        ...(room.player ? [{label: 'THIS AMP', entity: room.player, icon: 'volume' as const}] : []),
+        ...(house.speakers ? [{label: 'House', entity: house.speakers, icon: 'home' as const}] : []),
+        ...(room.player ? [{label: 'This amp', entity: room.player, icon: 'volume' as const}] : []),
     ]
     const player = players.length > 0 ? new PlayerChoice(players, () => model.notify()) : null
     const tracks = new TrackChange(ha, clock, () => model.notify())

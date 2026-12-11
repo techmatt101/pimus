@@ -38,12 +38,12 @@ export function system(
                 grid: [
                     row(
                         back(),
-                        key(model, 'MIC', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'}),
-                        key(model, 'AUX', '#200a3e', routeBinding(audio, 'aux'), 'cable'),
+                        key(model, 'Mic', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'}),
+                        key(model, 'Aux', '#200a3e', routeBinding(audio, 'aux'), 'cable'),
                         key(model, 'USB', '#0a2048', routeBinding(audio, 'usb'), 'usb'),
                     ),
                     row(
-                        wifi ? key(model, 'WI-FI', '#263238', wifiBinding(wifi), 'wifi') : null,
+                        wifi ? key(model, 'Wi-Fi', '#263238', wifiBinding(wifi), 'wifi') : null,
                         null,
                         folder(ha, 'TRIM', {icon: 'sliders', color: '#311b92'}),
                         folder(ha, 'POWER', {icon: 'power', color: '#4e342e'}),
@@ -68,9 +68,9 @@ export function system(
                 grid: [
                     row(
                         back('SYSTEM'),
-                        key(model, 'SLEEP', '#263238', panelBinding(power, 'sleep'), 'moon'),
-                        key(model, 'REBOOT', '#4e342e', panelBinding(power, 'reboot'), 'restart'),
-                        key(model, 'SHUTDOWN', '#7f0000', panelBinding(power, 'shutdown'), 'power'),
+                        key(model, 'Sleep', '#263238', panelBinding(power, 'sleep'), 'moon'),
+                        key(model, 'Reboot', '#4e342e', panelBinding(power, 'reboot'), 'restart'),
+                        key(model, 'Shut down', '#7f0000', panelBinding(power, 'shutdown'), 'power'),
                     ),
                     row(),
                 ],

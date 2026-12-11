@@ -130,7 +130,7 @@ export class EntityToggleTile implements Tile {
         const steps = this.#config.steps?.(entity)
         if (steps) drawSteps(surface, steps, on)
 
-        drawCaption(surface, this.#config.caption?.(entity, on) ?? `${label} ${on ? 'ON' : 'OFF'}`)
+        drawCaption(surface, this.#config.caption?.(entity, on) ?? `${label} ${on ? 'on' : 'off'}`)
         this.#drawStatus(surface)
     }
 

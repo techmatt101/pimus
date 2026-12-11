@@ -92,18 +92,20 @@ text short enough to read on a 120 × 120 key. For a compact status list, pass
 draws the first three rows and counts the rest as **+N more**. Pass an empty
 array to show the tile's `status` as an empty-state message.
 
-Set `layout: 'caption'` to use the Stream Deck's native bottom label. The
-companion fits the icon, image or rows into the upper 120 × 92 pixels and
-keeps any `status` text above the caption. The caption uses the face's `label`,
-which starts with the profile label for a home tile. On older controllers the
-companion draws the caption into the image using the same Stream Deck font.
+Pimus draws every key's caption itself, from the face's `label`, in the deck's
+own font and over the same graded band as its built-in keys, and it draws the
+background from the face's `color`. The companion sends only what sits above
+the caption, on a transparent background. A home tile's `label` starts as its
+profile label; set `label: ''` for a key with no caption. Write labels in mixed
+case, as they should read.
 
-Use `layout: 'full'` for edge-to-edge artwork or a face that needs all
-120 × 120 pixels. This is the default for plugins. In this layout an
-`ImageBitmap` passed as `image` fills the key, and `label` and `status` are
-drawn over it. Set `label: ''` to leave the title area empty. Both layouts
-support a numeric `spinner` angle in radians. Update the angle to animate
-the spinner and set it to `undefined` to remove it.
+The layout decides what happens to an `image`. With `layout: 'caption'` the
+companion fits the icon, image or rows into the upper 120 × 92 pixels. With
+`layout: 'full'`, the default for plugins, an `ImageBitmap` passed as `image`
+fills the whole key and the caption sits over its foot, which suits cover art.
+Either way any `status` text sits just above the caption. Both layouts support
+a numeric `spinner` angle in radians. Update the angle to animate the spinner
+and set it to `undefined` to remove it.
 
 A dial has a `label` and `detail` for the strip and an optional `level` from
 0 to 1 for the bar. Set `color` to a six-digit hex bar color. Implement

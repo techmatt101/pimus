@@ -22,13 +22,15 @@ export function row(...tiles: Array<Tile | null>): PageRow {
     return [tiles[0] ?? null, tiles[1] ?? null, tiles[2] ?? null, tiles[3] ?? null]
 }
 
-export const back = (page: PageName = 'HOME'): Tile => new BackTile(page)
+export const sentence = (words: string): string => words.charAt(0) + words.slice(1).toLowerCase()
+
+export const back = (page: PageName = 'HOME'): Tile => new BackTile(page, undefined, sentence(page))
 
 export const folder = (
     ha: HomeAssistantService,
     page: PageName,
     config: Omit<StatusTileConfig, 'label' | 'page'> & {label?: string},
-): Tile => new StatusTile(ha, {label: page, page, ...config})
+): Tile => new StatusTile(ha, {label: sentence(page), page, ...config})
 
 export const key = (model: ControlModel, label: string, color: string, binding: Binding, icon?: ActionTileConfig['icon']): Tile =>
     new ActionTile(model, {label, color, binding, icon})

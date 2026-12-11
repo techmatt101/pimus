@@ -82,7 +82,7 @@ export class DeskPresetTile implements Tile {
             iconColor: target === undefined ? '#424242' : here || moving ? '#ffffff' : '#b3e5fc',
             reading: target === undefined ? '--' : `${Math.round(target)} cm`,
             readingColor: target === undefined ? '#616161' : '#ffffff',
-            caption: moving ? 'STOP' : this.#config.label,
+            caption: moving ? 'Stop' : this.#config.label,
         })
     }
 }

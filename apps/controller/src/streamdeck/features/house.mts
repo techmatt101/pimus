@@ -15,7 +15,7 @@ export function houseFolder(
     if (!desk && !pc && !view) return null
     return {
         key: folder(ha, 'HOUSE', {
-            label: 'HOME',
+            label: 'Home',
             icon: 'home',
             color: '#1e4d6b',
             entities: [...(desk ? [desk.status] : []), ...(pc ? [pc.tracker] : [])],

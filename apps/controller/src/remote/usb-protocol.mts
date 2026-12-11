@@ -1,4 +1,4 @@
-export const USB_REMOTE_VERSION = 2
+export const USB_REMOTE_VERSION = 3
 export const USB_LEGACY_SLOT_COUNT = 6
 export const REMOTE_SLOT_COUNT = 7
 export const REMOTE_DIAL_COUNT = 3
@@ -9,6 +9,7 @@ export const USB_REMOTE_TIMEOUT_MS = 8000
 
 export interface UsbTileFace {
     image: string
+    color?: string
     label?: string
     stripLoading?: string
 }
@@ -43,7 +44,7 @@ export type UsbRemoteRequest =
     | {type: 'strip'; revision: number; strip: UsbStripFrame | null}
 
 export type UsbRemoteReply =
-    | {type: 'welcome'; version: number; slots: number; dials?: number; strip?: true; tileCaptions?: true}
+    | {type: 'welcome'; version: number; slots: number; dials?: number; strip?: true}
     | {type: 'pong'}
     | {type: 'press'; revision: number; slot: number}
     | {type: 'back'; revision: number; stripId?: number}

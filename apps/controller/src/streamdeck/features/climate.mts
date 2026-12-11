@@ -43,20 +43,20 @@ export function climate({ha, room}: Pick<ControllerServices, 'ha' | 'room'>): Fe
             name: 'CLIMATE',
             // Each toggle sits over the dial that turns the same device.
             grid: [
-                row(back(), radiator ? new StatusTile(ha, {label: 'ROOM', ...reading}) : null),
+                row(back(), radiator ? new StatusTile(ha, {label: 'Room', ...reading}) : null),
                 row(
                     radiator ? new EntityToggleTile(ha, {
-                        label: 'MODE',
+                        label: 'Mode',
                         entity: radiator,
                         icon: 'flame',
                         onColor: '#b25a00',
                         offColor: '#2a1a0d',
                         steps: modeSteps,
-                        caption: (_, on) => (on === undefined ? undefined : 'MODE'),
+                        caption: (_, on) => (on === undefined ? undefined : 'Mode'),
                         press: haBinding(ha, 'climate_mode', radiator),
                     }) : null,
                     fan ? new EntityToggleTile(ha, {
-                        label: 'FAN',
+                        label: 'Fan',
                         entity: fan,
                         icon: 'fan',
                         onColor: '#00695c',

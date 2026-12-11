@@ -27,7 +27,7 @@ const IDLE_FACE: VoiceFace = {
     background: '#00272b',
     accent: '#4dd0e1',
     iconColor: '#4dd0e1',
-    caption: 'VOICE',
+    caption: 'Voice',
 }
 
 // Colours track the ReSpeaker ring in voice/led-states.mts.
@@ -36,7 +36,7 @@ const MUTED_FACE: VoiceFace = {
     accent: '#d50000',
     icon: 'micOff',
     iconColor: '#ffffff',
-    caption: 'MUTED',
+    caption: 'Muted',
 }
 
 const VOICE_FACES: ReadonlyMap<string, VoiceFace> = new Map(Object.entries({
@@ -44,49 +44,49 @@ const VOICE_FACES: ReadonlyMap<string, VoiceFace> = new Map(Object.entries({
         background: '#004d56',
         accent: '#00e5ff',
         iconColor: '#ffffff',
-        caption: 'WAKE WORD',
+        caption: 'Wake word',
         animation: 'pulse',
     },
     LISTENING: {
         background: '#006064',
         accent: '#00e5ff',
         iconColor: '#ffffff',
-        caption: 'LISTENING',
+        caption: 'Listening',
         animation: 'ripple',
     },
     TRANSCRIBING: {
         background: '#00363a',
         accent: '#00e5ff',
         iconColor: '#ffffff',
-        caption: 'HEARD YOU',
+        caption: 'Heard you',
         animation: 'orbit',
     },
     THINKING: {
         background: '#311b92',
         accent: '#7c4dff',
         iconColor: '#ffffff',
-        caption: 'THINKING',
+        caption: 'Thinking',
         animation: 'orbit',
     },
     TTS_SPEAKING: {
         background: '#37474f',
         accent: '#ffffff',
         iconColor: '#ffffff',
-        caption: 'SPEAKING',
+        caption: 'Speaking',
         animation: 'pulse',
     },
     PIPELINE_ERROR: {
         background: '#3e0a12',
         accent: '#ff1744',
         iconColor: '#ff8a80',
-        caption: 'ERROR',
+        caption: 'Error',
         animation: 'pulse',
     },
     DISCONNECTED: {
         background: '#131a1d',
         accent: '#546e7a',
         iconColor: '#546e7a',
-        caption: 'OFFLINE',
+        caption: 'Offline',
     },
 }))
 

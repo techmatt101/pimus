@@ -45,7 +45,7 @@ test('a companion that supports seven slots can use physical key eight', {timeou
     assert.deepEqual(replies.pop(), {type: 'press', slot: 6, revision: 1})
 
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true, tileCaptions: true})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true})
     send(page)
     await once(events, 'change')
     assert.equal(session.tile(6), undefined)
@@ -60,7 +60,7 @@ test('USB requires hello and routes presses only to the displayed page revision'
     send({...hello, version: 1})
     assert.deepEqual(replies.pop(), {type: 'error', code: 'version'})
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true, tileCaptions: true})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true})
 
     send(page)
     await once(events, 'change')

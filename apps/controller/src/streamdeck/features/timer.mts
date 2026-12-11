@@ -25,12 +25,12 @@ export function timer({ha, model, lva, clock, room}: Pick<ControllerServices, 'h
             grid: [
                 row(
                     back(),
-                    timerKey('START', '#3e2000', 'timer', () => start(length.seconds)),
+                    timerKey('Start', '#3e2000', 'timer', () => start(length.seconds)),
                     // Silenced over LVA, not Home Assistant, so the room goes quiet without a round trip.
-                    timerKey('CANCEL', '#37474f', 'alert', () => (model.state.timer?.ringing
+                    timerKey('Cancel', '#37474f', 'alert', () => (model.state.timer?.ringing
                         ? lva.send('stop_timer_ringing')
                         : runHaCommand('timer_cancel', {ha, entity: satellite}))),
-                    timerKey('RESUME', '#2a2410', 'play', () => runHaCommand('timer_resume', {ha, entity: satellite})),
+                    timerKey('Resume', '#2a2410', 'play', () => runHaCommand('timer_resume', {ha, entity: satellite})),
                 ),
                 row(...PRESET_SECONDS.map((seconds) => new TimerPresetTile({seconds, start}))),
             ],

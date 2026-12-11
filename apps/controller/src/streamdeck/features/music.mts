@@ -35,7 +35,7 @@ export function music(
         pages: [{
             name: 'MUSIC',
             grid: [
-                row(back(), player.options.length > 1 ? new PlayerTile(player) : null, key(model, 'CLEAR', '#4e342e', playerBinding(ha, 'media_clear', player), 'clearQueue')),
+                row(back(), player.options.length > 1 ? new PlayerTile(player) : null, key(model, 'Clear', '#4e342e', playerBinding(ha, 'media_clear', player), 'clearQueue')),
                 row(...Array.from({length: PLAYLIST_KEYS}, (_, slot) => new PlaylistTile(ha, {player, tracks, playlists, slot}))),
             ],
             controls: [media],

@@ -51,28 +51,30 @@ The keys work like folders. `HOME` holds two keys you press all day and six
 of that feature's keys, whose top-left key goes back:
 
 ```text
-HOME     [ VOICE   ][ LIGHTS ▸ ][ CLIMATE ▸ ][ REMOTE ▸ ]
-         [ TIMER ▸ ][ MUSIC ▸  ][ HOME ▸    ][ SYSTEM ▸ ]
+HOME     [ Voice   ][ Lights ▸ ][ Climate ▸ ][ Remote ▸ ]
+         [ Timer ▸ ][ Music ▸  ][ Home ▸    ][ System ▸ ]
 
-TIMER    [ ← ][ START ][ CANCEL ][ RESUME ]
-         [ 10 ][ 15 ][ 30 ][ 1 HOUR ]
-LIGHTS   [ ← ][ BLINDS ][ ][ ]
-         [ DAY ][ TRON ][ ][ ]
-CLIMATE  [ ← ][ ROOM ][ ][ ]
-         [ MODE ][ FAN ][ ][ ]
-MUSIC    [ ← ][ PLAY ON ][ CLEAR ][ ]
-         [ FAV 1 ][ FAV 2 ][ FAV 3 ][ FAV 4 ]
-HOUSE    [ ← ][ SIT ][ STAND ][ PC ]
-         [ DOOR ][ PRINTER ][ ][ ]
+TIMER    [ ← ][ Start ][ Cancel ][ Resume ]
+         [ 10 ][ 15 ][ 30 ][ 1 Hour ]
+LIGHTS   [ ← ][ Blinds ][ ][ ]
+         [ Day ][ Tron ][ ][ ]
+CLIMATE  [ ← ][ Room ][ ][ ]
+         [ Mode ][ Fan ][ ][ ]
+MUSIC    [ ← ][ Play on ][ Clear ][ ]
+         [ Fav 1 ][ Fav 2 ][ Fav 3 ][ Fav 4 ]
+HOUSE    [ ← ][ Sit ][ Stand ][ PC ]
+         [ Door ][ Printer ][ ][ ]
 REMOTE   [ ← ][ 0 ][ 1 ][ 2 ]
          [ 3 ][ 4 ][ 5 ][ ]
-SYSTEM   [ ← ][ MIC ][ AUX ][ USB ]
-         [ WI-FI ][ ][ TRIM ▸ ][ POWER ▸ ]
-POWER    [ ← ][ SLEEP ][ REBOOT ][ SHUTDOWN ]
+SYSTEM   [ ← ][ Mic ][ Aux ][ USB ]
+         [ Wi-Fi ][ ][ Trim ▸ ][ Power ▸ ]
+POWER    [ ← ][ Sleep ][ Reboot ][ Shut down ]
 TRIM     [ ← ][ ][ ][ ]
 ```
 
-That is the office, whose room lists everything. A room that lacks a feature
+That is the office, whose room lists everything. Captions are in mixed case;
+the rest of this page names a folder by its page name in capitals (`LIGHTS`)
+and a key by what it does. A room that lacks a feature
 gets a blank key in that position, so a key never moves between units: no
 `lights`, `scenes`, or `blinds` blanks LIGHTS, no `radiator` or `fan` blanks
 CLIMATE, no `satellite` blanks TIMER, and no `desk`, `pc`, or `house.cameras`
@@ -226,6 +228,16 @@ back to inventory, exactly as the panel's `brightLux` works.
 
 ## Tiles
 
+Every key face is drawn the same way. `drawBackground` (`tile.mts`) fills it
+with a radial glow of the key's colour, lighter where its icon sits and darker
+at the corners. `drawCaption` lays a band over the bottom 28 pixels that grades
+from 35% to 85% black and writes the caption on it in Barlow Condensed Medium,
+in mixed case: write a caption as it should read (`Wi-Fi`, `Shut down`, `PC`),
+never in capitals for style, since nothing changes its case. The renderer
+rounds every key's corners (`roundCorners`, 8 pixels) after the tile draws,
+so a tile never rounds its own. The strip keeps its own style, capitals
+included.
+
 Each key is a **tile** — a class implementing the `Tile` interface, one class
 per file in `apps/controller/src/streamdeck/tiles/`. A tile owns what pressing
 it does and how it draws its 120×120 face. Tiles are created by the layout
@@ -238,11 +250,11 @@ central dispatcher:
   an audio route, the catalog indicator the key lights up with (see below) —
   built by `voiceBinding`, `routeBinding`, `panelBinding`, `haBinding` and
   `playerBinding` in `streamdeck/bindings.mts`. So most keys need nothing more
-  than `key(model, 'LABEL', '#colour', binding)` in a feature module. A last
+  than `key(model, 'Label', '#colour', binding)` in a feature module. A last
   argument gives it an icon above the caption — one name, or an `{on, off}`
   pair it swaps as the indicator reads active, which is how MIC strikes its
   microphone through:
-  `key(model, 'MIC', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'})`.
+  `key(model, 'Mic', '#263238', voiceBinding(lva, model, 'mic_mute'), {on: 'micOff', off: 'mic'})`.
   A key that only acts (no indicator: a scene, `START`, `SLEEP`, `CLEAR`) draws
   its glyph white, or dark on a background too light for white to read, such
   as an amber scene. A toggle (MIC, AUX, USB) draws it white while on and slate
@@ -255,7 +267,7 @@ central dispatcher:
 
 | Tile               | What it is                                                                                                                                                                                                                                                                                                                                                     |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading HEARD YOU while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed OFFLINE face while LVA is unreachable. With the microphone muted and no pipeline running it turns the ring's muted red, with a struck-through microphone captioned MUTED; a press still starts Assist. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
+| `VoiceTile`        | Start Assist, or cancel the pipeline already running. The face follows the pipeline state with the same colours as the ReSpeaker ring: cyan expanding rings while listening, a cyan orbiting spinner reading `Heard you` while the request is being transcribed, a purple orbiting spinner while thinking, a white pulse while speaking, a red pulse on a pipeline error, and a dimmed `Offline` face while LVA is unreachable. With the microphone muted and no pipeline running it turns the ring's muted red, with a struck-through microphone captioned `Muted`; a press still starts Assist. A ringing timer belongs to `TimerTile`, not this key.                                                                                                                                                                                                                                                                       |
 | `PlaylistTile`     | One slot of `FavouritePlaylists` (`streamdeck/favourite-playlists.mts`), which reads Music Assistant's favourite playlists through its `get_library` action (`home-assistant/music-library.mts`) whenever the folder opens: a press plays the slot's playlist on the Music Assistant player, and the key is lit while the player reports that playlist back. An empty slot is blank; an unread one draws unknown. MUSIC's bottom row. |
 | `StatusTile`       | A key that summarises something: an icon, a headline and one line of detail the layout supplies (`status`), on a background that fills to a level and takes a state's colour. Given a `page` it is a folder key — a small arrow by its caption, and a press opens that page; without one it is a reading, like `ROOM` on CLIMATE. It watches the entities its status reads, so Home Assistant keeps reporting them while the key shows. |
 | `BackTile`         | The top-left key of a folder: a back arrow captioned with the page it returns to. |
@@ -465,10 +477,10 @@ something.
 The SYSTEM page's `AUX` and `USB` keys are one plain key per route:
 
 ```ts
-key(model, 'AUX', '#200a3e', routeBinding(audio, 'aux'), 'cable')
+key(model, 'Aux', '#200a3e', routeBinding(audio, 'aux'), 'cable')
 ```
 
-A press switches the route; the caption gains ` ON` and the key turns green
+A press switches the route; the caption gains ` on` and the key turns green
 while it is on, and sits on a dark shade of its own hue, its glyph slate, while
 off — the same way every Home Assistant toggle goes dark when off. Such a key **draws greyed and does nothing when pressed** on a
 unit whose list has no such route — no per-unit layout edit needed. Until the
@@ -477,8 +489,8 @@ manager never makes a key look unsupported.
 
 ## Wi-Fi — `wifiBinding`
 
-`SYSTEM → WI-FI` switches the NetworkManager radio and shows `WI-FI ON`
-or `WI-FI OFF` after reading it back. The label describes the radio state.
+`SYSTEM → Wi-Fi` switches the NetworkManager radio and shows `Wi-Fi on`
+or `Wi-Fi off` after reading it back. The label describes the radio state.
 Joining a saved network can take a few seconds after turning it on.
 The key is absent on an amp whose Wi-Fi device is disabled in inventory.
 
@@ -600,9 +612,9 @@ and colour you configured.
 
 | Binding                              | While active                                                           |
 |--------------------------------------|------------------------------------------------------------------------|
-| `voiceBinding(…, 'mic_mute')`        | Label becomes `MIC OFF`, background red, on an otherwise neutral key.  |
-| `voiceBinding(…, 'listen_toggle')`   | Label becomes `CANCEL`, background cyan while the pipeline is running. |
-| `routeBinding(audio, source)`        | Label gains ` ON` or ` OFF`, background green when on.                 |
+| `voiceBinding(…, 'mic_mute')`        | Label becomes `Mic off`, background red, on an otherwise neutral key.  |
+| `voiceBinding(…, 'listen_toggle')`   | Label becomes `Cancel`, background cyan while the pipeline is running. |
+| `routeBinding(audio, source)`        | Label gains ` on` or ` off`, background green when on.                 |
 
 ## Dials
 
@@ -1045,7 +1057,10 @@ in the deck log.
 For **USB**, use [Pimus Remote](../apps/remote-companion/README.md) on Windows
 or Apple Silicon macOS. The computer attached to the Pi supplies up to seven Remote
 keys and receives their presses. Older versions use six keys. Layouts are saved on each computer, and the keys
-clear when the connection drops. See [configuration](configuration.md#remote-tiles)
+clear when the connection drops. The Pi draws each Remote key's background and
+caption exactly as it draws its own keys; the companion sends only the artwork
+above the caption. Update Pimus and the companion together: on different
+protocol versions they refuse each other, and the companion's tray says so. See [configuration](configuration.md#remote-tiles)
 to enable USB mode.
 
 In a Remote plugin submenu, the deck's **Back** key returns to the previous
@@ -1083,7 +1098,7 @@ be the token, or the controller closes it:
 
 Slots are numbered 0–5 in reading order across the page. Everything but the
 slot is optional on a `tile`: the image (any size; drawn to fill the 120x120
-key, with the caption bar over its foot when a `label` is sent too) or just a
+key, with the caption band over its foot when a `label` is sent too) or just a
 `color` and `label` like any other key. A face lives exactly as long as the
 connection that pushed it — a client that disconnects or crashes takes its keys
 with it, so the page can never show stale tiles.
@@ -1110,7 +1125,7 @@ that takes only the services it uses and returns its key and its folder pages,
 or `null` when the room does not list what it needs; `HOME` keeps every key's
 position, so a missing feature is a blank key. The helpers they share are in
 `features/feature.mts`. Place a tile in a grid cell with
-`key(model, 'LABEL', '#colour', binding)`, or drop in a dynamic tile such as
+`key(model, 'Label', '#colour', binding)`, or drop in a dynamic tile such as
 `new TimerTile(model, lva, clock, {page: 'TIMER'})` — each tile is handed only
 the domain services it uses, not a bag of all of them. Add a folder by adding
 its name to `PageName` in `features/feature.mts`, a `{ name, grid }` entry to

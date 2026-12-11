@@ -1,6 +1,5 @@
 import {Channel, invoke} from '@tauri-apps/api/core'
 import {REMOTE_DIAL_COUNT, USB_LEGACY_SLOT_COUNT, type RemoteDialFace, type UsbTileFace} from '../../controller/src/remote/usb-protocol.mjs'
-import {DECK_FONT, DECK_SEMIBOLD} from '../../controller/src/streamdeck/tile-geometry.mjs'
 import {configuration, Deck, pluginLoader, stripFrame, TileFrames} from './deck.mjs'
 import {PluginSettingsSession} from './plugin-settings.mjs'
 import {type ConfigFiles, migrateLegacy, profileChoices, selectProfile, settings} from './profiles.mjs'
@@ -10,7 +9,6 @@ let revision = 0
 let dialCount = 0
 let slotCount = USB_LEGACY_SLOT_COUNT
 let stripAvailable = false
-let tileCaptions = false
 let deck: Deck | undefined
 let layout = ''
 let activeProfile: string | undefined
@@ -31,17 +29,15 @@ const usb = new Usb({
             dialCount = 0
             slotCount = USB_LEGACY_SLOT_COUNT
             stripAvailable = false
-            tileCaptions = false
             if (deck?.nested || deck?.activeStrip) deck.home()
         }
         connection = message
         updateStatus()
     },
-    welcome({slots, dials, strip, tileCaptions: captions}) {
+    welcome({slots, dials, strip}) {
         slotCount = slots
         dialCount = dials === REMOTE_DIAL_COUNT ? dials : 0
         stripAvailable = strip === true
-        tileCaptions = captions === true
         if (deck) deck.home()
         else publishPage()
     },
@@ -75,7 +71,7 @@ function render(slot: number): UsbTileFace | null {
     const face = deck?.face(slot)
     if (!face) return null
     return {
-        ...tileFrames.render(face, tileCaptions),
+        ...tileFrames.render(face),
         stripLoading: stripAvailable ? face.stripLoading : undefined,
     }
 }
@@ -94,7 +90,8 @@ function publishPage(): void {
 function publishTile(slot: number): void {
     const face = render(slot)
     const sent = sentTiles[slot]
-    if (face?.image === sent?.image && face?.label === sent?.label && face?.stripLoading === sent?.stripLoading) return
+    if (face?.image === sent?.image && face?.color === sent?.color && face?.label === sent?.label &&
+        face?.stripLoading === sent?.stripLoading) return
     sentTiles[slot] = face
     usb.send({type: 'tile', slot, revision, face})
 }
@@ -246,13 +243,6 @@ function queueReload(profile?: string): void {
     reloads = reloads.then(() => reload(profile)).catch(showError)
 }
 
-async function loadCaptionFont(): Promise<void> {
-    const response = await fetch(new URL('./fonts/BarlowCondensed-SemiBold.ttf', import.meta.url))
-    if (!response.ok) throw new Error('Could not load the Stream Deck caption font.')
-    const font = new FontFace(DECK_FONT, await response.arrayBuffer(), {weight: String(DECK_SEMIBOLD)})
-    document.fonts.add(await font.load())
-}
-
 const events = new Channel<string>()
 events.onmessage = (action) => {
     if (action === 'reload') queueReload()
@@ -264,7 +254,7 @@ events.onmessage = (action) => {
         void usb.configure(sandbox)
     }
 }
-void loadCaptionFont().catch(console.error).then(() => invoke<boolean>('register_tray', {events})).then((playground) => {
+void invoke<boolean>('register_tray', {events}).then((playground) => {
     sandbox = playground
     queueReload()
     return usb.configure(playground)

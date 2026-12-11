@@ -42,6 +42,7 @@ Use `every(ms, callback)` for periodic updates and `pollJson(url, settings)`
 for JSON feeds. Both return a stop function and clean up automatically on
 reload. Use `onDispose(callback)` for resources you create yourself.
 
-Set `layout: 'caption'` on a face to reserve the bottom of the key for its
-`label`. The default `layout: 'full'` uses the full key for the face.
-Use `tileContentSize?.('caption')` to size artwork for the space above the label.
+Pimus always draws a face's `label` as the key's caption. Set `layout: 'caption'`
+to fit the face's image above it; the default `layout: 'full'` runs the image
+under it, edge to edge. Use `tileContentSize?.('caption')` to size artwork for
+the space above the label.

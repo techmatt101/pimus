@@ -172,7 +172,7 @@ test('status-list faces show three rows and count the remaining entries', () => 
             })),
         })
         assert.deepEqual(text, [
-            'AI Agents', 'One', 'Claude · Working', 'Two', 'Claude · Working',
+            'One', 'Claude · Working', 'Two', 'Claude · Working',
             'Three', 'Claude · Working', '+2 more',
         ])
     } finally {
@@ -181,7 +181,7 @@ test('status-list faces show three rows and count the remaining entries', () => 
     }
 })
 
-test('caption faces reserve space for one label on current and older controllers', async (t) => {
+test('Pimus captions every face, so a tile sends its label and colour rather than drawing them', async (t) => {
     const deck = await Deck.create({tiles: [{label: 'AI Agents', plugin: 'test'}]}, async () => ({tileContentSize}) => {
         assert.deepEqual(tileContentSize?.('full'), {width: 120, height: 120})
         assert.deepEqual(tileContentSize?.('caption'), {width: 120, height: 92})
@@ -192,7 +192,8 @@ test('caption faces reserve space for one label on current and older controllers
     const images: number[][] = []
     const context = {
         font: '',
-        createLinearGradient: () => ({addColorStop() {}}),
+        save() {},
+        restore() {},
         fillRect() {},
         drawImage: (_image: unknown, ...bounds: number[]) => images.push(bounds),
         measureText: () => ({width: 10}),
@@ -204,22 +205,20 @@ test('caption faces reserve space for one label on current and older controllers
 
     const image = {width: 120, height: 120} as ImageBitmap
     const face = {layout: 'caption', label: 'AI Agents', image, status: 'Working'} as const
-    assert.deepEqual(tileFrame(face, true), {label: 'AI Agents', image: 'PNG'})
+    assert.deepEqual(tileFrame(face), {label: 'AI Agents', image: 'PNG', color: '#38455e'})
     assert.deepEqual(text.splice(0), [['Working', 82]])
     assert.deepEqual(images.pop(), [25, 0, 70, 70])
-    assert.equal(tileFrame(face).label, undefined)
-    assert.deepEqual(text.splice(0), [['Working', 82], ['AI Agents', 106]])
-    assert.equal(context.font, '600 19px Deck, system-ui')
 
-    assert.equal(tileFrame({...face, layout: 'full'}, true).label, undefined)
-    assert.deepEqual(text, [['AI Agents', 86], ['Working', 106]])
+    assert.deepEqual(tileFrame({...face, layout: 'full', color: '#214a65'}), {label: 'AI Agents', image: 'PNG', color: '#214a65'})
+    assert.deepEqual(text, [['Working', 82]])
     assert.deepEqual(images.pop(), [0, 0, 120, 120, 0, 0, 120, 120])
 })
 
 test('tile frames are encoded once per distinct face, except while a spinner turns', (t) => {
     let encoded = 0
     const context = {
-        createLinearGradient: () => ({addColorStop() {}}),
+        save() {},
+        restore() {},
         fillRect() {},
         drawImage() {},
         measureText: () => ({width: 10}),
@@ -235,15 +234,14 @@ test('tile frames are encoded once per distinct face, except while a spinner tur
     const frames = new TileFrames()
     const image = {width: 120, height: 120} as ImageBitmap
     const face = {layout: 'caption', label: 'Steam', image, status: 'Today'} as const
-    const first = frames.render(face, true)
-    assert.equal(frames.render({...face}, true), first)
-    assert.notEqual(frames.render({...face, status: 'Yesterday'}, true), first)
-    assert.notEqual(frames.render({...face, image: {width: 120, height: 120} as ImageBitmap}, true), first)
-    assert.notEqual(frames.render(face, false), first)
-    assert.equal(encoded, 4)
-    frames.render({...face, spinner: 1}, true)
-    frames.render({...face, spinner: 1}, true)
-    assert.equal(encoded, 6)
+    const first = frames.render(face)
+    assert.equal(frames.render({...face}), first)
+    assert.notEqual(frames.render({...face, status: 'Yesterday'}), first)
+    assert.notEqual(frames.render({...face, image: {width: 120, height: 120} as ImageBitmap}), first)
+    assert.equal(encoded, 3)
+    frames.render({...face, spinner: 1})
+    frames.render({...face, spinner: 1})
+    assert.equal(encoded, 5)
 })
 
 test('Playground mixer routes three app dials, cycles banks and preserves levels', async (t) => {

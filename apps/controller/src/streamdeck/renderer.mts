@@ -6,7 +6,7 @@ import {type StreamDeckLayout, type StreamDeckPage, tileAt,} from './grid.mjs'
 import {SLEEP} from './panel-policy.mjs'
 import {STRIP_HEIGHT, STRIP_WIDTH} from './screens/screen.mjs'
 import {Surface} from './surface.mjs'
-import {KEY_SIZE, type Tile, type TileHost,} from './tile.mjs'
+import {KEY_SIZE, roundCorners, type Tile, type TileHost,} from './tile.mjs'
 import {logger as componentLogger, type Logger} from '../log.mjs'
 import type {ControlModel} from '../state.mjs'
 import type {PanelState} from '../types.mjs'
@@ -476,6 +476,7 @@ export class DeckRenderer {
     #paintTile(tile: Tile | undefined, deltaTime: number): Buffer {
         this.#keySurface.reset()
         tile?.draw(this.#keySurface, deltaTime)
+        roundCorners(this.#keySurface)
         this.#tally.painted += 1
         return this.#keySurface.snapshot()
     }

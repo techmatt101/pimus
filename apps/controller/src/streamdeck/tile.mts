@@ -1,8 +1,8 @@
-import {lighten} from './color.mjs'
+import {lighten, shade} from './color.mjs'
 import type {Framed} from './frames.mjs'
 import type {IconName} from './icon-set.mjs'
-import {drawIcon, drawSpinner, type Surface, drawText, fittingSize, verticalGradient} from './surface.mjs'
-import {CAPTION_BACKGROUND, CAPTION_CENTER, CAPTION_HEIGHT, CAPTION_SIZE, CAPTION_TOP, CAPTION_WIDTH} from './tile-geometry.mjs'
+import {drawIcon, drawSpinner, type Surface, drawText, fittingSize, radialGradient, REGULAR} from './surface.mjs'
+import {CAPTION_CENTER, CAPTION_HEIGHT, CAPTION_SHADE, CAPTION_SIZE, CAPTION_TOP, CAPTION_WIDTH, KEY_RADIUS} from './tile-geometry.mjs'
 
 export {CAPTION_HEIGHT, CAPTION_TOP, FACE_CENTER, KEY_SIZE} from './tile-geometry.mjs'
 
@@ -24,19 +24,40 @@ export interface Tile extends Framed {
 }
 
 export function drawBackground(surface: Surface, background: string): void {
-    surface.fill(verticalGradient(surface, lighten(background, 0.16), background))
+    surface.fill(radialGradient(surface, surface.width / 2, 48, 92, lighten(background, 0.12), shade(background, 0.72)))
 }
 
 export function drawCaption(surface: Surface, label: string, color = '#ffffff'): void {
-    surface.ctx.fillStyle = CAPTION_BACKGROUND
+    const band = surface.ctx.createLinearGradient(0, CAPTION_TOP, 0, surface.height)
+    band.addColorStop(0, CAPTION_SHADE[0])
+    band.addColorStop(1, CAPTION_SHADE[1])
+    surface.ctx.fillStyle = band
     surface.ctx.fillRect(0, CAPTION_TOP, surface.width, CAPTION_HEIGHT)
     drawText(surface, label, {
         x: surface.width / 2,
         y: CAPTION_CENTER,
         size: CAPTION_SIZE,
+        weight: REGULAR,
         color,
         maxWidth: CAPTION_WIDTH,
     })
+}
+
+export function roundCorners(surface: Surface): void {
+    const {ctx} = surface
+    ctx.save()
+    ctx.resetTransform()
+    ctx.globalAlpha = 1
+    ctx.shadowBlur = 0
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = '#000000'
+    ctx.beginPath()
+    ctx.roundRect(0, 0, surface.width, surface.height, KEY_RADIUS)
+    ctx.fill()
+    ctx.globalCompositeOperation = 'destination-over'
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, surface.width, surface.height)
+    ctx.restore()
 }
 
 export function drawLabelFace(surface: Surface, background: string, label: string): void {

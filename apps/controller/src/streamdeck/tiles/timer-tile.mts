@@ -30,7 +30,7 @@ export class TimerTile implements Tile {
     readonly #page: string
     #host: TileHost | null = null
 
-    constructor(model: ControlModel, lva: LvaSender, clock: () => number, {label = 'TIMER', page}: TimerTileConfig) {
+    constructor(model: ControlModel, lva: LvaSender, clock: () => number, {label = 'Timer', page}: TimerTileConfig) {
         this.#model = model
         this.#clock = clock
         this.#lva = lva
@@ -87,7 +87,7 @@ export class TimerTile implements Tile {
 
     #caption(timer: TimerState): string {
         if (timer.ringing) return timer.name || this.#label
-        if (!timer.active) return `${this.#label} HELD`
+        if (!timer.active) return `${this.#label} held`
         return timer.name || this.#label
     }
 }

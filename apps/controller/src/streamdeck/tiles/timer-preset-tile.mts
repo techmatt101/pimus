@@ -41,6 +41,6 @@ export class TimerPresetTile implements Tile {
         ctx.stroke()
         ctx.restore()
         drawText(surface, reading, {x, y: FACE_CENTER, size: fittingSize(reading, READING_SIZES, READING_WIDTH)})
-        drawCaption(surface, hours ? (reading === '1' ? 'HOUR' : 'HOURS') : 'MINUTES')
+        drawCaption(surface, hours ? (reading === '1' ? 'Hour' : 'Hours') : 'Minutes')
     }
 }

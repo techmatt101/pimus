@@ -20,7 +20,7 @@ export function remoteTiles({ha, remote}: Pick<ControllerServices, 'ha' | 'remot
             stage: remote.strip ? new RemoteStripScreen(remote) : undefined,
             controls: remote.dial ? Array.from({length: REMOTE_DIAL_COUNT}, (_, index) => new RemoteDial(remote, index)) : undefined,
             grid: [
-                row(new BackTile('HOME', () => remote.back?.() ?? false, 'BACK'),
+                row(new BackTile('HOME', () => remote.back?.() ?? false, 'Back'),
                     ...[0, 1, 2].map((slot) => new RemoteTile(remote, {slot}))),
                 row(...[3, 4, 5, 6].map((slot) => new RemoteTile(remote, {slot}))),
             ],

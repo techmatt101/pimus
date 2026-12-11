@@ -570,8 +570,8 @@ house:
   speakers: media_player.house_speakers
   weather: weather.met_office_stafford
   cameras:
-    - {label: DOOR, entity: camera.doorbell_high_resolution_channel}
-    - {label: PRINTER, entity: camera.3d_printer_h2s_camera}
+    - {label: Door, entity: camera.doorbell_high_resolution_channel}
+    - {label: Printer, entity: camera.3d_printer_h2s_camera}
 
 # The Home Assistant entities in this unit's room, which is what its deck
 # controls. Empty here, because the room is the unit's own: each unit lists

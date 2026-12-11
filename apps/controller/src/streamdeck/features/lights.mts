@@ -7,7 +7,7 @@ import {lightTemperatureDial} from '../dials/light-temperature.mjs'
 import type {ControllerServices} from '../layout.mjs'
 import {EntityToggleTile} from '../tiles/entity-toggle-tile.mjs'
 import type {HomeAssistantEntity} from '../../types.mjs'
-import {back, type Feature, folder, key, row} from './feature.mjs'
+import {back, type Feature, folder, key, row, sentence} from './feature.mjs'
 
 const LIGHT_SHADE = 0.6
 
@@ -50,13 +50,13 @@ export function lights({ha, model, room}: Pick<ControllerServices, 'ha' | 'model
             name: 'LIGHTS',
             grid: [
                 row(back(), blinds ? new EntityToggleTile(ha, {
-                    label: 'BLINDS',
+                    label: 'Blinds',
                     entity: blinds,
                     icon: 'blinds',
                     onColor: '#1e4d6b',
                     offColor: '#14222c',
                     level: (entity) => fraction(numericAttribute(entity, 'current_position'), 100),
-                    caption: (_, on) => (on === undefined ? undefined : 'BLINDS'),
+                    caption: (_, on) => (on === undefined ? undefined : 'Blinds'),
                 }) : null),
                 row(...scenes.map((scene) => key(model, scene.label, scene.color ?? '#5d4037', haBinding(ha, 'activate', scene.entity), 'bulb'))),
             ],
@@ -76,10 +76,6 @@ function lightsReading(entity: HomeAssistantEntity | undefined, on: boolean | un
     if (brightness === undefined) return 'ON'
     const percentage = Math.round((brightness / 255) * 100)
     return percentage > 0 && percentage < 100 ? `${percentage}%` : 'ON'
-}
-
-function sentence(word: string): string {
-    return word.charAt(0) + word.slice(1).toLowerCase()
 }
 
 // The light's own colour, darkened so white text stays readable: its colour

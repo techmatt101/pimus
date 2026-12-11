@@ -40,7 +40,7 @@ const voiceActions = {
         indicator: {
             isActive: ({state}) => isAssistRunning(state),
             activeColor: '#00b8d4',
-            label: (configured, active) => (active ? 'CANCEL' : configured),
+            label: (configured, active) => (active ? 'Cancel' : configured),
         },
         run: ({state, lva}) => {
             lva.send(isAssistRunning(state) ? 'stop_pipeline' : 'start_listening')
@@ -50,7 +50,7 @@ const voiceActions = {
         indicator: {
             isActive: ({state}) => state.micMuted,
             activeColor: '#d50000',
-            label: (configured, active) => (active ? 'MIC OFF' : configured),
+            label: (configured, active) => (active ? 'Mic off' : configured),
         },
         run: ({state, lva}) => {
             // LVA has no toggle command; its `muted` event is what updates the state.
@@ -68,7 +68,7 @@ export type VolumeActionName = 'up' | 'down' | 'vol_mute'
 export const routeIndicator: KeyIndicator = {
     isActive: ({audio, source}) => Boolean(source && audio.sources[source]?.enabled),
     activeColor: '#1b5e20',
-    label: (configured, active) => `${configured} ${active ? 'ON' : 'OFF'}`,
+    label: (configured, active) => `${configured} ${active ? 'on' : 'off'}`,
     // A known source list holds only the routes this hardware has, and a source
     // with no toggle is not a route.
     isAvailable: ({audio, source}) => audio.connected
@@ -93,7 +93,7 @@ export const WIFI_ACTION = {
         isActive: () => wifi.enabled === true,
         isAvailable: () => wifi.enabled !== undefined,
         activeColor: '#1b5e20',
-        label: (configured, active) => `${configured} ${active ? 'ON' : 'OFF'}`,
+        label: (configured, active) => `${configured} ${active ? 'on' : 'off'}`,
     }),
 }
 

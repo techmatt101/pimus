@@ -61,7 +61,7 @@ export class PlaylistTile implements Tile {
             return
         }
         const playing = this.#playing(playlist)
-        drawLabelFace(surface, playing ? PLAYING_COLOR : RESTING_COLOR, playlist.name.toUpperCase())
+        drawLabelFace(surface, playing ? PLAYING_COLOR : RESTING_COLOR, playlist.name)
         this.#drawIcon(surface, playing ? '#ffffff' : '#4db6ac')
     }
 

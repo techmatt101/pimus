@@ -17,6 +17,7 @@ import {
     type UsbRemoteReply,
 } from './usb-protocol.mjs'
 
+const DEFAULT_TILE_COLOR = '#38455e'
 const PNG_HEADER = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 const MAX_TILE_IMAGE_LENGTH = 80 * 1024
 const MAX_STRIP_IMAGE_LENGTH = 352 * 1024
@@ -167,7 +168,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             if (message.slots === REMOTE_SLOT_COUNT) this.#slotCount = REMOTE_SLOT_COUNT
             this.#options.send({
                 type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount,
-                dials: REMOTE_DIAL_COUNT, strip: true, tileCaptions: true,
+                dials: REMOTE_DIAL_COUNT, strip: true,
             })
             this.#options.onConnection()
             return
@@ -289,7 +290,8 @@ async function decodeFace(value: unknown): Promise<RemoteTileFace | undefined> {
     if (!isRecord(value)) throw new Error('Invalid tile face')
     const stripLoading = typeof value.stripLoading === 'string' ? value.stripLoading.trim().slice(0, 64) : undefined
     const label = typeof value.label === 'string' ? value.label.trim().slice(0, 80) : ''
-    return {label, color: '#101417', image: await decodeImage(value.image, KEY_SIZE, KEY_SIZE, MAX_TILE_IMAGE_LENGTH), stripLoading}
+    const color = typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : DEFAULT_TILE_COLOR
+    return {label, color, image: await decodeImage(value.image, KEY_SIZE, KEY_SIZE, MAX_TILE_IMAGE_LENGTH), stripLoading}
 }
 
 function decodeImage(value: unknown, width: number, height: number, limit: number): Promise<Image> {
