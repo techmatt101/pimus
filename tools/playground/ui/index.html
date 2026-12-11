@@ -19,8 +19,6 @@
             /* Set by fitDeck(): the size picked in the header, shrunk when the
                window is narrower than the deck. */
             --deck-scale: 1;
-            /* How bright the panel is drawn, from the brightness the controller set. */
-            --panel-light: 1;
             color-scheme: dark;
         }
 
@@ -224,6 +222,7 @@
            is resampled: the frames look the size and sharpness they do on the deck.
            `pixelated` only covers the odd display whose ratio is not a whole number. */
         .deck {
+            --panel-light: 1;
             width: calc(800px * var(--deck-scale) + 28px);
             background: #05070a;
             border-radius: 12px;
@@ -231,14 +230,15 @@
             border: 1px solid #1a222d;
         }
 
-        /* An asleep panel: the deck is still attached and still listening, its
-           display is simply switched off because the room is empty. */
         .deck .keys, .deck .lcd {
             transition: opacity 200ms ease, filter 200ms ease;
+        }
+
+        .deck.preview-brightness .keys, .deck.preview-brightness .lcd {
             filter: brightness(var(--panel-light));
         }
 
-        .deck.asleep .keys, .deck.asleep .lcd {
+        .deck.preview-brightness.asleep .keys, .deck.preview-brightness.asleep .lcd {
             opacity: 0.04;
         }
 
@@ -551,6 +551,7 @@
     <span style="color:var(--dim)">fake hardware &middot; real controller</span>
     <div class="pills">
         <button id="size" title="draw the deck at one deck pixel per screen pixel, or doubled"></button>
+        <label class="check"><input type="checkbox" id="preview-brightness" autocomplete="off"> Preview display brightness</label>
         <span class="pill house" id="pill-house" role="button" tabindex="0"
               title="whether a key press reaches the real Home Assistant"><span class="dot"></span><span></span></span>
         <span class="pill" id="pill-deck"><span class="dot"></span>deck</span>
@@ -912,6 +913,10 @@
     // --- state panel -------------------------------------------------------------
 
     const stateEl = document.getElementById('state')
+    const deckEl = document.querySelector('.deck')
+    document.getElementById('preview-brightness').addEventListener('change', (event) => {
+        deckEl.classList.toggle('preview-brightness', event.target.checked)
+    })
     const flag = (value) => `<span class="v ${value ? 'on' : 'off'}">${value ? 'yes' : 'no'}</span>`
 
     let wasAttached = false
@@ -922,12 +927,10 @@
         if (wasAttached && !state.deckAttached) clearDeck()
         wasAttached = Boolean(state.deckAttached)
         // Brightness 0 is a panel that has gone to sleep, not one that lost its deck.
-        document.querySelector('.deck').classList.toggle('asleep', Boolean(state.deckAttached) && state.deckBrightness === 0)
-        // A dimmed panel has to look dimmed here, or the touch it spends on
-        // waking reads as a key that did nothing. Not linear: the page would be
-        // unreadable at the 15% an unlit room really sets.
+        deckEl.classList.toggle('asleep', wasAttached && state.deckBrightness === 0)
+        // Keep low brightness levels readable in the preview.
         const light = state.deckBrightness > 0 ? 0.3 + 0.7 * (state.deckBrightness / 100) : 1
-        document.documentElement.style.setProperty('--panel-light', light.toFixed(2))
+        deckEl.style.setProperty('--panel-light', light.toFixed(2))
         document.getElementById('panel').textContent = state.deckAttached
             ? `${state.page} · panel ${state.panel} ${state.deckBrightness}%`
             : 'unplugged'

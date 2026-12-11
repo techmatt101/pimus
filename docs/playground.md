@@ -97,12 +97,12 @@ shows seven simulated apps so you can test dial input and switching groups.
   HOME, dial 1 skips tracks while a track is showing; in a folder they are the
   folder's controls — open `LIGHTS` and turn dials 1 and 2 for brightness and
   colour temperature.
-- **The panel** — the deck is drawn as bright as the controller has set it, so
-  a dimmed panel looks dimmed, and the heading beside it names the page and the
-  panel state (`CLIMATE · panel dim 18%`). Standby is thirty seconds here
-  rather than three minutes (`--standby=<seconds>`). The first key press or strip
-  tap on a dimmed panel only wakes it, exactly as on the device, and the log
-  says so; a dial turn or press wakes it and acts.
+- **The panel** — the browser draws the keys and strip at full brightness by
+  default. Turn on **Preview display brightness** in the header to see the
+  controller's brightness, standby dimming, and sleep. The deck heading always
+  shows the page and panel state (`CLIMATE · panel dim 18%`). Standby starts
+  after thirty seconds (`--standby=<seconds>`). The first key press or strip tap
+  on a dimmed panel only wakes it, and a dial turn or press wakes it and acts.
 - **Deck size** — the `deck` button in the header switches between one deck
   pixel per CSS pixel and one per physical pixel, which on a high-density
   display is life size. Either shrinks to fit a narrow window, where the page
