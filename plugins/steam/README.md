@@ -38,7 +38,7 @@ reload.
 
 ## Playground
 
-Choose **Use playground** and open **Remote → Steam**. Games from your synced
+Choose **Debug → Use playground** and open **Remote → Steam**. Games from your synced
 library launch through the installed Steam client, just as they do over USB.
 Set `options: {demo: true}` to try sample games and the launch spinner without
 starting Steam. [Steam launch URLs](https://developer.valvesoftware.com/wiki/Steam_browser_protocol)

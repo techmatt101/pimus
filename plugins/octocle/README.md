@@ -1,29 +1,27 @@
 # Octocle
 
-Pimus Remote includes two read-only Octocle plugins. Add your GitHub or Gitea
-username for the paired organisation in **Open settings.yml**.
-
-```yaml
-plugin_settings:
-  octocle:
-    login: your-code-host-username
-```
-
-This selects the pull requests you authored, matching Octocle’s **Your** view.
-The Problems tile uses the paired organisation. If you used the earlier
-`octocle_login` setting, move its value to `plugin_settings.octocle.login`.
-
-On an existing Work profile, replace the sample CI and Logs tiles with these
-entries in the `tiles` list. New Work profiles already include them.
+Pimus Remote includes two read-only Octocle plugins. Add them to a profile's
+`tiles` list, and give the CI tile your GitHub or Gitea username for the
+paired organisation as its `login` option. New Work profiles already include
+both tiles; add the `login` yourself.
 
 ```yaml
 - plugin: octocle-ci
   label: Your CI
+  options:
+    login: your-code-host-username
 - plugin: octocle-problems
   label: Problems
 ```
 
-Choose **Reload configuration**, then **Plugin settings → Octocle → Pair Octocle…** in the tray.
+This selects the pull requests you authored, matching Octocle’s **Your** view.
+The Problems tile uses the paired organisation and needs no login. Both tiles
+share one Octocle connection, so the CI login also applies when you switch the
+Problems strip to the CI feed. If you set `plugin_settings.octocle.login` in
+`settings.yml` before, move its value to the CI tile’s `options.login`; the
+old setting is no longer read.
+
+Choose **Reload configuration**, then **Plugins → Octocle → Pair Octocle…** in the tray.
 Approve the code in Octocle in your browser. Use the organisation’s
 **Authorise TV monitor** settings if you’re pairing with a different
 organisation from your default. The companion saves the device session in

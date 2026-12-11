@@ -18,11 +18,13 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Manager, State,
 };
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 struct Tray {
     status: MenuItem<tauri::Wry>,
     profiles: Submenu<tauri::Wry>,
     playground: CheckMenuItem<tauri::Wry>,
+    login: CheckMenuItem<tauri::Wry>,
     events: Mutex<Option<Channel<String>>>,
 }
 
@@ -72,11 +74,18 @@ fn tray_profiles(
     for item in tray.profiles.items()? {
         tray.profiles.remove(&item)?;
     }
-    for item in items {
-        tray.profiles.append(&item)?;
+    for item in &items {
+        tray.profiles.append(item)?;
     }
-    tray.profiles.set_enabled(true)?;
+    if !items.is_empty() {
+        tray.profiles.append(&PredefinedMenuItem::separator(&app)?)?;
+    }
+    tray.profiles.append(&manage_profiles(&app)?)?;
     Ok(())
+}
+
+fn manage_profiles(app: &AppHandle) -> tauri::Result<MenuItem<tauri::Wry>> {
+    MenuItem::with_id(app, "profiles", "Manage profiles", true, None::<&str>)
 }
 
 #[tauri::command]
@@ -171,6 +180,21 @@ fn on_menu(app: &AppHandle, event: tauri::menu::MenuEvent) {
                 }
             }
         }
+        "login" => {
+            let autolaunch = app.autolaunch();
+            let wanted = tray.login.is_checked().unwrap_or(false);
+            let result = if wanted {
+                autolaunch.enable()
+            } else {
+                autolaunch.disable()
+            };
+            if let Err(error) = result {
+                let _ = tray.login.set_checked(autolaunch.is_enabled().unwrap_or(false));
+                let _ = tray
+                    .status
+                    .set_text(format!("Could not change Open at login: {error}"));
+            }
+        }
         "quit" => app.exit(0),
         _ => {}
     }
@@ -179,6 +203,7 @@ fn on_menu(app: &AppHandle, event: tauri::menu::MenuEvent) {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .manage(usb::Connection::default())
         .manage(config::PluginDirectory::default())
         .manage(agents::AgentSessions::default())
@@ -188,13 +213,15 @@ fn main() {
 
             let status =
                 MenuItem::with_id(app, "status", "Starting Pimus Remote…", false, None::<&str>)?;
-            let profiles = Submenu::with_id(app, "switch-profile", "Profiles", false)?;
+            let profiles = Submenu::with_id_and_items(
+                app,
+                "switch-profile",
+                "Profiles",
+                true,
+                &[&manage_profiles(app.handle())?],
+            )?;
             let settings =
                 MenuItem::with_id(app, "settings", "Open settings.yml", true, None::<&str>)?;
-            let open_profiles =
-                MenuItem::with_id(app, "profiles", "Open profiles folder", true, None::<&str>)?;
-            let plugins =
-                MenuItem::with_id(app, "plugins", "Open plugins folder", true, None::<&str>)?;
             let reload =
                 MenuItem::with_id(app, "reload", "Reload configuration", true, None::<&str>)?;
             let playground = CheckMenuItem::with_id(
@@ -205,7 +232,21 @@ fn main() {
                 std::env::args_os().any(|arg| arg == "--playground"),
                 None::<&str>,
             )?;
-            let plugin_settings = Submenu::new(app, "Plugin settings", false)?;
+            let debug = Submenu::with_items(app, "Debug", true, &[&playground])?;
+            let login = CheckMenuItem::with_id(
+                app,
+                "login",
+                "Open at login",
+                true,
+                app.autolaunch().is_enabled().unwrap_or(false),
+                None::<&str>,
+            )?;
+            let plugins = Submenu::with_items(
+                app,
+                "Plugins",
+                true,
+                &[&plugin_menu::manage_plugins(app.handle())?],
+            )?;
             let separator = PredefinedMenuItem::separator(app)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Pimus Remote", true, None::<&str>)?;
             let menu = Menu::with_items(
@@ -215,19 +256,19 @@ fn main() {
                     &profiles,
                     &separator,
                     &settings,
-                    &open_profiles,
-                    &plugins,
                     &reload,
-                    &plugin_settings,
-                    &playground,
+                    &plugins,
+                    &login,
+                    &debug,
                     &quit,
                 ],
             )?;
-            app.manage(plugin_menu::PluginMenus(plugin_settings));
+            app.manage(plugin_menu::PluginMenus(plugins));
             app.manage(Tray {
                 status,
                 profiles,
                 playground,
+                login,
                 events: Mutex::new(None),
             });
             let tray = TrayIconBuilder::new();

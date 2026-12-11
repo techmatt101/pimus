@@ -59,9 +59,14 @@ function move(index: number, steps: number, size: number): number {
     return Math.max(0, Math.min(size - 1, index + steps))
 }
 
-function octocleClient(scope: PluginSettings): Octocle {
+interface SharedOctocle {
+    client: Octocle
+    useLogin(login: string): void
+}
+
+function octocleClient(scope: PluginSettings): SharedOctocle {
     return scope.shared('client', () => {
-        const login = typeof scope.values.login === 'string' ? scope.values.login.trim() : ''
+        let login = ''
         const client = new Octocle({
             readCredential: () => scope.readSecret('display'),
             writeCredential: (value) => scope.writeSecret('display', value),
@@ -74,16 +79,22 @@ function octocleClient(scope: PluginSettings): Octocle {
                 items: [
                     ...(message ? [{label: message}] : []),
                     {label: login ? `CI login: ${login}` : 'CI login missing'},
-                    {label: 'Open settings.yml', onSelect: scope.openSettings},
                     {label: 'Pair Octocle…', onSelect: () => client.pair()},
                     {label: 'Disconnect Octocle', onSelect: () => client.disconnect()},
                 ],
             })
         }
-        client.configure(login)
         scope.onDispose(() => client.dispose())
         menu()
-        return client
+        return {
+            client,
+            useLogin(next) {
+                if (!next || next === login) return
+                login = next
+                client.configure(login)
+                menu()
+            },
+        }
     })
 }
 
@@ -93,7 +104,9 @@ export function octocleTile(homeFeed: OctocleFeed) {
     }) => {
         const demo = options.demo === true
         const scope = demo ? undefined : pluginSettings?.('octocle')
-        const subscribe = scope && octocleClient(scope).subscribe
+        const shared = scope && octocleClient(scope)
+        shared?.useLogin(typeof options.login === 'string' ? options.login.trim() : '')
+        const subscribe = shared?.client.subscribe
         const data: Record<OctocleFeed, OctocleSnapshot> = demo ? {...DEMO} : {ci: INITIAL, problems: INITIAL}
         let active = homeFeed
         let selectedId: string | undefined

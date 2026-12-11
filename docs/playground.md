@@ -71,7 +71,7 @@ The controller configuration is written out and then read back through the real
 PLAYGROUND_OFFLINE=1 make playground
 ```
 
-Select **Use playground** in the [companion](../apps/remote-companion/README.md)
+Select **Debug → Use playground** in the [companion](../apps/remote-companion/README.md)
 tray menu and open **Remote** at <http://127.0.0.1:8787/>. The companion supplies
 faces from its local YAML and plugins. Clicking the fake keys sends presses
 back to the companion. The sandbox uses the same tile messages as USB over a

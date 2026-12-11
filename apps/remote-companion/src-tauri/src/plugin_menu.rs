@@ -1,5 +1,5 @@
 use tauri::{
-    menu::{CheckMenuItem, MenuItem, Submenu},
+    menu::{CheckMenuItem, MenuItem, PredefinedMenuItem, Submenu},
     AppHandle, State, Wry,
 };
 
@@ -63,7 +63,14 @@ pub fn tray_plugin_menus(
     for submenu in &next {
         state.0.append(submenu)?;
     }
-    state.0.set_enabled(!next.is_empty())
+    if !next.is_empty() {
+        state.0.append(&PredefinedMenuItem::separator(&app)?)?;
+    }
+    state.0.append(&manage_plugins(&app)?)
+}
+
+pub fn manage_plugins(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
+    MenuItem::with_id(app, "plugins", "Manage plugins", true, None::<&str>)
 }
 
 fn display_label(label: &str) -> String {

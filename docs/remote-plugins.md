@@ -2,7 +2,7 @@
 
 Plugins run in the Pimus Remote companion on your computer. A tile can
 show changing state, respond to a press, or replace your layout with a submenu.
-Choose which plugins run and configure them in the YAML files under **Open profiles folder**.
+Choose which plugins run and configure them in the YAML files under **Profiles → Manage profiles**.
 
 ## Write your first plugin
 
@@ -33,9 +33,9 @@ Run `npx pimus-plugin build counter.mts` to bundle the plugin and its imports
 into `dist/counter.js`. The build accepts JavaScript and TypeScript. Add
 `--out <path>.js` to choose where it writes the file.
 
-Copy the resulting `.js` file into **Open plugins folder** in the Pimus Remote
+Copy the resulting `.js` file into **Plugins → Manage plugins** in the Pimus Remote
 tray menu. Use letters, digits, hyphens or underscores in the filename. Add this
-entry to the active profile's `tiles` list in **Open profiles folder**, then choose
+entry to the active profile's `tiles` list in **Profiles → Manage profiles**, then choose
 **Reload configuration**.
 
 ```yaml
@@ -152,7 +152,7 @@ The canvas API is also available inside those pages.
 
 ## Tray settings
 
-Use `pluginSettings?.()` inside a tile to add a submenu under **Plugin settings**.
+Use `pluginSettings?.()` inside a tile to add a submenu under **Plugins**.
 The scope defaults to the plugin’s filename without the extension. A scope
 contributes one submenu while its profile is active. Status rows omit
 `onSelect`. Set `checked` for checkboxes and `enabled: false` to disable an
@@ -229,7 +229,7 @@ From the repo root, start the [controller playground](playground.md#try-the-pimu
 PLAYGROUND_OFFLINE=1 make playground
 ```
 
-Select **Use playground** in the companion, then open **Remote** on the
+Select **Debug → Use playground** in the companion, then open **Remote** on the
 [browser deck](http://127.0.0.1:8787/). Press the examples and check their faces
 update. Edit a label or an option, save the file and reload to check the change.
 The playground replaces the deck connection. Plugins still run on your computer,

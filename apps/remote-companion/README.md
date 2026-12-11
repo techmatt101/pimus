@@ -1,8 +1,11 @@
 # Pimus Remote
 
 Pimus Remote runs in the Windows system tray or the macOS menu bar. Its menu
-shows the connection status and opens settings, profiles or the plugins folder.
-Use **Reload configuration** after editing files. Invalid changes leave the
+shows the connection status and opens settings. **Profiles** switches profiles
+and **Manage profiles** opens their folder; **Plugins** holds plugin settings
+and **Manage plugins** opens the plugins folder.
+Use **Reload configuration** after editing files. Check **Open at login** to
+start the app when you sign in to your computer. Invalid changes leave the
 last valid layout active and show the error in the menu.
 
 ## Setup
@@ -29,7 +32,7 @@ profile is marked in the menu. Set `startup_profile` in
 [settings.yml](examples/settings.yml) to choose the profile for the next launch.
 The tray switch applies for the current run.
 
-Each `.yml` file in **Open profiles folder** defines one profile. The file
+Each `.yml` file in **Profiles → Manage profiles** defines one profile. The file
 name identifies it and an optional `label` is what appears in the tray.
 See the [Work](examples/profiles/work.yml) and [Gaming](examples/profiles/gaming.yml)
 profiles. Their `tiles` lists fill up to seven slots in reading order.
@@ -58,14 +61,14 @@ API and examples for a counter, stopwatch, submenu and JSON status tile.
 For plugins built in this repository, point `plugins_dir` at the
 [plugins workspace output](../../plugins/README.md).
 
-Plugins can contribute a submenu under **Plugin settings** when they’re
+Plugins can contribute a submenu under **Plugins** when they’re
 in the active profile. See the [authoring guide](../../docs/remote-plugins.md#tray-settings)
 and the bundled [Octocle tiles](../../plugins/octocle/README.md).
 
 ## Try it without hardware
 
 Run `PLAYGROUND_OFFLINE=1 make playground` from the repo root. Select
-**Use playground** from the tray menu and open **Remote** on the
+**Debug → Use playground** from the tray menu and open **Remote** on the
 [browser deck](http://127.0.0.1:8787/). Your configured plugins run in the
 companion and respond to clicks on the fake deck. The mode uses a loopback
 connection and previews web and standalone keyboard shortcuts. The Discord
