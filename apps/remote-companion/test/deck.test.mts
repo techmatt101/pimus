@@ -6,8 +6,8 @@ import appShortcut from '../../../plugins/app-shortcut/tile.js'
 import octocleCi from '../../../plugins/octocle-ci/tile.mts'
 import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
 import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
+import steam from '../../../plugins/steam/tile.mts'
 import cycle from '../examples/plugins/cycle.js'
-import steam from '../examples/plugins/steam.js'
 import {configuration, Deck, TileFrames, tileFrame} from '../src/deck.mts'
 import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/profiles.mts'
 
@@ -57,24 +57,30 @@ test('plugins publish faces, handle presses and open subpages', async () => {
         update: (slot) => updates.push(slot),
         openUrl: async (url, chrome) => { updates.push(`${chrome}:${url}`) },
         async openApplication(target) { updates.push(target.macos) },
+        async runTool(plugin, input) {
+            assert.equal(plugin, 'steam')
+            return (input as {type: string}).type === 'games'
+                ? {installed: true, games: [{id: '1145360', name: 'Hades', lastPlayed: 1000}]}
+                : {jpeg: null}
+        },
         onError: (error) => { throw error },
     })
+    await new Promise((resolve) => setTimeout(resolve))
     updates.length = 0
     deck.press(1)
     await Promise.resolve()
-    assert.equal(deck.face(1)?.label, 'Hades')
-    deck.press(1)
-    await Promise.resolve()
-    assert.equal(deck.face(1)?.status, 'Selected')
-    deck.press(0)
-    await Promise.resolve()
+    assert.ok(deck.nested)
+    assert.equal(deck.face(0)?.label, 'Hades')
+    assert.equal(deck.face(1), null)
+    deck.back()
     assert.equal(deck.face(1)?.label, 'Steam')
     deck.press(2)
     await Promise.resolve()
     assert.equal(deck.face(2)?.status, 'Muted')
     deck.press(0)
     await Promise.resolve()
-    assert.deepEqual(updates, [undefined, undefined, undefined, 2, 'com.google.Chrome'])
+    assert.deepEqual(updates, [undefined, undefined, 2, 'com.google.Chrome'])
+    deck.dispose()
 })
 
 test('disposing a layout stops the old plugin lifecycle and face updates', async () => {

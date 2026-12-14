@@ -77,7 +77,7 @@ that function so two tiles can use the same plugin independently.
 | `pushPage(tiles, dials?)` | Open another level. The deck's Back key pops one level at a time. |
 | `showHome()` | Return to the configured Remote layout. |
 | `isPlayground()` | Check whether the companion is connected in Playground mode. |
-| `runTool?.(request)` | Send JSON to the helper beside this plugin's JavaScript file. The helper writes its JSON response to standard output. Returns `null` when the helper file is absent. |
+| `runTool?.(request)` | Send JSON to the helper beside this plugin's JavaScript file, or to the one Pimus Remote ships for a plugin it bundles. The helper writes its JSON response to standard output. Returns `null` when neither exists. |
 | `openUrl(url, chrome?)` | Open an HTTP or HTTPS URL, or a Steam game launch URL (`steam://rungameid/<appid>`). Pass `true` for Chrome with a web URL. In Playground the tray reports web shortcuts and hands Steam launch URLs to the Steam client. |
 | `pressShortcut?.(options?)` | Send the keyboard shortcut configured in the profile's `shortcut` field. Set `app: 'discord'` to wait for Discord, opening it when needed. The optional `onOpening()` callback runs when the app needs time to start. App shortcuts run in Playground too. Standalone shortcuts return `false` when previewed in Playground. |
 | `readApplication?.(target)` | Read the name and PNG icon for an installed desktop app. Pass `{macos, windows}` with the corresponding bundle identifier or executable. Returns `null` when the app cannot be found. |
@@ -118,7 +118,10 @@ and `my-plugin-tool` on macOS. Give the macOS file executable permission.
 The helper receives one UTF-8 JSON value on standard input and has five
 seconds to return one on standard output. The companion allows up to 16 KiB
 for requests and 256 KiB for responses. Keep the helper with its own plugin
-file when copying or overriding a plugin.
+file when copying or overriding a plugin. A helper beside the plugin file
+wins; without one, the companion uses the helper it ships for a bundled
+plugin. Ship one by building it into `plugins/dist/companion-tools/` from the
+`build:companion-tools` script, which the installer build runs.
 
 Existing standalone JavaScript plugins can still export a plain default
 function that receives `options`, `setFace`, `showPage`, `pushPage`, `showHome` and
@@ -214,7 +217,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Counter](../apps/remote-companion/examples/plugins/counter.mts) | Read a YAML option, keep state per tile and redraw on press. |
 | [Stopwatch](../apps/remote-companion/examples/plugins/stopwatch.mts) | Update every second. One press starts the timer and the next resets it. Reloading clears the interval. |
 | [Cycle](../apps/remote-companion/examples/plugins/cycle.js) | Reuse one plugin with different sample states for CI, Slack or Discord. Shipped with the default config. |
-| [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games. The default config includes a [sample version](../apps/remote-companion/examples/plugins/steam.js). |
+| [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games through a plugin-owned helper. Comes with Pimus Remote. |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
 | [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |

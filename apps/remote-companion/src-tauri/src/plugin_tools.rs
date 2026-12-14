@@ -8,7 +8,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_REQUEST: usize = 16 * 1024;
@@ -25,6 +25,9 @@ pub async fn run_plugin_tool(
         return Err("Invalid plugin name.".into());
     }
     let config_dir = directory(&app)?;
+    // Plugins in the companion's own catalog have no file on disk, so their
+    // helpers ship inside the app.
+    let bundled_dir = app.path().resource_dir().ok().map(|dir| dir.join("plugins"));
     let request = serde_json::to_vec(&input).map_err(|error| error.to_string())?;
     if request.len() > MAX_REQUEST {
         return Err("Plugin tool request is too large.".into());
@@ -33,15 +36,21 @@ pub async fn run_plugin_tool(
         let default_dir = config_dir.join("plugins");
         let custom_dir = plugins_dir.map(|dir| config_dir.join(dir));
         let source = format!("{plugin}.js");
-        let Some(dir) = custom_dir.iter().chain([&default_dir]).find(|dir| {
-            fs::symlink_metadata(dir.join(&source)).is_ok_and(|metadata| metadata.is_file())
-        }) else {
+        let name = format!("{plugin}-tool{}", std::env::consts::EXE_SUFFIX);
+        let beside_plugin = custom_dir
+            .iter()
+            .chain([&default_dir])
+            .find(|dir| {
+                fs::symlink_metadata(dir.join(&source)).is_ok_and(|metadata| metadata.is_file())
+            })
+            .map(|dir| dir.join(&name));
+        let Some(helper) = beside_plugin
+            .into_iter()
+            .chain(bundled_dir.map(|dir| dir.join(&name)))
+            .find(|helper| helper.is_file())
+        else {
             return Ok(None);
         };
-        let helper = dir.join(format!("{plugin}-tool{}", std::env::consts::EXE_SUFFIX));
-        if !helper.is_file() {
-            return Ok(None);
-        }
         let helper = helper.canonicalize().map_err(|error| error.to_string())?;
         run(&helper, &request)
             .map(Some)

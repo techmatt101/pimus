@@ -4,7 +4,7 @@
     "version": "0.1.0",
     "identifier": "app.pimus.remote",
     "build": {
-        "beforeBuildCommand": "pnpm run build",
+        "beforeBuildCommand": "pnpm run build && pnpm --filter pimus-plugins build:companion-tools",
         "frontendDist": "../dist"
     },
     "app": {
@@ -22,6 +22,9 @@
     },
     "bundle": {
         "active": true,
+        "resources": {
+            "../../../plugins/dist/companion-tools/": "plugins/"
+        },
         "macOS": {
             "minimumSystemVersion": "14.0"
         },

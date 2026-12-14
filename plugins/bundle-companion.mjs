@@ -11,6 +11,7 @@ const {outputFiles} = await build({
         'app-shortcut': 'app-shortcut/tile.js',
         'octocle-ci': 'octocle-ci/tile.mts',
         'octocle-problems': 'octocle-problems/tile.mts',
+        steam: 'steam/tile.mts',
     },
     outdir: 'dist',
     write: false,

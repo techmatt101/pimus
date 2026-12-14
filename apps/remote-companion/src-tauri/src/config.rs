@@ -15,8 +15,34 @@ const DEFAULT_PROFILES: &[(&str, &str)] = &[
 ];
 const DEFAULT_PLUGINS: &[(&str, &str)] = &[
     ("cycle.js", include_str!("../../examples/plugins/cycle.js")),
-    ("steam.js", include_str!("../../examples/plugins/steam.js")),
 ];
+// Defaults an earlier release copied into the plugins folder and the bundled
+// catalog now replaces. A copy is removed only while it is unchanged, since a
+// file there would otherwise keep overriding its bundled successor.
+const RETIRED_DEFAULT_PLUGINS: &[(&str, &str)] = &[("steam.js", RETIRED_STEAM_SAMPLE)];
+const RETIRED_STEAM_SAMPLE: &str = r#"const games = ['Hades', 'Portal 2', 'Stardew Valley', 'Half-Life 2', 'Celeste']
+
+export default function ({setFace, showPage, showHome}) {
+    setFace({layout: 'caption', demo: true})
+
+    function openGames(selected) {
+        showPage([
+            {label: 'Back', layout: 'caption', icon: '←', press: showHome},
+            ...games.map((game) => ({
+                label: game,
+                layout: 'caption',
+                icon: '▶',
+                color: '#31445e',
+                status: selected === game ? 'Selected' : 'Sample game',
+                demo: true,
+                press: () => openGames(game),
+            })),
+        ])
+    }
+
+    return {press: () => openGames()}
+}
+"#;
 
 #[derive(Default)]
 pub struct PluginDirectory(Mutex<Option<PathBuf>>);
@@ -66,6 +92,7 @@ pub async fn read_config(app: AppHandle) -> Result<ConfigFiles, String> {
 }
 
 fn load_config(dir: &Path) -> io::Result<ConfigFiles> {
+    remove_retired_plugins(&dir.join("plugins"))?;
     let settings = dir.join("settings.yml");
     let old_config = dir.join("config.yml");
     if !settings.exists() {
@@ -119,6 +146,21 @@ pub async fn initialize_profiles(
             .map_err(|error| error.to_string())?;
     }
     write_new(&dir.join("settings.yml"), &settings).map_err(|error| error.to_string())
+}
+
+fn remove_retired_plugins(plugins: &Path) -> io::Result<()> {
+    for &(name, source) in RETIRED_DEFAULT_PLUGINS {
+        let path = plugins.join(name);
+        let installed = match fs::read_to_string(&path) {
+            Ok(installed) => installed,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if installed.replace('\r', "") == source {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
 }
 
 fn write_new(path: &Path, contents: &str) -> io::Result<()> {
@@ -259,5 +301,19 @@ mod tests {
         assert_eq!(settings, "startup_profile: work");
         assert_eq!(profiles, vec![("work".into(), "tiles: []".into())]);
         assert_eq!(fs::read_to_string(dir.join("config.yml")).unwrap(), legacy);
+    }
+
+    #[test]
+    fn retired_defaults_are_removed_only_while_unchanged() {
+        let temp = tempfile::tempdir().unwrap();
+        let plugins = temp.path().join("plugins");
+        fs::create_dir(&plugins).unwrap();
+        let sample = plugins.join("steam.js");
+        fs::write(&sample, RETIRED_STEAM_SAMPLE.replace('\n', "\r\n")).unwrap();
+        remove_retired_plugins(&plugins).unwrap();
+        assert!(!sample.exists());
+        fs::write(&sample, "export default () => {}").unwrap();
+        remove_retired_plugins(&plugins).unwrap();
+        assert!(sample.exists());
     }
 }

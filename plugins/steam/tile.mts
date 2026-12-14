@@ -8,17 +8,10 @@ interface Game {
     image?: ImageBitmap
 }
 
+const MAX_GAMES = 6
+const REFRESH_MS = 10_000
 const LAUNCH_FEEDBACK_MS = 1250
 const SPINNER_FRAME_MS = 125
-
-const demoGames: Game[] = ([
-    ['1145360', 'Hades'],
-    ['620', 'Portal 2'],
-    ['413150', 'Stardew Valley'],
-    ['220', 'Half-Life 2'],
-    ['504230', 'Celeste'],
-    ['427520', 'Factorio'],
-] as const).map(([id, name]) => ({id, name, lastPlayed: 0}))
 
 function record(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null
@@ -30,22 +23,17 @@ function isGame(value: unknown): value is Game {
         typeof value.lastPlayed === 'number' && value.lastPlayed > 0 && value.lastPlayed <= 8.64e12
 }
 
-async function loadCover(records: unknown[], id: string): Promise<ImageBitmap | undefined> {
-    const cover = records.find((value) => record(value) && value.id === id && typeof value.jpeg === 'string')
-    if (!record(cover) || typeof cover.jpeg !== 'string') return
-    try {
-        const bytes = Uint8Array.from(atob(cover.jpeg), (part) => part.charCodeAt(0))
-        return await createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}))
-    } catch {
-        // The game remains launchable if its cover is unavailable.
-    }
+async function decodeCover(response: unknown): Promise<ImageBitmap | undefined> {
+    if (!record(response) || typeof response.jpeg !== 'string') return
+    const bytes = Uint8Array.from(atob(response.jpeg), (part) => part.charCodeAt(0))
+    return createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}))
 }
 
-export default definePlugin(({options, setFace, readData, every, onPress, showPage, updateTile, openUrl}) => {
-    const demo = options.demo === true
+export default definePlugin(({setFace, runTool, every, onPress, showPage, updateTile, openUrl}) => {
     const date = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short'})
-    let games = demo ? demoGames : []
-    let status = demo ? undefined : 'Sync Steam'
+    const covers = new Map<string, Promise<ImageBitmap | undefined>>()
+    let games: Game[] = []
+    let status: string | undefined = 'Loading…'
 
     function setStatus(next: string | undefined): void {
         if (status === next) return
@@ -53,27 +41,52 @@ export default definePlugin(({options, setFace, readData, every, onPress, showPa
         setFace({status})
     }
 
+    function cover(tool: (input: unknown) => Promise<unknown>, id: string): Promise<ImageBitmap | undefined> {
+        let image = covers.get(id)
+        if (!image) {
+            // The game stays launchable if its cover is unavailable.
+            image = tool({type: 'cover', id}).then(decodeCover).catch(() => undefined)
+            covers.set(id, image)
+        }
+        return image
+    }
+
     async function refresh(): Promise<void> {
+        if (!runTool) {
+            setStatus('Update Pimus Remote')
+            return
+        }
         try {
-            const records = await readData()
-            const snapshot = records.find((value) => record(value) && Array.isArray(value.games))
-            const entries = record(snapshot) && Array.isArray(snapshot.games) ? snapshot.games : []
-            const recent = entries.filter(isGame).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 6)
-            games = await Promise.all(recent.map(async (game) => ({...game, image: await loadCover(records, game.id)})))
-            setStatus(games.length ? undefined : snapshot ? 'No recent games' : 'Sync Steam')
+            const response = await runTool({type: 'games'})
+            if (response === null) {
+                setStatus('Helper missing')
+                return
+            }
+            if (!record(response) || response.installed !== true) {
+                games = []
+                setStatus('Steam not found')
+                return
+            }
+            const entries = Array.isArray(response.games) ? response.games : []
+            const recent = entries.filter(isGame).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, MAX_GAMES)
+            for (const id of covers.keys()) {
+                if (!recent.some((game) => game.id === id)) covers.delete(id)
+            }
+            games = await Promise.all(recent.map(async (game) => ({...game, image: await cover(runTool, game.id)})))
+            setStatus(games.length ? undefined : 'No recent games')
         } catch {
             setStatus('Cannot read Steam')
         }
     }
 
     function gameTile({id, name, lastPlayed, image}: Game): PageTile {
-        const status = demo ? 'Sample game' : date.format(lastPlayed * 1000)
-        const tile: PageTile = {label: name, layout: 'full', icon: '▶', color: '#214a65', status, demo, image}
+        const status = date.format(lastPlayed * 1000)
+        const tile: PageTile = {label: name, layout: 'full', icon: '▶', color: '#214a65', status, image}
         let launching = false
         tile.press = async () => {
             const url = 'steam://rungameid/' + id
             if (!updateTile) {
-                if (!demo) await openUrl(url)
+                await openUrl(url)
                 return
             }
             if (launching) return
@@ -85,7 +98,7 @@ export default definePlugin(({options, setFace, readData, every, onPress, showPa
             })
             const visible = new Promise<void>((resolve) => setTimeout(resolve, LAUNCH_FEEDBACK_MS))
             try {
-                if (!demo) await openUrl(url)
+                await openUrl(url)
             } finally {
                 await visible
                 stop()
@@ -100,15 +113,13 @@ export default definePlugin(({options, setFace, readData, every, onPress, showPa
         return games.map(gameTile)
     }
 
-    setFace({layout: 'caption', status, demo})
+    setFace({layout: 'caption', status})
     void steamIcon().then((image) => {
         if (image) setFace({image})
     }).catch(() => {})
     onPress(() => showPage(games.length
         ? gamePage()
         : [{label: 'Steam', layout: 'caption', icon: '◈', color: '#214a65', status}]))
-    if (!demo) {
-        void refresh()
-        every(10_000, () => void refresh())
-    }
+    void refresh()
+    every(REFRESH_MS, () => void refresh())
 })
