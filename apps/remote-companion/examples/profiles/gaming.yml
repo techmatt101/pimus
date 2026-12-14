@@ -12,9 +12,5 @@ tiles:
     color: '#31445e'
   - plugin: discord
     label: Discord
-  - plugin: cycle
+  - plugin: hue-sync
     label: Hue Sync
-    icon: ☼
-    color: '#5f3e65'
-    options:
-      states: [Sync off, Sync on]

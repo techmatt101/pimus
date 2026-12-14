@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import appShortcut from '../../../plugins/app-shortcut/tile.js'
 import discord from '../../../plugins/discord/tile.mts'
+import hueSync from '../../../plugins/hue-sync/tile.mts'
 import octocleCi from '../../../plugins/octocle-ci/tile.mts'
 import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
 import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
@@ -14,7 +15,7 @@ import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/pro
 
 const work = readFileSync('examples/profiles/work.yml', 'utf8')
 const gaming = readFileSync('examples/profiles/gaming.yml', 'utf8')
-const plugins = {cycle, discord, steam, 'app-shortcut': appShortcut}
+const plugins = {cycle, discord, steam, 'app-shortcut': appShortcut, 'hue-sync': hueSync}
 
 test('separate profiles load and malformed tiles are rejected', () => {
     assert.equal(configuration('work', work).tiles[0]?.label, 'Your CI')
@@ -62,6 +63,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
         readDiscordVoice: async () => muted ? 'muted' : 'unmuted',
         async toggleDiscordVoice() { muted = !muted },
         async runTool(plugin, input) {
+            if (plugin === 'hue-sync') return {app: 'open', state: 'bridge_connected'}
             assert.equal(plugin, 'steam')
             return (input as {type: string}).type === 'games'
                 ? {installed: true, games: [{id: '1145360', name: 'Hades', lastPlayed: 1000}]}
@@ -79,6 +81,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
     deck.back()
     assert.equal(deck.face(1)?.label, 'Steam')
     assert.equal(deck.face(2)?.label, 'Unmuted')
+    assert.equal(deck.face(3)?.label, 'Hue Sync')
     deck.press(2)
     await new Promise((resolve) => setTimeout(resolve))
     assert.equal(deck.face(2)?.label, 'Muted')

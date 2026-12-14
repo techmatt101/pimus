@@ -219,6 +219,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Cycle](../apps/remote-companion/examples/plugins/cycle.js) | Reuse one plugin with different sample states for CI, Slack or Discord. Shipped with the default config. |
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games through a plugin-owned helper. Comes with Pimus Remote. |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. Comes with Pimus Remote. |
+| [Hue Sync](../plugins/hue-sync/README.md) | Show whether the Hue Sync desktop app is syncing your lights, and start or stop it on press. Comes with Pimus Remote. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
 | [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |
 | [Sleep](../plugins/sleep/README.md) | Put the Mac or Windows computer running Pimus Remote to sleep. |

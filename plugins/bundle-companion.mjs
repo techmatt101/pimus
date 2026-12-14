@@ -10,6 +10,7 @@ const {outputFiles} = await build({
     entryPoints: {
         'app-shortcut': 'app-shortcut/tile.js',
         discord: 'discord/tile.mts',
+        'hue-sync': 'hue-sync/tile.mts',
         'octocle-ci': 'octocle-ci/tile.mts',
         'octocle-problems': 'octocle-problems/tile.mts',
         steam: 'steam/tile.mts',
