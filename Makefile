@@ -44,9 +44,16 @@ build: ## Compile and bundle the TypeScript controller to apps/controller/dist
 	node tools/bundle-controller.mjs
 
 REMOTE_APPLICATIONS_DIR ?= /Applications
-remote-install: ## Rebuild, install, and open Pimus Remote on this Mac
-	@[ "$$(uname -s)" = Darwin ] || { echo "make remote-install requires macOS" >&2; exit 1; }
+# Windows sets OS=Windows_NT in every shell. make may run this recipe with cmd
+# there (it does when no sh is on PATH), so that branch is one plain command.
+ifeq ($(OS),Windows_NT)
+remote-install: ## Rebuild, install, and open Pimus Remote on this Mac or Windows PC
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/remote-companion/install-windows.ps1
+else
+remote-install:
+	@[ "$$(uname -s)" = Darwin ] || { echo "make remote-install requires macOS or Windows" >&2; exit 1; }
 	lockf -k -t 0 "$(REMOTE_APPLICATIONS_DIR)/.pimus-remote-install.lock" sh apps/remote-companion/install-macos.sh "$(REMOTE_APPLICATIONS_DIR)"
+endif
 
 # Rewrites the committed icon set from only the icons listed in
 # tools/generate-icons.mjs, read from the @hugeicons/core-free-icons

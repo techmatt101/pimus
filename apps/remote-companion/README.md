@@ -78,19 +78,61 @@ connection and previews web and standalone keyboard shortcuts. The Discord
 plugin and Steam tiles backed by your local library use their desktop apps.
 Uncheck **Use playground** to go back to USB.
 
-## Rebuild and install on this Mac
+## Required software
 
-From the repository root, run `make remote-install`. It builds the `.app`,
-replaces the copy in `/Applications`, and opens it. Install the
-[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) first.
+Building the companion needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+plus this repository's Node workspace.
+
+On both systems:
+
+- **Node.js 26** and **pnpm 11.17.0**, the versions pinned in the root
+  `package.json`. With [Volta](https://volta.sh), Node follows the pin on its
+  own; pnpm needs Volta's pnpm support turned on, or install scripts cannot
+  find `node`:
+
+  ```sh
+  # Set VOLTA_FEATURE_PNPM=1 permanently (Windows: user environment variable)
+  volta install pnpm@11.17.0
+  ```
+
+- **Rust**, the stable toolchain from [rustup](https://rustup.rs).
+- **make**.
+
+On macOS (Apple Silicon, macOS 14 or newer):
+
+- **Xcode Command Line Tools**: `xcode-select --install`.
+
+On Windows (x64):
+
+- **Visual Studio 2022 Build Tools** with the *Desktop development with C++*
+  workload, which the MSVC Rust toolchain links with.
+- **WebView2**, which ships with Windows 10 and 11.
+- A GNU make on `PATH` (GnuWin32's 3.81 works). `make remote-install` runs
+  from Command Prompt, PowerShell, or Git Bash.
+
+```powershell
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install GnuWin32.Make
+```
+
+Open a new terminal after installing so `cargo` is on `PATH`.
+
+## Rebuild and install on this computer
+
+Run `make remote-install` from the repository root.
+
+- On macOS it builds the `.app`, replaces the copy in `/Applications`, and
+  opens it.
+- On Windows it builds the NSIS installer, quits a running copy, installs it
+  silently for the current user, and opens it.
 
 If Discord mute stops syncing after an update, remove and re-add Pimus Remote
 under **System Settings → Privacy & Security → Accessibility**.
 
 ## Build installers
 
-Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and
-use the repository's Node and pnpm versions.
+Install the [required software](#required-software), then:
 
 ```sh
 pnpm install --frozen-lockfile
