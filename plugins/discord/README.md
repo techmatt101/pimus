@@ -10,25 +10,27 @@ in Discord appear on the tile automatically.
 
 ## Setup
 
-1. Build the Discord plugin and point `plugins_dir` at the
-   [workspace output](../README.md).
+The plugin comes with Pimus Remote on Windows and macOS, and the Gaming
+profile already has the tile. Add it to another profile's `tiles` list:
 
-   ```sh
-   pnpm --filter pimus-plugins build:discord
-   ```
+```yaml
+- plugin: discord
+  label: Discord
+```
 
-2. Add the tile to your Gaming profile and choose **Settings → Reload configuration** from
-   the tray.
+On Windows, Pimus finds the switch through UI Automation and needs no
+permission. Discord builds its accessibility tree only once something asks
+for it, so the tile can show the Discord logo for a second after Discord
+starts before the mute state appears.
 
-   ```yaml
-   - plugin: discord
-     label: Discord
-   ```
+On macOS, allow **Pimus Remote** in **System Settings → Privacy & Security →
+Device Control and Data Access** (called **Accessibility** on older versions)
+if prompted.
 
-Mute state and direct control require the updated companion. On macOS, allow
-**Pimus Remote** in **System Settings → Privacy & Security → Device Control and
-Data Access** (called **Accessibility** on older versions) if prompted.
-Older companions can still use an existing `shortcut` and Discord keybind.
+To work on the plugin, build it with `pnpm --filter pimus-plugins build:discord`
+and point `plugins_dir` at the [workspace output](../README.md); that copy
+overrides the bundled one. Older companions can still use an existing
+`shortcut` and Discord keybind.
 
 ## Playground
 

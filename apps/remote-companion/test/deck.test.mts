@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
 import appShortcut from '../../../plugins/app-shortcut/tile.js'
+import discord from '../../../plugins/discord/tile.mts'
 import octocleCi from '../../../plugins/octocle-ci/tile.mts'
 import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
 import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
@@ -13,7 +14,7 @@ import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/pro
 
 const work = readFileSync('examples/profiles/work.yml', 'utf8')
 const gaming = readFileSync('examples/profiles/gaming.yml', 'utf8')
-const plugins = {cycle, steam, 'app-shortcut': appShortcut}
+const plugins = {cycle, discord, steam, 'app-shortcut': appShortcut}
 
 test('separate profiles load and malformed tiles are rejected', () => {
     assert.equal(configuration('work', work).tiles[0]?.label, 'Your CI')
@@ -53,10 +54,13 @@ test('legacy migration preserves startup choice, plugin path and tiles', () => {
 test('plugins publish faces, handle presses and open subpages', async () => {
     const config = configuration('gaming', gaming)
     const updates: (number | string | undefined)[] = []
+    let muted = false
     const deck = await Deck.create(config, async (name) => plugins[name], {
         update: (slot) => updates.push(slot),
         openUrl: async (url, chrome) => { updates.push(`${chrome}:${url}`) },
         async openApplication(target) { updates.push(target.macos) },
+        readDiscordVoice: async () => muted ? 'muted' : 'unmuted',
+        async toggleDiscordVoice() { muted = !muted },
         async runTool(plugin, input) {
             assert.equal(plugin, 'steam')
             return (input as {type: string}).type === 'games'
@@ -74,9 +78,10 @@ test('plugins publish faces, handle presses and open subpages', async () => {
     assert.equal(deck.face(1), null)
     deck.back()
     assert.equal(deck.face(1)?.label, 'Steam')
+    assert.equal(deck.face(2)?.label, 'Unmuted')
     deck.press(2)
-    await Promise.resolve()
-    assert.equal(deck.face(2)?.status, 'Muted')
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.equal(deck.face(2)?.label, 'Muted')
     deck.press(0)
     await Promise.resolve()
     assert.deepEqual(updates, [undefined, undefined, 2, 'com.google.Chrome'])

@@ -10,12 +10,8 @@ tiles:
     label: Steam
     icon: ◈
     color: '#31445e'
-  - plugin: cycle
-    label: Discord Mute
-    icon: ♪
-    color: '#494675'
-    options:
-      states: [Unmuted, Muted]
+  - plugin: discord
+    label: Discord
   - plugin: cycle
     label: Hue Sync
     icon: ☼

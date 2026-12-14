@@ -9,6 +9,7 @@ const {outputFiles} = await build({
     absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
     entryPoints: {
         'app-shortcut': 'app-shortcut/tile.js',
+        discord: 'discord/tile.mts',
         'octocle-ci': 'octocle-ci/tile.mts',
         'octocle-problems': 'octocle-problems/tile.mts',
         steam: 'steam/tile.mts',
