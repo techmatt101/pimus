@@ -19,6 +19,7 @@ import {
 
 const DEFAULT_TILE_COLOR = '#38455e'
 const PNG_HEADER = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+const JPEG_HEADER = Buffer.from('ffd8ff', 'hex')
 const MAX_TILE_IMAGE_LENGTH = 80 * 1024
 const MAX_STRIP_IMAGE_LENGTH = 352 * 1024
 const MAX_PENDING = 16
@@ -168,7 +169,7 @@ export class UsbRemoteSession implements RemoteTileFeed {
             if (message.slots === REMOTE_SLOT_COUNT) this.#slotCount = REMOTE_SLOT_COUNT
             this.#options.send({
                 type: 'welcome', version: USB_REMOTE_VERSION, slots: this.#slotCount,
-                dials: REMOTE_DIAL_COUNT, strip: true,
+                dials: REMOTE_DIAL_COUNT, strip: true, jpeg: true,
             })
             this.#options.onConnection()
             return
@@ -291,15 +292,29 @@ async function decodeFace(value: unknown): Promise<RemoteTileFace | undefined> {
     const stripLoading = typeof value.stripLoading === 'string' ? value.stripLoading.trim().slice(0, 64) : undefined
     const label = typeof value.label === 'string' ? value.label.trim().slice(0, 80) : ''
     const color = typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : DEFAULT_TILE_COLOR
-    return {label, color, image: await decodeImage(value.image, KEY_SIZE, KEY_SIZE, MAX_TILE_IMAGE_LENGTH), stripLoading}
+    return {label, color, image: await decodeTileImage(value.image), stripLoading}
 }
 
 function decodeImage(value: unknown, width: number, height: number, limit: number): Promise<Image> {
-    if (typeof value !== 'string' || value.length > limit) throw new Error('Invalid remote image')
-    const png = Buffer.from(value, 'base64')
+    const png = imageBytes(value, limit)
     if (png.length < 24 || !png.subarray(0, 16).equals(PNG_HEADER) ||
         png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) {
         throw new Error(`Expected a ${width} × ${height} PNG`)
     }
     return loadImage(png)
+}
+
+async function decodeTileImage(value: unknown): Promise<Image> {
+    const bytes = imageBytes(value, MAX_TILE_IMAGE_LENGTH)
+    if (!bytes.subarray(0, 3).equals(JPEG_HEADER)) return decodeImage(value, KEY_SIZE, KEY_SIZE, MAX_TILE_IMAGE_LENGTH)
+    const image = await loadImage(bytes)
+    if (image.width !== KEY_SIZE || image.height !== KEY_SIZE) {
+        throw new Error(`Expected a ${KEY_SIZE} × ${KEY_SIZE} JPEG`)
+    }
+    return image
+}
+
+function imageBytes(value: unknown, limit: number): Buffer {
+    if (typeof value !== 'string' || value.length > limit) throw new Error('Invalid remote image')
+    return Buffer.from(value, 'base64')
 }

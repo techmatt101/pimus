@@ -9,8 +9,11 @@ import {UsbRemoteSession} from './usb-session.mjs'
 
 const DEVICE = '/dev/ttyGS0'
 const POLL_MS = 25
+// The tty hands over at most its 4 KiB line buffer per read, so a page of covers needs many reads in a row.
+const BUSY_POLL_MS = 1
 const RETRY_MS = 2000
 const MAX_OUTPUT_BYTES = 8192
+const TIMED_FRAME_BYTES = 32 * 1024
 
 interface RemoteSerialOptions {
     onConnection: () => void
@@ -24,6 +27,7 @@ export class RemoteSerial implements RemoteTileFeed {
     readonly #line = Buffer.alloc(USB_REMOTE_FRAME_BYTES)
     #fd: number | null = null
     #length = 0
+    #lineStarted = 0
     #discarding = false
     #output = Buffer.alloc(0)
     #started = false
@@ -94,11 +98,13 @@ export class RemoteSerial implements RemoteTileFeed {
         if (fd === null) return
         const now = performance.now()
         this.#session.expire(now)
+        let received = false
         try {
             for (;;) {
                 const bytes = nonblocking(() => readSync(fd, this.#input, 0, this.#input.length, null))
                 if (bytes === 0) throw new Error('USB serial device hung up')
                 if (bytes === null) break
+                received = true
                 this.#failure = undefined
                 this.#receive(this.#input.subarray(0, bytes), now)
             }
@@ -107,7 +113,7 @@ export class RemoteSerial implements RemoteTileFeed {
             this.#retry(failure)
             return
         }
-        setTimeout(() => this.#poll(), POLL_MS).unref()
+        setTimeout(() => this.#poll(), received ? BUSY_POLL_MS : POLL_MS).unref()
     }
 
     #receive(bytes: Buffer, now: number): void {
@@ -115,8 +121,12 @@ export class RemoteSerial implements RemoteTileFeed {
             const delimiter = bytes.indexOf(10, start)
             const end = delimiter < 0 ? bytes.length : delimiter
             if (!this.#discarding && this.#length + end - start <= this.#line.length) {
+                if (!this.#length) this.#lineStarted = now
                 this.#length += bytes.copy(this.#line, this.#length, start, end)
                 if (delimiter >= 0 && this.#length) {
+                    if (this.#length >= TIMED_FRAME_BYTES) {
+                        this.#logger.debug(`frame ${Math.round(this.#length / 1024)} KiB in ${Math.round(now - this.#lineStarted)} ms`)
+                    }
                     this.#session.receive(this.#line.toString('utf8', 0, this.#length), now)
                 }
             } else {

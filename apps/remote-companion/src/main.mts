@@ -9,6 +9,7 @@ let revision = 0
 let dialCount = 0
 let slotCount = USB_LEGACY_SLOT_COUNT
 let stripAvailable = false
+let jpegTiles = false
 let deck: Deck | undefined
 let layout = ''
 let activeProfile: string | undefined
@@ -29,15 +30,17 @@ const usb = new Usb({
             dialCount = 0
             slotCount = USB_LEGACY_SLOT_COUNT
             stripAvailable = false
+            jpegTiles = false
             if (deck?.nested || deck?.activeStrip) deck.home()
         }
         connection = message
         updateStatus()
     },
-    welcome({slots, dials, strip}) {
+    welcome({slots, dials, strip, jpeg}) {
         slotCount = slots
         dialCount = dials === REMOTE_DIAL_COUNT ? dials : 0
         stripAvailable = strip === true
+        jpegTiles = jpeg === true
         if (deck) deck.home()
         else publishPage()
     },
@@ -71,7 +74,7 @@ function render(slot: number): UsbTileFace | null {
     const face = deck?.face(slot)
     if (!face) return null
     return {
-        ...tileFrames.render(face),
+        ...tileFrames.render(face, jpegTiles),
         stripLoading: stripAvailable ? face.stripLoading : undefined,
     }
 }

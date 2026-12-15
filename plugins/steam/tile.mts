@@ -29,7 +29,7 @@ async function decodeCover(response: unknown): Promise<ImageBitmap | undefined> 
     return createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}))
 }
 
-export default definePlugin(({setFace, runTool, every, onPress, showPage, updateTile, openUrl}) => {
+export default definePlugin(({setFace, runTool, every, onPress, showPage, isPageVisible, updateTile, openUrl}) => {
     const date = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short'})
     const covers = new Map<string, Promise<ImageBitmap | undefined>>()
     let games: Game[] = []
@@ -81,7 +81,9 @@ export default definePlugin(({setFace, runTool, every, onPress, showPage, update
 
     function gameTile({id, name, lastPlayed, image}: Game): PageTile {
         const status = date.format(lastPlayed * 1000)
-        const tile: PageTile = {label: name, layout: 'full', icon: '▶', color: '#214a65', status, image}
+        // The page goes out without covers so it appears at once; showGames sends each cover after it.
+        const tile: PageTile = {label: name, layout: 'full', icon: '▶', color: '#214a65', status}
+        if (!updateTile) tile.image = image
         let launching = false
         tile.press = async () => {
             const url = 'steam://rungameid/' + id
@@ -109,17 +111,26 @@ export default definePlugin(({setFace, runTool, every, onPress, showPage, update
         return tile
     }
 
-    function gamePage(): Page {
-        return games.map(gameTile)
+    async function showGames(): Promise<void> {
+        const shown = games
+        const page: Page = shown.map(gameTile)
+        showPage(page)
+        if (!updateTile) return
+        for (const [index, tile] of page.entries()) {
+            await new Promise((resolve) => setTimeout(resolve))
+            if (!isPageVisible(page)) return
+            const image = shown[index]?.image
+            if (tile && image && tile.spinner === undefined) updateTile(tile, {image})
+        }
     }
 
     setFace({layout: 'caption', status})
     void steamIcon().then((image) => {
         if (image) setFace({image})
     }).catch(() => {})
-    onPress(() => showPage(games.length
-        ? gamePage()
-        : [{label: 'Steam', layout: 'caption', icon: '◈', color: '#214a65', status}]))
+    onPress(() => games.length
+        ? showGames()
+        : showPage([{label: 'Steam', layout: 'caption', icon: '◈', color: '#214a65', status}]))
     void refresh()
     every(REFRESH_MS, () => void refresh())
 })

@@ -6,6 +6,12 @@ tiles:
     options:
       macos: com.google.Chrome
       windows: chrome.exe
+  - plugin: app-shortcut
+    label: Lightroom
+    color: '#0f2f4a'
+    options:
+      macos: com.adobe.LightroomClassicCC7
+      windows: 'C:\Program Files\Adobe\Adobe Lightroom Classic\Lightroom.exe'
   - plugin: steam
     label: Steam
     icon: ◈

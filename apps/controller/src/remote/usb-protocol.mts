@@ -44,7 +44,7 @@ export type UsbRemoteRequest =
     | {type: 'strip'; revision: number; strip: UsbStripFrame | null}
 
 export type UsbRemoteReply =
-    | {type: 'welcome'; version: number; slots: number; dials?: number; strip?: true}
+    | {type: 'welcome'; version: number; slots: number; dials?: number; strip?: true; jpeg?: true}
     | {type: 'pong'}
     | {type: 'press'; revision: number; slot: number}
     | {type: 'back'; revision: number; stripId?: number}

@@ -45,7 +45,7 @@ test('a companion that supports seven slots can use physical key eight', {timeou
     assert.deepEqual(replies.pop(), {type: 'press', slot: 6, revision: 1})
 
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true, jpeg: true})
     send(page)
     await once(events, 'change')
     assert.equal(session.tile(6), undefined)
@@ -60,7 +60,7 @@ test('USB requires hello and routes presses only to the displayed page revision'
     send({...hello, version: 1})
     assert.deepEqual(replies.pop(), {type: 'error', code: 'version'})
     send(hello)
-    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true})
+    assert.deepEqual(replies.pop(), {type: 'welcome', version: USB_REMOTE_VERSION, slots: 6, dials: 3, strip: true, jpeg: true})
 
     send(page)
     await once(events, 'change')
@@ -131,6 +131,15 @@ test('heartbeat expiry and a new host clear faces and invalidate older updates',
     await once(events, 'protocol-error')
     assert.deepEqual(replies.pop(), {type: 'error', code: 'message'})
     assert.equal(session.tile(0), undefined)
+
+    const jpeg = (size: number) => ({image: createCanvas(size, size).toBuffer('image/jpeg').toString('base64')})
+    send(hello)
+    send({...page, tiles: [jpeg(120), null, null, null, null, null]})
+    await once(events, 'change')
+    assert.ok(session.tile(0)?.image)
+    send({...page, revision: 2, tiles: [jpeg(240), null, null, null, null, null]})
+    await once(events, 'protocol-error')
+    assert.deepEqual(replies.pop(), {type: 'error', code: 'message'})
 })
 
 test('Back targets the displayed nested page and falls through on Remote home or disconnect', {timeout: 2000}, async () => {

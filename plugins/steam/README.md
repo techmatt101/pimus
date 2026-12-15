@@ -1,7 +1,8 @@
 # Steam
 
 Open the Steam tile to see up to six recently played games installed on this
-computer, newest first. Tiles use Steam's cached cover art when available.
+computer, newest first. The page appears at once with each game's name, and
+the covers fill in after it. Tiles use Steam's cached cover art when available.
 Press a game to launch it in Steam. A spinner confirms that the launch was
 requested. The deck's **Back** key returns to the main Remote page.
 

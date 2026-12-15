@@ -73,21 +73,22 @@ test('plugins publish faces, handle presses and open subpages', async () => {
     })
     await new Promise((resolve) => setTimeout(resolve))
     updates.length = 0
-    deck.press(1)
+    deck.press(2)
     await Promise.resolve()
     assert.ok(deck.nested)
     assert.equal(deck.face(0)?.label, 'Hades')
     assert.equal(deck.face(1), null)
     deck.back()
-    assert.equal(deck.face(1)?.label, 'Steam')
-    assert.equal(deck.face(2)?.label, 'Unmuted')
-    assert.equal(deck.face(3)?.label, 'Hue Sync')
-    deck.press(2)
+    assert.equal(deck.face(1)?.label, 'Lightroom')
+    assert.equal(deck.face(2)?.label, 'Steam')
+    assert.equal(deck.face(3)?.label, 'Unmuted')
+    assert.equal(deck.face(4)?.label, 'Hue Sync')
+    deck.press(3)
     await new Promise((resolve) => setTimeout(resolve))
-    assert.equal(deck.face(2)?.label, 'Muted')
+    assert.equal(deck.face(3)?.label, 'Muted')
     deck.press(0)
     await Promise.resolve()
-    assert.deepEqual(updates, [undefined, undefined, 2, 'com.google.Chrome'])
+    assert.deepEqual(updates, [undefined, undefined, 3, 'com.google.Chrome'])
     deck.dispose()
 })
 
@@ -226,6 +227,30 @@ test('Pimus captions every face, so a tile sends its label and colour rather tha
     assert.deepEqual(tileFrame({...face, layout: 'full', color: '#214a65'}), {label: 'AI Agents', image: 'PNG', color: '#214a65'})
     assert.deepEqual(text, [['Working', 82]])
     assert.deepEqual(images.pop(), [0, 0, 120, 120, 0, 0, 120, 120])
+})
+
+test('a Pi that accepts JPEG is sent opaque covers as JPEG and everything else as PNG', (t) => {
+    let alpha = 255
+    const context = {
+        save() {},
+        restore() {},
+        fillRect() {},
+        drawImage() {},
+        measureText: () => ({width: 10}),
+        fillText() {},
+        getImageData: () => ({data: new Uint8ClampedArray(120 * 120 * 4).fill(alpha)}),
+    }
+    const canvas = {getContext: () => context, toDataURL: (type: string) => `data:${type};base64,${type}`}
+    Object.defineProperty(globalThis, 'document', {configurable: true, value: {createElement: () => canvas}})
+    t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+
+    const image = {width: 600, height: 900} as ImageBitmap
+    const cover = {layout: 'full', label: 'Hades', image} as const
+    assert.equal(tileFrame(cover, true).image, 'image/jpeg')
+    assert.equal(tileFrame(cover).image, 'image/png')
+    assert.equal(tileFrame({...cover, layout: 'caption'}, true).image, 'image/png')
+    alpha = 0
+    assert.equal(tileFrame(cover, true).image, 'image/png')
 })
 
 test('tile frames are encoded once per distinct face, except while a spinner turns', (t) => {

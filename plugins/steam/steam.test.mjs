@@ -20,6 +20,7 @@ function start(runTool, extra = {}) {
         runTool,
         setFace(face) { if ('status' in face) statuses.push(face.status) },
         showPage(tiles) { page = tiles },
+        isPageVisible(tiles) { return tiles === page },
         updateTile(tile, patch) { Object.assign(tile, patch) },
         async openUrl() {},
         ...extra,
@@ -38,7 +39,10 @@ test('Steam fills all six slots from the helper and shows launch feedback on the
     await setImmediate()
     assert.deepEqual(statuses, ['Loading…', undefined])
     assert.deepEqual(requests.filter(({type}) => type === 'cover').map(({id}) => id), ['7', '6', '5', '4', '3', '2'])
-    instance.press()
+    const opening = instance.press()
+    assert.equal(page()?.length, 6)
+    assert.ok(page().every((tile) => tile.image === undefined))
+    await opening
     assert.deepEqual(page().map(({label}) => label), ['Game 7', 'Game 6', 'Game 5', 'Game 4', 'Game 3', 'Game 2'])
     const game = page()[5]
     const initialStatus = game.status

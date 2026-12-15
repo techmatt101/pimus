@@ -796,6 +796,12 @@ If the reopened port still receives no bytes, stop `smartamp-controller`,
 disconnect and reconnect the amp's USB cable, then start the controller once
 the Mac sees the port again. This also briefly disconnects USB audio.
 
+If a page of pictures is slow to appear, set `smartamp_debug_logging: true`,
+provision the unit, and read `journalctl -u smartamp-controller | grep remote-usb`. The controller
+logs every frame over 32 KiB with the time it took to arrive, such as
+`frame 48 KiB in 12 ms`. The audio shares the cable but not the bandwidth:
+USB reserves the sound card's share and the serial port gets what is left.
+
 ## USB audio plays but sounds like an old radio
 
 Loud static with the music faintly underneath means the sample format, not the route: the dwc2 gadget controller

@@ -321,10 +321,10 @@ export class TileFrames {
     readonly #images = new WeakMap<ImageBitmap, number>()
     #imageCount = 0
 
-    render(face: Face): UsbTileFace {
+    render(face: Face, jpeg = false): UsbTileFace {
         if (face.spinner !== undefined) return tileFrame(face)
-        const key = this.#key(face)
-        const frame = this.#frames.get(key) ?? tileFrame(face)
+        const key = this.#key(face, jpeg)
+        const frame = this.#frames.get(key) ?? tileFrame(face, jpeg)
         this.#frames.delete(key)
         this.#frames.set(key, frame)
         for (const oldest of this.#frames.keys()) {
@@ -334,8 +334,8 @@ export class TileFrames {
         return frame
     }
 
-    #key({label, layout, icon, color, status, demo, rows, image}: Face): string {
-        return JSON.stringify([label, layout, icon, color, status, demo, rows, image && this.#imageId(image)])
+    #key({label, layout, icon, color, status, demo, rows, image}: Face, jpeg: boolean): string {
+        return JSON.stringify([label, layout, icon, color, status, demo, rows, image && this.#imageId(image), jpeg])
     }
 
     #imageId(image: ImageBitmap): number {
@@ -352,7 +352,18 @@ function tileContentSize(layout: Face['layout']): TileSize {
     return {width: KEY_SIZE, height: layout === 'caption' ? CAPTION_TOP : KEY_SIZE}
 }
 
-export function tileFrame(face: Face): UsbTileFace {
+const JPEG_QUALITY = 0.9
+
+// A photographic cover is several times smaller as a JPEG; anything with transparency must stay a PNG.
+function isOpaque(ctx: CanvasRenderingContext2D): boolean {
+    const {data} = ctx.getImageData(0, 0, KEY_SIZE, KEY_SIZE)
+    for (let index = 3; index < data.length; index += 4) {
+        if (data[index] !== 255) return false
+    }
+    return true
+}
+
+export function tileFrame(face: Face, jpeg = false): UsbTileFace {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = KEY_SIZE
     const ctx = canvas.getContext('2d')
@@ -370,8 +381,11 @@ export function tileFrame(face: Face): UsbTileFace {
         drawTileContent(ctx, face, cover !== undefined)
     }
     const label = face.label.trim().slice(0, 80)
+    const encoded = jpeg && cover && isOpaque(ctx)
+        ? canvas.toDataURL('image/jpeg', JPEG_QUALITY)
+        : canvas.toDataURL('image/png')
     return {
-        image: canvas.toDataURL('image/png').split(',')[1] ?? '',
+        image: encoded.split(',')[1] ?? '',
         color: face.color ?? (face.rows ? '#18202b' : '#38455e'),
         label: label || undefined,
     }
