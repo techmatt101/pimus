@@ -81,7 +81,8 @@ Uncheck **Use playground** to go back to USB.
 ## Required software
 
 Building the companion needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
-plus this repository's Node workspace.
+plus this repository's Node workspace. The rest of the project's tools, including
+the Docker toolbox that deploys to the amps, are in [setup](../../docs/setup.md#2-prepare-the-control-computer).
 
 On both systems:
 

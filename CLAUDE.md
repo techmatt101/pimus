@@ -25,8 +25,12 @@ unit's hardware is its `host_vars` file; nothing in the code branches on which
 room it is.
 
 Home Assistant and Music Assistant run on another machine. This repository
-must remain a lightweight client: do not add Docker, a local HA/music server, or
-an OS-image build pipeline unless the user explicitly changes that scope.
+must remain a lightweight client: do not add Docker to a Pi, a local HA/music
+server, or an OS-image build pipeline unless the user explicitly changes that
+scope. The one container is the control computer's toolbox (`tools/toolbox/`):
+Ansible and the Linux-only checks run in it on macOS and Windows alike, so a
+deploy behaves the same from either. Keep everything else native, and keep the
+toolbox to tools; it never runs a service.
 
 ## Orientation for agents
 
@@ -48,7 +52,10 @@ an OS-image build pipeline unless the user explicitly changes that scope.
 **Commands that are safe to run here.** `make test` (the full local check),
 `make build`, `make playground-check`, `make icons`, `make update-versions`,
 `make cad` (rewrites the generated files in one `cad/` case folder; needs uv
-and Bambu Studio). None contacts a Pi.
+and Bambu Studio). None contacts a Pi. The control computer is a Mac or a
+Windows PC; run `make` from a POSIX shell (Git Bash on Windows). `make test`
+and every Ansible target need Docker Desktop running, because they go through
+`tools/toolbox/run.mjs`.
 
 **Commands that touch the real amps.** `make provision`, `make check`,
 `make verify`, `make doctor`, `make e2e`, `make tune`, `make listen`,
@@ -183,6 +190,10 @@ tools/                   Development-only; nothing here runs as a service on
     ui/                  The browser page the fake deck is drawn on
   remote-demo/           Development-only example client for the controller's
                          remote-tile socket; runs on the control computer
+  toolbox/               The control computer's pinned Linux image: Ansible,
+                         the Python daemons' tests, shellcheck. run.mjs builds
+                         it on demand and is the only way the Makefile and
+                         the e2e tools reach Ansible, on macOS and Windows
   e2e/                   make e2e, in two halves: src/e2e.mjs runs here and
                          makes the checks only this computer can (USB audio,
                          a Home Assistant event, the satellite, Sendspin);
@@ -722,7 +733,8 @@ finished:
 make test
 ```
 
-This compiles Python and type-checks the audio manager, the inputs app, and
+This runs natively except for the Python tests, shellcheck, and the Ansible
+syntax check, which run in the toolbox image. It compiles Python and type-checks the audio manager, the inputs app, and
 the self-test with pyright in strict mode, type-checks and compiles the
 TypeScript controller, bundles it, runs Python and Node tests, checks the
 bundles, and performs an Ansible syntax check without contacting the Pi. A type error in either language fails the run

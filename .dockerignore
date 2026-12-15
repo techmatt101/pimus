@@ -1,0 +1,5 @@
+# Only the toolbox image is built from this repository; send it just its inputs.
+*
+!tools/toolbox/
+!tools/e2e/requirements.txt
+!ansible/requirements.yml

@@ -40,7 +40,7 @@ especially if you want the USB-C sound card.
 ## 🚀 Get started
 
 ```sh
-make install      # control computer: Ansible collections + Node workspace
+make install      # control computer (macOS or Windows): Node workspace + Ansible toolbox image
 make provision    # configure every Pi over SSH
 make doctor       # health report
 ```

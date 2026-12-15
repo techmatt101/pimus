@@ -18,20 +18,54 @@ before provisioning.
 
 ## 2. Prepare the control computer
 
-This computer needs Python with Ansible, plus Node.js 26 (the LTS the Pis
-run) and [pnpm](https://pnpm.io/installation) to compile the controller. The
-workspace pins that Node for [Volta](https://volta.sh), which switches to it
-inside the repository; with another version manager, select Node 26 yourself.
-A pnpm installed with `volta install pnpm` keeps running on the Node that was
-the default when it was installed, whatever the project pins, and then warns
-`Unsupported engine` on every command; reinstall it while Node 26 is the
-default (`volta install node@26 && volta install pnpm`).
+The control computer can be a Mac or a Windows PC, and both work the same way.
+The build, the playground, and most checks run natively. Ansible and the checks
+that need Linux (the Python daemons' tests, shellcheck) run in one pinned
+Docker image, the [toolbox](../tools/toolbox/Dockerfile), on both systems, so
+Docker Desktop must be running for `make test` and every command that
+contacts an amp. The first run builds the image, which takes a few minutes;
+changing one of its pins rebuilds it.
+
+Both systems need:
+
+- **Node.js 26** (the LTS the Pis run) and **pnpm**. The workspace pins Node
+  for [Volta](https://volta.sh), which switches to it inside the repository;
+  with another version manager, select Node 26 yourself. With Volta, turn on
+  its pnpm support (set `VOLTA_FEATURE_PNPM=1` permanently) and install pnpm
+  while Node 26 is the default (`volta install node@26 && volta install pnpm`),
+  or install scripts cannot find `node`.
+- **Python 3**, for the native type checks and the e2e tools' virtual
+  environment.
+- **[Docker Desktop](https://www.docker.com/products/docker-desktop/)**.
+- **make**, run from a POSIX shell.
+
+On Windows, also:
+
+- **[Git for Windows](https://gitforwindows.org)**. Run `make` from its Git
+  Bash: the recipes are shell. Only `make remote-install` also works from
+  Command Prompt or PowerShell.
+- A **GNU make** (`winget install GnuWin32.Make`) and **Python** from
+  python.org or `winget install Python.Python.3.13`. Windows' own `python3`
+  is a Microsoft Store placeholder, so the Makefile calls `python` there.
 
 ```sh
-python3 -m pip install --user ansible
-corepack enable pnpm   # or: npm install -g pnpm
-make install
+make install   # Node workspace, the toolbox image, and the e2e venv
 ```
+
+Ansible reaches the amps over SSH with your key from `~/.ssh`, which the
+toolbox copies in for each run, and records new host keys in your own
+`~/.ssh/known_hosts`. Add the key to each amp once:
+
+```sh
+ssh-copy-id matt@office-amp.local                       # macOS
+cat ~/.ssh/id_ed25519.pub | ssh matt@office-amp.local \
+  'mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys'   # Git Bash
+```
+
+Containers cannot resolve `.local` names, so the toolbox looks each
+`ansible_host` up on this computer and hands the address in. An amp that does
+not resolve is reported unreachable. Settings files must stay LF on every
+system (`.gitattributes` enforces it): the Pi is sent them as they are.
 
 ## 3. Describe your amps
 

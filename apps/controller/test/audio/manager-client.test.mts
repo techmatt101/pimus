@@ -35,7 +35,10 @@ class FakeSocket extends EventEmitter {
 test('route toggles travel over the audio manager socket and survive reconnects', async (context) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pimus-audio-sock-'))
     context.after(() => fs.rmSync(directory, {recursive: true, force: true}))
-    const socketPath = path.join(directory, 'audio.sock')
+    // Windows has no Unix sockets; Node serves the same API over a named pipe there.
+    const socketPath = process.platform === 'win32'
+        ? path.join('\\\\?\\pipe', path.basename(directory))
+        : path.join(directory, 'audio.sock')
     const received: string[] = []
     const connections: net.Socket[] = []
     const server = net.createServer((connection) => {

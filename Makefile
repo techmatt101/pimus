@@ -16,19 +16,33 @@ ANSIBLE_LIMIT := $(if $(LIMIT),--limit $(LIMIT),)
 # copy of the requirements inside the venv records what it was built from, so
 # changing the pins rebuilds it.
 E2E_VENV := tools/e2e/.venv
+
+# Run make from a POSIX shell: Terminal on macOS, Git Bash on Windows. Windows'
+# python3 is the Microsoft Store's placeholder, and a venv keeps its
+# interpreter in Scripts there.
+ifeq ($(OS),Windows_NT)
+PYTHON := python
+E2E_PYTHON := $(E2E_VENV)/Scripts/python.exe
+else
+PYTHON := python3
 E2E_PYTHON := $(E2E_VENV)/bin/python
+endif
+
+# Ansible and the checks that need Linux run in one pinned Docker image on
+# macOS and Windows alike (tools/toolbox), so Docker Desktop must be running.
+TOOLBOX := node tools/toolbox/run.mjs
 
 .PHONY: help install build remote-install icons cad update-versions playground playground-check dev provision deploy-controller check test verify doctor e2e tune listen firmware
 
 help:
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: $(E2E_VENV)/requirements.txt ## Install control computer dependencies (Ansible collections, Node workspace, e2e venv)
-	ansible-galaxy collection install -r ansible/requirements.yml
+install: $(E2E_VENV)/requirements.txt ## Install control computer dependencies (toolbox image, Node workspace, e2e venv)
 	pnpm install --frozen-lockfile
+	$(TOOLBOX) true
 
 $(E2E_VENV)/requirements.txt: tools/e2e/requirements.txt
-	python3 -m venv $(E2E_VENV)
+	$(PYTHON) -m venv $(E2E_VENV)
 	$(E2E_PYTHON) -m pip install --quiet --disable-pip-version-check -r tools/e2e/requirements.txt
 	cp tools/e2e/requirements.txt $@
 
@@ -73,7 +87,7 @@ CASE ?= cad/raspberry-pi-4-model-b-hifiberry-dac2-adc-pro-aamp60
 cad: ## Rebuild a printed case (CASE=cad/<folder>, default the office amp): STLs, pictures, print project
 	uv run $(CASE)/case.py
 	uv run tools/cad/render.py $(CASE)
-	python3 tools/cad/plate.py $(CASE)
+	$(PYTHON) tools/cad/plate.py $(CASE)
 
 # Every upstream is pinned: release versions in the inventory, and a commit
 # plus checksums (generated into the role's vars/main.yml) for xvf_host, whose
@@ -103,16 +117,16 @@ dev: ## Run the playground with live reload while you edit the controller
 	pnpm --filter pimus-playground dev
 
 provision: build ## Configure every Pi and reboot when boot settings change
-	ansible-playbook ansible/playbooks/site.yml $(ANSIBLE_LIMIT)
+	$(TOOLBOX) ansible-playbook ansible/playbooks/site.yml $(ANSIBLE_LIMIT)
 
 # Runs preflight and the controller's own tasks under the UPDATING announcement,
 # leaving the audio stack playing, so it needs a Pi that has already completed
 # a full "make provision" at least once.
 deploy-controller: build ## Rebuild and push only the controller to a provisioned Pi
-	ansible-playbook ansible/playbooks/controller.yml $(ANSIBLE_LIMIT)
+	$(TOOLBOX) ansible-playbook ansible/playbooks/controller.yml $(ANSIBLE_LIMIT)
 
 check: build ## Run an Ansible dry run (hardware/service tasks may be skipped)
-	ansible-playbook ansible/playbooks/site.yml --check --diff $(ANSIBLE_LIMIT)
+	$(TOOLBOX) ansible-playbook ansible/playbooks/site.yml --check --diff $(ANSIBLE_LIMIT)
 
 test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks without contacting the Pi
 	@# The playground compiles the controller's sources and so must resolve the
@@ -120,8 +134,8 @@ test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks 
 	@# The deck-only packages are optional in the controller so a deck-less Pi
 	@# never installs them, but the playground always draws, so it pins all of
 	@# them as plain dependencies and both maps are compared against it.
-	@python3 -c 'import json,sys; m=json.load(open("apps/controller/package.json")); c={**m["dependencies"], **m["optionalDependencies"]}; p=json.load(open("tools/playground/package.json"))["dependencies"]; d=sorted(k for k,v in c.items() if p.get(k)!=v); sys.exit(f"tools/playground pins different versions than apps/controller: {d}" if d else 0)'
-	python3 -m compileall -q apps/audio-manager/src apps/audio-inputs/src apps/epaper/src tools/e2e/selftest libs/audio-common/src
+	@$(PYTHON) -c 'import json,sys; m=json.load(open("apps/controller/package.json")); c={**m["dependencies"], **m["optionalDependencies"]}; p=json.load(open("tools/playground/package.json"))["dependencies"]; d=sorted(k for k,v in c.items() if p.get(k)!=v); sys.exit(f"tools/playground pins different versions than apps/controller: {d}" if d else 0)'
+	$(PYTHON) -m compileall -q apps/audio-manager/src apps/audio-inputs/src apps/epaper/src tools/e2e/selftest libs/audio-common/src
 	@# Strict pyright is the audio manager's type check; the daemon runs on
 	@# Bookworm's Python 3.11, so that is the version it checks against.
 	pnpm exec pyright --project apps/audio-manager
@@ -130,11 +144,11 @@ test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks 
 	@# The self-test is checked against its own venv (numpy for the tuning
 	@# analysis) and the Pi's Python 3.13, which numpy 2's stubs need.
 	pnpm exec pyright --project tools/e2e
-	python3 -m compileall -q ansible/roles/smartamp/files/smartamp_lva.py ansible/roles/smartamp/files/smartamp_ha_device.py ansible/roles/smartamp/files/smartamp_deck_firmware.py ansible/roles/smartamp/files/smartamp_lite_control.py ansible/roles/smartamp/files/uac2-names/build.py
-	python3 -m unittest discover -s apps/audio-manager/test
-	python3 -m unittest discover -s apps/audio-inputs/test
-	python3 -m unittest discover -s apps/epaper/test
-	$(E2E_PYTHON) -m unittest discover -s tools/e2e/test
+	$(PYTHON) -m compileall -q ansible/roles/smartamp/files/smartamp_lva.py ansible/roles/smartamp/files/smartamp_ha_device.py ansible/roles/smartamp/files/smartamp_deck_firmware.py ansible/roles/smartamp/files/smartamp_lite_control.py ansible/roles/smartamp/files/uac2-names/build.py
+	$(TOOLBOX) python -m unittest discover -s apps/audio-manager/test
+	$(TOOLBOX) python -m unittest discover -s apps/audio-inputs/test
+	$(TOOLBOX) python -m unittest discover -s apps/epaper/test
+	$(TOOLBOX) python -m unittest discover -s tools/e2e/test
 	node --test $$(find apps/controller/dist/test -name '*.test.mjs' | sort)
 	@# The tests import the tsc modules; the Pi runs the bundle, so check that
 	@# artifact too. The entry can only be parsed - importing it would load
@@ -147,17 +161,16 @@ test: build $(E2E_VENV)/requirements.txt ## Run local source and Ansible checks 
 	cd apps/controller && node --input-type=module -e "import assert from 'node:assert/strict'; await import('./dist/bundle/streamdeck/control-surface.mjs'); const {GlobalFonts} = await import('@napi-rs/canvas'); assert.ok(GlobalFonts.families.some((f) => f.family === 'Deck'), 'the bundled font did not register')"
 	@# The role's shell scripts are plain files (values injected via their unit's
 	@# Environment=), so unlike the .j2 templates they can be statically checked.
-	@command -v shellcheck >/dev/null || { echo "shellcheck is required for make test: brew install shellcheck (or apt-get install shellcheck)"; exit 1; }
-	shellcheck ansible/roles/smartamp/files/scripts/*.sh
-	ansible-playbook ansible/playbooks/site.yml --syntax-check
-	ansible-playbook ansible/playbooks/controller.yml --syntax-check
-	ansible-playbook ansible/playbooks/firmware.yml --syntax-check
+	$(TOOLBOX) sh -c 'shellcheck ansible/roles/smartamp/files/scripts/*.sh'
+	$(TOOLBOX) ansible-playbook ansible/playbooks/site.yml --syntax-check
+	$(TOOLBOX) ansible-playbook ansible/playbooks/controller.yml --syntax-check
+	$(TOOLBOX) ansible-playbook ansible/playbooks/firmware.yml --syntax-check
 
 verify: test ## Run local checks, then inspect the configured Pi
-	ansible-playbook ansible/playbooks/verify.yml $(ANSIBLE_LIMIT)
+	$(TOOLBOX) ansible-playbook ansible/playbooks/verify.yml $(ANSIBLE_LIMIT)
 
 doctor: ## Run the diagnostic report on the Pi
-	ansible smartamp $(ANSIBLE_LIMIT) -b -a smartamp-doctor
+	$(TOOLBOX) ansible smartamp $(ANSIBLE_LIMIT) -b -a smartamp-doctor
 
 # The end-to-end run: the on-demand self-test on each Pi over SSH, then the
 # checks only this computer can make - playing into the USB-C sound card,
@@ -210,4 +223,4 @@ listen: ## Measure how one amp hears speech over its music (audible; LIMIT=<unit
 # one only through its own app.
 firmware: ## Flash one amp's microphone array to its pinned firmware (LIMIT=<unit> required)
 	@[ -n "$(LIMIT)" ] || { echo "make firmware flashes one microphone array and is followed by make tune: name one unit, e.g. make firmware LIMIT=office-amp"; exit 2; }
-	ansible-playbook ansible/playbooks/firmware.yml --limit $(LIMIT)
+	$(TOOLBOX) ansible-playbook ansible/playbooks/firmware.yml --limit $(LIMIT)

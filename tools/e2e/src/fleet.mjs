@@ -12,12 +12,13 @@ const execFileAsync = promisify(execFile)
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 export const REPORTS = path.join(REPO, 'tools/e2e/reports')
-const ANSIBLE_ENV = {...process.env, ANSIBLE_CONFIG: path.join(REPO, 'ansible/ansible.cfg')}
+// Ansible runs in the toolbox image on every control computer (tools/toolbox).
+const TOOLBOX = path.join(REPO, 'tools/toolbox/run.mjs')
 
 const SSH_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
 
 export async function ansibleInventory(...args) {
-    const {stdout} = await execFileAsync('ansible-inventory', args, {env: ANSIBLE_ENV})
+    const {stdout} = await execFileAsync(process.execPath, [TOOLBOX, 'ansible-inventory', ...args], {maxBuffer: 16 * 1024 * 1024})
     return JSON.parse(stdout)
 }
 
