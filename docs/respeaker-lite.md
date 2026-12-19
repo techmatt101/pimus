@@ -355,6 +355,82 @@ of this is the reference and how much the placement; the echo-reduction
 figures above, taken minutes apart at one position, are the comparison of
 the two references.
 
+### The output headroom and lip sync
+
+The 1920 frames of output headroom in `all.yml` exist so an XVF3800's
+reference reaches it before the echo (docs/xvf3800.md). The Lite estimates its
+own delay. The headroom cost 40 ms on everything the amp played.
+On 15 December 2026 a computer playing over the USB gadget was timed
+with a microphone against its own headphone DAC, chirps through each, eight a
+side: office-amp arrived 62.5 ms later (±3 ms), and video showed it on lips.
+office-amp now runs `smartamp_output_headroom_frames: 0`, and the same test
+put it 19.8 ms behind the headphones, its output queue down from about 2600
+frames to 550 to 970. The effect on wake words over music still needs
+`make listen` at 0. If recognition suffers, try 480 frames and measure again.
+
+The headphone comparison depends on the Windows driver. With the FiiO
+driver installed the gap was 28.5 ms. Neither gap isolates the Pi. The
+absolute chirp timings also include the recording device and the stream
+timestamps. Discard missed startup chirps and compare repeated runs.
+
+To check the two loopbacks together, record the gadget's first capture port
+and the HiFiBerry's left monitor port into separate channels of **one**
+unconnected stereo `pw-record --target 0` stream using `pw-link`. At 512
+frames and 48 kHz all nine chirps peaked at identical sample indices on
+both channels. That leaves the capture queue before the first port and
+the playback queue after the monitor outside the measurement. Both ALSA
+periods were 1024 frames. Changing the USB client's request from 20 to
+5 ms left the graph at 512 frames and gave no measurable improvement.
+
+In four runs, the median sum of paired ALSA `delay` readings from gadget
+capture and HiFiBerry playback was 21.7–21.9 ms (100 pairs per run).
+Those queues alone account for about two graph cycles. A temporary
+384-frame trial gave no clear acoustic improvement. Allow idle teardown
+after changing the cycle before taking a fresh baseline.
+
+### Shorter USB playback queues
+
+On office-amp the music bridge's `latency_msec` matters once the graph
+cycle is smaller. PipeWire 1.4.2's [Pulse module](https://github.com/PipeWire/pipewire/blob/1.4.2/src/modules/module-protocol-pulse/modules/module-loopback.c#L182-L188)
+sets `target.delay.sec`. The [loopback](https://github.com/PipeWire/pipewire/blob/1.4.2/src/modules/module-loopback.c#L309-L327)
+can pad the difference between that target and the reported stream delays.
+At a forced 336 frames the two ALSA queues held about 14 ms, but the
+20 ms music bridge left the output monitor 256 samples (5.33 ms) behind
+the USB port. With **only the music bridge** changed to 5 ms, all 15
+matched chirps peaked at the same sample on the two ports. The USB
+client already requested 5 ms throughout. Voice and AEC stayed at 20 ms.
+
+One continuous Windows shared stream, with the music bridge at 5 ms,
+gave the following results at 48 kHz. Each queue figure is a median of
+220 paired readings. Microphone medians exclude the startup chirp and
+correlation strengths below 100.
+
+| Actual cycle | Paired queue medians | PC to RØDE median |
+| --- | --- | --- |
+| 512 frames | 21.7 ms | 110.9 ms (6 chirps) |
+| 336 frames | 13.8–14.5 ms | 105.0 ms (17 chirps) |
+| 512 frames again | 22.1–22.7 ms | 116.7 ms (10 chirps) |
+
+The USB and HiFiBerry ERR counters stayed at 42 and 98 during that run.
+The two controls differ, so allow for measurement variation. A 256-frame
+trial showed irregular chirp spacing at the gadget port. Setting just
+`clock.min-quantum` to 336 also produced **256** in `pw-top` because
+PipeWire rounds down to a power of two. The 336-frame result used a
+temporary `clock.force-quantum` override. Inventory currently accepts only
+powers of two. Before adopting 336, address rounding, set the music bridge
+target separately, and check sustained playback, idle wake and recognition
+over music. The live tests restored the normal cycle and bridge target.
+
+### Windows shared playback
+
+On the office PC, `IAudioClient3` reported 480 frames by default and
+336 at minimum for shared playback (10 and 7 ms). Holding an initialized
+shared client at 336 worked without starting playback. Other shared audio
+continued to work. The two 7 ms runs gave medians of 107 and 112.5 ms to the
+measurement mic. The final 10 ms control gave 122 ms, but earlier controls
+also reached 110 ms and most chirps in the first control were weak.
+Treat this as a Windows option to try, with no fixed saving established.
+
 ## Firmware
 
 Seeed publishes the USB firmware as a DFU image in the

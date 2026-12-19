@@ -59,13 +59,16 @@ sudo journalctl -u smartamp-sendspin --no-pager | grep 'Audio stream configured'
 ```
 
 `smartamp_loopback_latency_ms` remains 20. The manager's `module-loopback`
-asks for a quantum about one third of it, whereas the input clients' `pw-loopback
---latency` requests a processing cycle: 20 ms requests 320 frames at 48 kHz, rounded
-down to 256 without our floor. Neither setting guarantees end-to-end latency,
+uses this as a delay target and asks for a quantum about one third of it
+(320 frames at 48 kHz, rounded down to 256 without our floor). The input
+clients' `pw-loopback --latency` requests a processing cycle directly
+(960 frames for 20 ms). At smaller cycles the music bridge can
+[add delay to meet its target](respeaker-lite.md#shorter-usb-playback-queues).
+Neither setting guarantees end-to-end latency,
 and the USB/aux path crosses both types of loopback. Under the 512-frame floor the
 reference's value has no measurable effect at all (20, 10 and 5 ms measured
-identical inside the DSP). `smartamp_aux_latency_ms` overrides only the aux
-client's request.
+identical inside the DSP). `smartamp_aux_latency_ms` and `smartamp_usb_latency_ms`
+override only the aux and USB clients' requests.
 
 The echo reference's timing is set by two buffers instead, and by one register in
 the array. `smartamp_output_headroom_frames` (1920, 40 ms) holds the amplifier's
@@ -85,6 +88,10 @@ the headroom or the period moves the reference, so re-run it rather than measuri
 from separate PipeWire recordings. The headroom is that much added
 latency on everything the amp plays, and is installed only with voice. See
 [timing validation](troubleshooting.md#audio-timing-validation).
+It is the XVF3800's need, not the Lite's, which estimates its own delay: office-amp
+runs a Lite at 0, because at 1920 a computer playing over USB ran 62 ms behind its
+own headphone DAC, enough to see on lips
+([respeaker-lite](respeaker-lite.md#the-output-headroom-and-lip-sync)).
 
 `hifiberry_board` names the fitted board — `dac2adcpro` (DAC2 ADC Pro, the DAC the AAmp60 add-on amplifier sits on) or
 `amp100` (Amp100, an amplifier with its own DAC) — and has no default: each unit sets it in its `host_vars`. It cannot

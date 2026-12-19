@@ -270,15 +270,19 @@ smartamp_aux_volume_percent: 100
 smartamp_audio_quantum: 512
 # The latency the manager's music/voice bridges and AEC reference ask
 # module-loopback for, and the cycle the aux and USB clients request. These
-# are different PipeWire APIs: module-loopback's latency_msec asks for a cycle
-# a third that size, and pw-loopback --latency asks for node.latency directly.
+# are different PipeWire APIs. module-loopback's latency_msec sets a delay
+# target and asks for a cycle a third that size. At smaller cycles the bridge
+# can buffer audio to meet the target (docs/respeaker-lite.md).
+# pw-loopback --latency asks for node.latency directly.
 # Neither sets a guaranteed end-to-end latency, and under the 512-frame
 # minimum quantum above the reference's value has no measurable effect at all
 # (20, 10 and 5 ms measured identical inside the DSP on office-amp). The echo
 # reference's real timing is set by the two buffer sizes below.
-# Aux inherits this default but can override its client request separately.
+# Aux and USB inherit this default but can override their client requests
+# separately. The graph's minimum quantum still applies to both.
 smartamp_loopback_latency_ms: 20
 smartamp_aux_latency_ms: "{{ smartamp_loopback_latency_ms }}"
+smartamp_usb_latency_ms: "{{ smartamp_loopback_latency_ms }}"
 smartamp_aec_reference_enabled: true
 # The echo canceller inside the array needs the reference it is sent to arrive
 # before the acoustic echo and to stay put once it has; with PipeWire's

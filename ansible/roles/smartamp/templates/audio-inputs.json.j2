@@ -12,7 +12,8 @@
 {% if usb_audio_gadget_enabled | bool %}
     "usb": {
       "kind": "usb_gadget",
-      "match": {{ smartamp_usb_gadget_match | to_json }}
+      "match": {{ smartamp_usb_gadget_match | to_json }},
+      "latency_ms": {{ smartamp_usb_latency_ms | int }}
     }{% if smartamp_hifiberry_caps.aux_input | bool %},{% endif %}
 
 {% endif %}
