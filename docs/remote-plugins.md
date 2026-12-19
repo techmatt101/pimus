@@ -82,6 +82,8 @@ that function so two tiles can use the same plugin independently.
 | `pressShortcut?.(options?)` | Send the keyboard shortcut configured in the profile's `shortcut` field. Set `app: 'discord'` to wait for Discord, opening it when needed. The optional `onOpening()` callback runs when the app needs time to start. App shortcuts run in Playground too. Standalone shortcuts return `false` when previewed in Playground. |
 | `readApplication?.(target)` | Read the name and PNG icon for an installed desktop app. Pass `{macos, windows}` with the corresponding bundle identifier or executable. Returns `null` when the app cannot be found. |
 | `openApplication?.(target)` | Open the installed app using the same target. This also opens the app in Playground. |
+| `profiles?.()` | List every profile as `{id, label, active}`, in tray menu order. |
+| `switchProfile?.(id)` | Replace the layout with another profile for the current run. Rejects, keeping the current layout, if that profile cannot load. |
 | `readDiscordVoice?.()` | Read Discord's microphone switch state. Returns `closed`, `unavailable`, `permission`, `muted` or `unmuted`. |
 | `toggleDiscordVoice?.(onOpening)` | Open Discord when needed and press its microphone switch. The callback runs while Discord starts. |
 
@@ -223,6 +225,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Audio](../plugins/audio/README.md) | Switch the Windows output from keys and set app volumes with three dials, through a plugin-owned helper. Includes simulated audio in Playground. Comes with Pimus Remote. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
 | [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |
+| [Profile Switch](../plugins/profile-switch/README.md) | Open the next profile on press. |
 | [Sleep](../plugins/sleep/README.md) | Put the Mac or Windows computer running Pimus Remote to sleep. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 

@@ -101,6 +101,12 @@ export interface ApplicationInfo {
     icon?: string | null
 }
 
+export interface ProfileChoice {
+    id: string
+    label: string
+    active: boolean
+}
+
 export type DiscordVoiceState = 'closed' | 'unavailable' | 'permission' | 'muted' | 'unmuted'
 
 export interface PluginContext {
@@ -129,6 +135,10 @@ export interface PluginContext {
     pressShortcut?(options?: ShortcutOptions): Promise<boolean>
     readApplication?(target: ApplicationTarget): Promise<ApplicationInfo | null>
     openApplication?(target: ApplicationTarget): Promise<void>
+    /** Every profile, in tray menu order. */
+    profiles?(): readonly ProfileChoice[]
+    /** Replace the layout with another profile's. Disposes this plugin once the new one has loaded. */
+    switchProfile?(id: string): Promise<void>
     readDiscordVoice?(): Promise<DiscordVoiceState>
     toggleDiscordVoice?(onOpening: () => void): Promise<void>
 }

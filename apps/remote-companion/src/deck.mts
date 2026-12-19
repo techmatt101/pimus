@@ -84,6 +84,8 @@ interface DeckOptions {
     pressShortcut?: (shortcut: string, options?: ShortcutOptions) => Promise<boolean>
     readApplication?: PluginContext['readApplication']
     openApplication?: PluginContext['openApplication']
+    profiles?: PluginContext['profiles']
+    switchProfile?: PluginContext['switchProfile']
     readDiscordVoice?: PluginContext['readDiscordVoice']
     toggleDiscordVoice?: PluginContext['toggleDiscordVoice']
     isPlayground?: () => boolean
@@ -256,7 +258,7 @@ export class Deck {
         if (!plugin) return
 
         const activate = await load(plugin)
-        const {pressShortcut, readApplication, openApplication, readDiscordVoice, toggleDiscordVoice, runTool, pluginSettings} = this.options
+        const {pressShortcut, readApplication, openApplication, profiles, switchProfile, readDiscordVoice, toggleDiscordVoice, runTool, pluginSettings} = this.options
         const instance = activate({
             options: options ?? {},
             slot,
@@ -288,6 +290,8 @@ export class Deck {
                 : undefined,
             readApplication: readApplication && ((target) => this.#disposed ? Promise.resolve(null) : readApplication(target)),
             openApplication: openApplication && ((target) => this.#disposed ? Promise.resolve() : openApplication(target)),
+            profiles,
+            switchProfile: switchProfile && ((id) => this.#disposed ? Promise.resolve() : switchProfile(id)),
             readDiscordVoice: readDiscordVoice && (() => this.#disposed ? Promise.resolve('closed') : readDiscordVoice()),
             toggleDiscordVoice: toggleDiscordVoice &&
                 ((onOpening) => this.#disposed ? Promise.resolve() : toggleDiscordVoice(onOpening)),

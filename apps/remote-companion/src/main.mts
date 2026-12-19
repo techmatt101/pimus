@@ -177,6 +177,8 @@ async function reload(requested?: string): Promise<void> {
         readData: (plugin) => invoke<unknown[]>('read_plugin_data', {plugin}),
         readApplication: (target) => invoke('read_application', {target}),
         openApplication: (target) => invoke('open_application', {target}),
+        profiles: () => choices.map((choice) => ({...choice, active: choice.id === id})),
+        switchProfile,
         readDiscordVoice: () => invoke('discord_voice_state'),
         toggleDiscordVoice(onOpening) {
             const opening = new Channel<null>()
@@ -243,7 +245,13 @@ async function reload(requested?: string): Promise<void> {
 }
 
 function queueReload(profile?: string): void {
-    reloads = reloads.then(() => reload(profile)).catch(showError)
+    void switchProfile(profile).catch(showError)
+}
+
+function switchProfile(profile?: string): Promise<void> {
+    const switching = reloads.then(() => reload(profile))
+    reloads = switching.catch(() => {})
+    return switching
 }
 
 const events = new Channel<string>()
