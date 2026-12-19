@@ -39,14 +39,21 @@ test('Hue Sync lights the tile while syncing and toggles it with a press', async
     assert.deepEqual(requests, ['state', 'start', 'stop'])
 })
 
-test('Hue Sync opens the app when it is closed or its remote control is off', async (t) => {
+test('Hue Sync boots the app when it is closed or its remote control is off', async (t) => {
     for (const app of ['closed', 'remote-off']) {
-        const opened = []
-        const {instance, face} = start(async () => ({app}), {async openApplication(target) { opened.push(target) }})
-        t.after(() => instance.dispose())
-        await setImmediate()
-        assert.equal(face.color, OFF)
-        await instance.press()
-        assert.deepEqual(opened, [{windows: 'HueSync.exe'}])
+        for (const found of [true, false]) {
+            const requests = []
+            const fallback = []
+            const {instance, face} = start(async ({type}) => {
+                requests.push(type)
+                return type === 'open' ? {opened: found} : {app}
+            }, {async openApplication(target) { fallback.push(target) }})
+            t.after(() => instance.dispose())
+            await setImmediate()
+            assert.equal(face.color, OFF)
+            await instance.press()
+            assert.deepEqual(requests, ['state', 'open'])
+            assert.deepEqual(fallback, found ? [] : [{windows: 'HueSync.exe'}])
+        }
     }
 })

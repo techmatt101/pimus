@@ -17,6 +17,10 @@ const COMMAND_TIMEOUT: Duration = Duration::from_millis(2500);
 fn main() -> Result<(), Box<dyn Error>> {
     let request: Value = serde_json::from_reader(io::stdin().lock())?;
     let command = match request.get("type").and_then(Value::as_str) {
+        Some("open") => {
+            serde_json::to_writer(io::stdout().lock(), &json!({"opened": open_app()}))?;
+            return Ok(());
+        }
         Some("state") => None,
         Some("start") => Some("start_sync"),
         Some("stop") => Some("stop_sync"),
@@ -73,6 +77,39 @@ fn next_state(socket: &mut Socket, deadline: Instant) -> Result<Option<Value>, B
 
 fn syncing(state: &Value) -> bool {
     state.get("state").and_then(Value::as_str) == Some("syncing")
+}
+
+/// Hue Sync registers no App Paths entry and is not on PATH, so it is found where its installer puts it.
+#[cfg(windows)]
+fn open_app() -> bool {
+    use std::process::{Command, Stdio};
+    ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|dir| PathBuf::from(dir).join("Hue Sync").join("HueSync.exe"))
+        .find(|path| path.is_file())
+        .is_some_and(|path| {
+            Command::new(&path)
+                .current_dir(path.parent().unwrap_or(&path))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .is_ok()
+        })
+}
+
+#[cfg(target_os = "macos")]
+fn open_app() -> bool {
+    std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Hue Sync"])
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn open_app() -> bool {
+    false
 }
 
 /// What Hue Sync's own settings say about its remote-control server.

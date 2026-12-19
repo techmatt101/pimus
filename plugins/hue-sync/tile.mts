@@ -53,11 +53,19 @@ export default definePlugin(({setFace, runTool, every, onPress, openApplication}
 
     void refresh()
     every(POLL_MS, () => void refresh())
+    async function openHueSync(): Promise<void> {
+        const answer = await runTool?.({type: 'open'}).catch(() => null)
+        const opened = typeof answer === 'object' && answer !== null && (answer as Record<string, unknown>).opened === true
+        if (!opened) await openApplication?.(APP).catch(() => {})
+    }
+
     onPress(async () => {
         if (busy) return
         if (reading && reading.app !== 'open') {
             // Brings Hue Sync up so it can be started, or its Remote control switch turned on.
-            await openApplication?.(APP).catch(() => {})
+            busy = true
+            await openHueSync()
+            busy = false
             return
         }
         if (reading?.app !== 'open' || reading.state === 'bridge_disconnected') return
