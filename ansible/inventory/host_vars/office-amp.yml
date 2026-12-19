@@ -89,6 +89,7 @@ smartamp_wifi_off_at_boot: true
 # 5V rail as the GPIO header, with no PMIC to arbitrate the two supplies - so
 # the cable to the desk computer is a data-only one.
 usb_audio_gadget_enabled: true
+smartamp_usb_enabled: true
 usb_audio_product: "Office Amp USB"
 # The deployed 5 ms request measured the same as 20 ms with the 512-frame
 # floor. The output headroom above is what improved lip sync.

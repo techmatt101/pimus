@@ -26,10 +26,11 @@ source as `{trim, enabled?, available}`, where `available` means at least one
 stream carrying that name is on the bus, and `enabled` is present only for the
 switchable sources (aux, USB). See [architecture](architecture.md#audio-ownership).
 
-Every stream the inputs app makes is born at volume zero. The manager snaps a
-newly seen stream to its source's trim (or holds it at zero while the source
-is off), so an input never plays a syllable at full level before its gain
-lands. A toggle is a fade on the manager's side; the stream itself is untouched.
+Every stream the inputs app makes starts at volume zero. A new playback stream
+prompts an immediate manager pass, skipping the usual 300 ms wait for graph
+changes to settle. The manager leaves a disabled input silent or fades it up
+to its trim over 50 ms in four steps. Manual toggles still take 200 ms.
+These timings apply when a stream opens. Continuous playback has no such wait.
 
 ## Configuration
 

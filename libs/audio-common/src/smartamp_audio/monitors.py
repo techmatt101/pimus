@@ -141,6 +141,7 @@ def graph_events(
     on_restart: Callable[[], None],
     *,
     stream_changes: bool = True,
+    on_new_stream: Callable[[], None] | None = None,
 ) -> LineMonitor:
     """The subscribe feed, filtered to what can move the reconciled graph.
     A daemon that holds no stream level passes `stream_changes=False` and
@@ -153,6 +154,9 @@ def graph_events(
         if not is_relevant_event(text):
             return
         if not stream_changes and is_stream_change(text):
+            return
+        if on_new_stream is not None and text.startswith("Event 'new' on sink-input "):
+            on_new_stream()
             return
         schedule_reconcile()
 

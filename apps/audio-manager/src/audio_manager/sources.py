@@ -30,6 +30,8 @@ SOURCE_PROPERTY = "smartamp.source"
 # Control-rate fade duration for a toggle; this is not a sample-level
 # de-clicking ramp.
 TOGGLE_FADE_MS = 200
+# Keep four gain steps on first audio, but finish before a short sound is over.
+START_FADE_MS = 50
 
 
 class SourceMixer:
@@ -168,13 +170,14 @@ class SourceMixer:
         # from a level that was never reached.
         previous = self._applied.pop(index, None)
         born_silent = previous is None and graph.volume_is(stream, 0)
-        fading = (fade and previous is not None) or born_silent
+        duration = TOGGLE_FADE_MS if fade and previous is not None else 0
         # A fade starts from the level last written, or from the silence the
         # loopback was born at; a snap ignores where it starts.
         start = 0 if previous is None else previous
         self._fades.set(
-            index, start, level, TOGGLE_FADE_MS if fading else 0,
+            index, start, level, START_FADE_MS if born_silent else duration,
             lambda applied: self._record_gain(index, applied),
+            steps=4,
         )
         LOG.info("Holding stream %s at %s%%", index, level)
         return index

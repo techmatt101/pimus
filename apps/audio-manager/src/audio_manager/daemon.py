@@ -97,7 +97,10 @@ class AudioManager:
             socket_path, self.selector, self.commands, self._reconcile_and_broadcast
         )
         self.graph_events = monitors.graph_events(
-            self.selector, self.schedule_reconcile, self._subscribe_restarted
+            self.selector, self.schedule_reconcile, self._subscribe_restarted,
+            # A new input is already playing at zero. Batching its arrival
+            # with graph changes can silence an entire notification.
+            on_new_stream=lambda: self.schedule_reconcile(0.0),
         )
 
         self.schedule = ReconcileSchedule(config.resync_seconds)

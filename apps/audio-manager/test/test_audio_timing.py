@@ -100,6 +100,46 @@ class AudioTimingTests(ManagerTestCase):
             write.assert_not_called()
             self.assertIsNone(manager.music_bus.stream_index)
 
+    def test_new_playback_advances_a_pending_graph_pass(self) -> None:
+        manager = self.make_manager({})
+        with mock.patch("audio_manager.daemon.time.monotonic", return_value=100.0):
+            manager.graph_events._on_line(b"Event 'new' on source #7")
+            self.assertEqual(manager.schedule.booked, 100.3)
+            manager.graph_events._on_line(b"Event 'new' on sink-input #61")
+            manager.graph_events._on_line(b"Event 'change' on sink-input #61")
+            self.assertEqual(manager.schedule.booked, 100.0)
+
+    def test_usb_starts_quickly_at_its_trim_but_manual_toggles_still_fade(self) -> None:
+        manager = self.make_manager({"sources": {"usb": {"enabled": True, "volume_percent": 80}}})
+        bus: graph.Node = {"name": "music", "index": 2}
+        stream: graph.Node = {
+            "index": 61, "sink": 2, "properties": {"smartamp.source": "usb"},
+            "volume": {"mono": {"value_percent": "0%"}},
+        }
+        with self._patched_graph({"sink-inputs": [stream]}, fake_run), mock.patch.object(
+            manager.fades, "_clock", return_value=0.0
+        ) as clock, mock.patch.object(pactl, "set_sink_input_volume") as write:
+            manager.mixer.reconcile(bus)
+            write.assert_not_called()
+            self.assertEqual(manager.fades.deadline(), 0.0125)
+            clock.return_value = 0.0125
+            manager.fades.tick()
+            write.assert_called_once_with(61, 20)
+            clock.return_value = 0.05
+            manager.fades.tick()
+            write.assert_called_with(61, 80)
+            self.assertIsNone(manager.fades.deadline())
+
+            stream["volume"] = {"mono": {"value_percent": "80%"}}
+            manager.mixer.set_enabled("usb", False)
+            manager.mixer.apply("usb", bus)
+            clock.return_value = 0.15
+            manager.fades.tick()
+            write.assert_called_with(61, 40)
+            clock.return_value = 0.25
+            manager.fades.tick()
+            write.assert_called_with(61, 0)
+
     def test_a_source_fade_survives_reconciliation_and_is_cancelled_on_removal(self) -> None:
         manager = self.make_manager({"sources": {"aux": {"enabled": True}}})
         bus: graph.Node = {"name": "music", "index": 2}
@@ -118,7 +158,7 @@ class AudioTimingTests(ManagerTestCase):
         ) as clock, mock.patch.object(pactl, "set_sink_input_volume", side_effect=apply) as write:
             manager.mixer.reconcile(bus)
             write.assert_not_called()
-            clock.return_value = 0.1
+            clock.return_value = 0.025
             manager.fades.tick()
             write.assert_called_once_with(61, 50)
             deadline = manager.fades.deadline()

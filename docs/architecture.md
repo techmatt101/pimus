@@ -114,7 +114,7 @@ The manager is a mixer, and its channels are the `sources` in `audio.json`: a li
 for the switchable ones, an on/off. A stream on the music bus belongs to the source its `smartamp.source` property
 names; a stream with no tag belongs to `default_source`, which inventory names `sendspin` — Sendspin's own ALSA-pulse
 stream, and anything that plays to the default sink. The manager holds every stream of a source at that source's trim
-(or at silence, faded, while the source is off), snaps a newly seen stream straight to it, and never asks how the
+(or at silence while the source is off), fades in a new stream that starts at zero, and never asks how the
 stream got there. Only the sources a unit has are listed, so the deck greys a route key for one it cannot have.
 
 Everything the manager says about the graph is one document, written to `smartamp-audio-status.json` and sent over
