@@ -220,10 +220,10 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [Steam](../plugins/steam/README.md) | Show and launch up to six recently played Steam games through a plugin-owned helper. Comes with Pimus Remote. |
 | [Discord](../plugins/discord/README.md) | Show Discord's current microphone state and toggle it on press. Comes with Pimus Remote. |
 | [Hue Sync](../plugins/hue-sync/README.md) | Show whether the Hue Sync desktop app is syncing your lights, and start or stop it on press. Comes with Pimus Remote. |
+| [Audio](../plugins/audio/README.md) | Switch the Windows output from keys and set app volumes with three dials, through a plugin-owned helper. Includes simulated audio in Playground. Comes with Pimus Remote. |
 | [App Shortcut](../plugins/app-shortcut/README.md) | Show an installed app's icon and name and open it on press. |
 | [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |
 | [Sleep](../plugins/sleep/README.md) | Put the Mac or Windows computer running Pimus Remote to sleep. |
-| [Volume Mixer](../plugins/volume-mixer/README.md) | Use three dials to control Windows app volume through a plugin-owned helper. Includes a simulated mixer in Playground. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 
 The JSON example expects a response such as `{"status":"Passed"}`. It shows

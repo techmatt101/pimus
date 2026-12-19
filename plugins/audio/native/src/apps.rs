@@ -12,13 +12,10 @@ use windows::{
         Media::Audio::{
             eRender, AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl,
             IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
-            ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+            ISimpleAudioVolume, DEVICE_STATE_ACTIVE,
         },
         System::{
-            Com::{
-                CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
-                CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
-            },
+            Com::{CoTaskMemFree, CLSCTX_INPROC_SERVER},
             Threading::{
                 OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
                 PROCESS_QUERY_LIMITED_INFORMATION,
@@ -26,17 +23,6 @@ use windows::{
         },
     },
 };
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub enum Request {
-    List,
-    Change {
-        id: String,
-        #[serde(flatten)]
-        adjustment: Adjustment,
-    },
-}
 
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -51,7 +37,7 @@ pub enum Adjustment {
 }
 
 #[derive(Serialize)]
-struct App {
+pub struct App {
     id: String,
     name: String,
     volume: u8,
@@ -65,57 +51,40 @@ struct Session {
     mixer: ISimpleAudioVolume,
 }
 
-struct Com;
-
-impl Com {
-    fn initialize() -> windows::core::Result<Self> {
-        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
-        Ok(Self)
-    }
+pub fn list(enumerator: &IMMDeviceEnumerator) -> windows::core::Result<Vec<App>> {
+    let mut states: Vec<_> = unsafe { audio_apps(enumerator)? }
+        .into_iter()
+        .filter_map(|(id, sessions)| unsafe { summarize(id, &sessions) })
+        .collect();
+    states.sort_by_key(|app| (!app.active, app.name.to_lowercase()));
+    Ok(states)
 }
 
-impl Drop for Com {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() };
+/// Returns None when the app no longer has an audio session.
+pub fn change(
+    enumerator: &IMMDeviceEnumerator,
+    id: String,
+    adjustment: &Adjustment,
+) -> Result<Option<App>, Box<dyn std::error::Error>> {
+    let Some(sessions) = unsafe { audio_apps(enumerator)? }.remove(&id) else {
+        return Ok(None);
+    };
+    let Some(state) = (unsafe { summarize(id, &sessions) }) else {
+        return Ok(None);
+    };
+    let mut updated = false;
+    for session in &sessions {
+        updated |= unsafe { apply(&session.mixer, adjustment, !state.muted) }.is_ok();
     }
+    if !updated {
+        return Err("Could not change the application's audio sessions.".into());
+    }
+    Ok(unsafe { summarize(state.id, &sessions) })
 }
 
-pub fn handle(request: Request) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-    let _com = Com::initialize()?;
-    let mut apps = unsafe { audio_apps()? };
-    match request {
-        Request::List => {
-            let mut states: Vec<_> = apps
-                .into_iter()
-                .filter_map(|(id, sessions)| unsafe { summarize(id, &sessions) })
-                .collect();
-            states.sort_by_key(|app| (!app.active, app.name.to_lowercase()));
-            Ok(serde_json::to_value(states)?)
-        }
-        Request::Change { id, adjustment } => {
-            let Some(sessions) = apps.remove(&id) else {
-                return Ok(serde_json::Value::Null);
-            };
-            let Some(state) = (unsafe { summarize(id, &sessions) }) else {
-                return Ok(serde_json::Value::Null);
-            };
-            let mut updated = false;
-            for session in &sessions {
-                updated |= unsafe { apply(&session.mixer, &adjustment, !state.muted) }.is_ok();
-            }
-            if !updated {
-                return Err("Could not change the application's audio sessions.".into());
-            }
-            Ok(serde_json::to_value(unsafe {
-                summarize(state.id, &sessions)
-            })?)
-        }
-    }
-}
-
-unsafe fn audio_apps() -> windows::core::Result<BTreeMap<String, Vec<Session>>> {
-    let enumerator: IMMDeviceEnumerator =
-        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
+unsafe fn audio_apps(
+    enumerator: &IMMDeviceEnumerator,
+) -> windows::core::Result<BTreeMap<String, Vec<Session>>> {
     let devices = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
     let mut apps = BTreeMap::<String, Vec<Session>>::new();
     let mut images = HashMap::new();

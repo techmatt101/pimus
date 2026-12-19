@@ -48,8 +48,8 @@ or `Cmd`/`Win`).
 
 For a tile that opens an installed app and shows its icon and name, use
 [App Shortcut](../../plugins/app-shortcut/README.md). The Gaming example uses it for Chrome.
-Add [Volume Mixer](../../plugins/volume-mixer/README.md) to control the volume
-of Windows apps or try the simulated mixer in Playground.
+Add [Audio](../../plugins/audio/README.md) to switch the Windows output and
+control app volumes, or try the simulated version in Playground.
 Add [Sleep](../../plugins/sleep/README.md) to put the computer running the
 companion to sleep from a key.
 

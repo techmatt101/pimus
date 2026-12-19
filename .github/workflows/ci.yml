@@ -111,16 +111,16 @@ jobs:
             plugins/dist/sleep.js
             plugins/dist/sleep-tool*
           if-no-files-found: error
-      - name: Build the Windows Volume Mixer plugin
+      - name: Build the Windows Audio plugin
         if: runner.os == 'Windows'
-        run: pnpm --filter pimus-plugins build:volume-mixer-tool
+        run: pnpm --filter pimus-plugins build:audio-tool
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
-          name: pimus-volume-mixer-windows-x64
+          name: pimus-audio-windows-x64
           path: |
-            plugins/dist/volume-mixer.js
-            plugins/dist/volume-mixer-tool.exe
+            plugins/dist/audio.js
+            plugins/dist/audio-tool.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:

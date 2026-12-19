@@ -3,11 +3,11 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
 import appShortcut from '../../../plugins/app-shortcut/tile.js'
+import audio from '../../../plugins/audio/tile.mts'
 import discord from '../../../plugins/discord/tile.mts'
 import hueSync from '../../../plugins/hue-sync/tile.mts'
 import octocleCi from '../../../plugins/octocle-ci/tile.mts'
 import octocleProblems from '../../../plugins/octocle-problems/tile.mts'
-import volumeMixer from '../../../plugins/volume-mixer/tile.mts'
 import steam from '../../../plugins/steam/tile.mts'
 import cycle from '../examples/plugins/cycle.js'
 import {configuration, Deck, TileFrames, tileFrame} from '../src/deck.mts'
@@ -15,7 +15,7 @@ import {migrateLegacy, profileChoices, selectProfile, settings} from '../src/pro
 
 const work = readFileSync('examples/profiles/work.yml', 'utf8')
 const gaming = readFileSync('examples/profiles/gaming.yml', 'utf8')
-const plugins = {cycle, discord, steam, 'app-shortcut': appShortcut, 'hue-sync': hueSync}
+const plugins = {audio, cycle, discord, steam, 'app-shortcut': appShortcut, 'hue-sync': hueSync}
 
 test('separate profiles load and malformed tiles are rejected', () => {
     assert.equal(configuration('work', work).tiles[0]?.label, 'Your CI')
@@ -64,6 +64,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
         async toggleDiscordVoice() { muted = !muted },
         async runTool(plugin, input) {
             if (plugin === 'hue-sync') return {app: 'open', state: 'bridge_connected'}
+            if (plugin === 'audio') return {outputs: [], apps: []}
             assert.equal(plugin, 'steam')
             return (input as {type: string}).type === 'games'
                 ? {installed: true, games: [{id: '1145360', name: 'Hades', lastPlayed: 1000}]}
@@ -83,6 +84,7 @@ test('plugins publish faces, handle presses and open subpages', async () => {
     assert.equal(deck.face(2)?.label, 'Steam')
     assert.equal(deck.face(3)?.label, 'Unmuted')
     assert.equal(deck.face(4)?.label, 'Hue Sync')
+    assert.equal(deck.face(5)?.label, 'Audio')
     deck.press(3)
     await new Promise((resolve) => setTimeout(resolve))
     assert.equal(deck.face(3)?.label, 'Muted')
@@ -283,12 +285,12 @@ test('tile frames are encoded once per distinct face, except while a spinner tur
     assert.equal(encoded, 5)
 })
 
-test('Playground mixer routes three app dials, cycles banks and preserves levels', async (t) => {
+test('Playground audio switches outputs, routes three app dials, cycles banks and preserves levels', async (t) => {
     const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
     let dialUpdates = 0
     const deck = await Deck.create(
-        {tiles: [null, {label: 'Volume Mixer', plugin: 'volume-mixer'}]},
-        async () => volumeMixer,
+        {tiles: [null, {label: 'Audio', plugin: 'audio'}]},
+        async () => audio,
         {
             isPlayground: () => true,
             runTool: () => { throw new Error('Playground must not call the native helper') },
@@ -299,9 +301,17 @@ test('Playground mixer routes three app dials, cycles banks and preserves levels
         },
     )
     t.after(() => deck.dispose())
+    await settle()
     deck.press(1)
     await settle()
+    assert.deepEqual([0, 1, 2, 3, 6].map((index) => deck.face(index)?.label), ['Amp', 'Headphones', 'Monitor', undefined, 'More apps'])
     assert.deepEqual([0, 1, 2].map((index) => deck.dial(index)?.label), ['Hades II', 'Discord', 'Spotify'])
+
+    const lit = deck.face(0)?.color
+    deck.press(1)
+    await settle()
+    assert.equal(deck.face(1)?.color, lit)
+    assert.notEqual(deck.face(0)?.color, lit)
 
     deck.dialInput(0, -5)
     deck.dialInput(1, 'press')
@@ -310,14 +320,14 @@ test('Playground mixer routes three app dials, cycles banks and preserves levels
     assert.equal(deck.dial(1)?.detail, 'MUTED')
     assert.equal(dialUpdates, 2)
 
-    deck.press(1)
+    deck.press(6)
     await settle()
     assert.deepEqual([0, 1, 2].map((index) => deck.dial(index)?.label), ['Chrome', 'Steam', 'OBS Studio'])
-    deck.press(1)
+    deck.press(6)
     await settle()
     assert.equal(deck.dial(0)?.label, 'VLC')
     assert.equal(deck.dial(1), null)
-    deck.press(1)
+    deck.press(6)
     await settle()
     assert.equal(deck.dial(0)?.detail, '65%')
     deck.back()
@@ -325,12 +335,12 @@ test('Playground mixer routes three app dials, cycles banks and preserves levels
     assert.equal(deck.nested, false)
 })
 
-test('an audio app scan that finishes after Back cannot reopen the mixer', async (t) => {
+test('an audio app scan that finishes after Back cannot reopen the page', async (t) => {
     let finishScan: (result: unknown) => void = () => {}
-    const deck = await Deck.create({tiles: [{label: 'Mixer', plugin: 'volume-mixer'}]}, async () => volumeMixer, {
+    const deck = await Deck.create({tiles: [{label: 'Audio', plugin: 'audio'}]}, async () => audio, {
         runTool: (plugin, input) => {
-            assert.equal(plugin, 'volume-mixer')
-            assert.deepEqual(input, {type: 'list'})
+            assert.equal(plugin, 'audio')
+            assert.deepEqual(input, {type: 'read'})
             return new Promise((resolve) => { finishScan = resolve })
         },
         update() {},
@@ -342,7 +352,7 @@ test('an audio app scan that finishes after Back cannot reopen the mixer', async
     await new Promise<void>((resolve) => setImmediate(resolve))
     assert.equal(deck.nested, true)
     deck.back()
-    finishScan([{id: 'game', name: 'Game', volume: 80, muted: false, active: true}])
+    finishScan({outputs: [], apps: [{id: 'game', name: 'Game', volume: 80, muted: false, active: true}]})
     await new Promise<void>((resolve) => setImmediate(resolve))
     assert.equal(deck.nested, false)
     assert.equal(deck.dial(0), null)

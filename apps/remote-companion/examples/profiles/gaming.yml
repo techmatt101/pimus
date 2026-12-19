@@ -20,3 +20,9 @@ tiles:
     label: Discord
   - plugin: hue-sync
     label: Hue Sync
+  - plugin: audio
+    label: Audio
+    options:
+      outputs:
+        - match: Steam Streaming
+          hide: true
