@@ -579,7 +579,7 @@ smartamp_sleep_usb_power_off: false
 # This connection exists for the deck, so a unit with no deck empties it in
 # host_vars rather than carrying a token for a client nothing reads. Assist is
 # unaffected either way: the voice satellite makes its own connection.
-home_assistant_url: "https://home.techmatt101.xyz"
+home_assistant_url: "http://homeassistant.local"
 
 # The Home Assistant entities every deck in the house shares. Each field is
 # optional, and leaving one out turns off what it drives:
