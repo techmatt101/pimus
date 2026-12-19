@@ -220,6 +220,11 @@ class LoopbackTests(unittest.TestCase):
         self.assertEqual(delays, [settle, settle * 2, settle * 4, settle * 8])
         self.assertEqual(self.spawn.call_count, 4)
 
+        # Beyond 1,024 failures, converting 2**failures to a float overflowed.
+        for _ in range(1024):
+            self.loopback.reconcile(self.source, self.sink)
+        self.assertEqual(self.loopback.retry_seconds, 5.0)
+
         # Reaching the graph says the fault did not repeat, so the next one
         # starts its own count rather than inheriting this one's patience.
         self.child.poll.return_value = None

@@ -40,12 +40,7 @@ class Loopback:
         self._generation = 0
         self._node_name = ""
         self._published = False
-        self._failures = 0
-
-    @property
-    def retry_seconds(self) -> float:
-        """How long to wait before looking again while not ready."""
-        return min(MAX_RETRY_SECONDS, SETTLE_SECONDS * 2**self._failures)
+        self.retry_seconds = SETTLE_SECONDS
 
     def stop(self) -> None:
         self.ready = False
@@ -70,13 +65,11 @@ class Loopback:
         moved = self._binding != binding
         died = self._process is not None and self._process.poll() is not None
         if moved or died or self._process is None:
-            # A generation that never reached the graph failed; count it so the
-            # retry widens. A new target starts the count again, because what
-            # went wrong for the old one says nothing about this one.
-            if died and not self._published:
-                self._failures += 1
+            # Double the bounded delay only for failures on the same target.
             if moved:
-                self._failures = 0
+                self.retry_seconds = SETTLE_SECONDS
+            elif died and not self._published:
+                self.retry_seconds = min(MAX_RETRY_SECONDS, self.retry_seconds * 2)
             self.stop()
             self._spawn(source, sink)
             self._binding = binding
@@ -89,10 +82,8 @@ class Loopback:
         )
         if stream is None:
             return
-        # The stream reached the graph, so whatever went wrong before did not
-        # repeat: the next fault starts its own count.
         self._published = True
-        self._failures = 0
+        self.retry_seconds = SETTLE_SECONDS
         self.ready = True
 
     def _spawn(self, source: Node, sink: Node) -> None:
