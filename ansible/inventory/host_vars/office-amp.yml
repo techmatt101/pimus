@@ -77,7 +77,7 @@ voice_assistant_name: "Office Amp Voice"
 voice_assistant_mac_address: "98:fe:54:1c:ed:3d"
 
 # The office's startup levels for music and voice.
-smartamp_startup_volume_percent: 40
+smartamp_startup_volume_percent: 30
 smartamp_voice_startup_volume_percent: 40
 
 # Use the wired connection at boot; SYSTEM can still turn on the Wi-Fi radio.
