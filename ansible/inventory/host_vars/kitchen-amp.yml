@@ -28,7 +28,7 @@ voice_assistant_name: "Kitchen Amp Voice"
 # the voice level that is right for breakfast. The quiet and loud levels are
 # still the shared starting guesses; this kitchen's own pair goes here once
 # its Room noise history in Home Assistant has seen both.
-smartamp_voice_noise_boost_enabled: true
+smartamp_voice_noise_boost_enabled: false
 
 # 512MB is the tightest this stack runs in, so let zram advertise the whole of
 # it rather than half. The pool costs RAM only as it fills, and at the 2.5-3x
