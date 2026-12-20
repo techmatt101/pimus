@@ -148,7 +148,11 @@
           - remove
         removes: "{{ smartamp_app_dir }}/uac2-names/build.py"
       register: smartamp_uac2_names_removed
-      changed_when: (smartamp_uac2_names_removed.stdout | from_json).changed
+      # On a Pi that never had the gadget, "removes" skips the command and stdout
+      # is Ansible's own "skipped, since ..." rather than the script's JSON.
+      changed_when: >-
+        smartamp_uac2_names_removed.stdout is match('{')
+        and (smartamp_uac2_names_removed.stdout | from_json).changed
       when: not (usb_audio_gadget_enabled | bool)
 
     # Without this, dwc2/libcomposite would still load at every boot and a stale
