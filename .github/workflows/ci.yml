@@ -111,6 +111,17 @@ jobs:
             plugins/dist/sleep.js
             plugins/dist/sleep-tool*
           if-no-files-found: error
+      - name: Build the Vorssaint Keep Awake plugin helper
+        if: runner.os == 'macOS'
+        run: pnpm --filter pimus-plugins build:vorssaint-keep-awake-tool
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: pimus-vorssaint-keep-awake-${{ matrix.platform }}
+          path: |
+            plugins/dist/vorssaint-keep-awake.js
+            plugins/dist/vorssaint-keep-awake-tool
+          if-no-files-found: error
       - name: Build the Windows Audio plugin
         if: runner.os == 'Windows'
         run: pnpm --filter pimus-plugins build:audio-tool

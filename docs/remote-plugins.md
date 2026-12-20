@@ -227,6 +227,7 @@ examples with `pimus-plugin` and copy the generated files to your plugins folder
 | [AI Agents](../plugins/ai-agents/README.md) | Show a colored block for each active or recent session and open a grid of Claude and Codex session details. |
 | [Profile Switch](../plugins/profile-switch/README.md) | Open the next profile on press. |
 | [Sleep](../plugins/sleep/README.md) | Put the Mac or Windows computer running Pimus Remote to sleep. |
+| [Vorssaint Keep Awake](../plugins/vorssaint-keep-awake/README.md) | Show the time left on a Vorssaint Keep Awake session and toggle it with Vorssaint's shortcut. A helper reads the session on the Mac. |
 | [JSON status](../apps/remote-companion/examples/plugins/json-status.mts) | Poll an HTTPS endpoint, display a status and open a dashboard on press. Supply your own endpoint to try it. |
 
 The JSON example expects a response such as `{"status":"Passed"}`. It shows

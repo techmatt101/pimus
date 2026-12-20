@@ -3,7 +3,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "pnpm run build:agents && pnpm run build:app-shortcut && pnpm run build:audio && pnpm run build:discord && pnpm run build:hue-sync && pnpm run build:octocle-ci && pnpm run build:octocle-problems && pnpm run build:profile-switch && pnpm run build:slack && pnpm run build:sleep && pnpm run build:steam",
+        "build": "pnpm run build:agents && pnpm run build:app-shortcut && pnpm run build:audio && pnpm run build:discord && pnpm run build:hue-sync && pnpm run build:octocle-ci && pnpm run build:octocle-problems && pnpm run build:profile-switch && pnpm run build:slack && pnpm run build:sleep && pnpm run build:steam && pnpm run build:vorssaint-keep-awake",
         "build:companion-tools": "node audio/build-tool.mjs dist/companion-tools && node hue-sync/build-tool.mjs dist/companion-tools && node steam/build-tool.mjs dist/companion-tools",
         "build:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js",
         "build:app-shortcut": "pimus-plugin build app-shortcut/tile.js --out dist/app-shortcut.js",
@@ -20,6 +20,8 @@
         "build:sleep-tool": "node sleep/build-tool.mjs",
         "build:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js",
         "build:steam-tool": "node steam/build-tool.mjs",
+        "build:vorssaint-keep-awake": "pimus-plugin build vorssaint-keep-awake/tile.mts --out dist/vorssaint-keep-awake.js",
+        "build:vorssaint-keep-awake-tool": "node vorssaint-keep-awake/build-tool.mjs",
         "dev": "pnpm run --parallel \"/^watch:/\"",
         "watch:agents": "pimus-plugin build ai-agents/tile.mts --out dist/ai-agents.js --watch",
         "watch:app-shortcut": "pimus-plugin build app-shortcut/tile.js --out dist/app-shortcut.js --watch",
@@ -32,7 +34,8 @@
         "watch:slack": "pimus-plugin build slack/tile.mts --out dist/slack.js --watch",
         "watch:sleep": "pimus-plugin build sleep/tile.mts --out dist/sleep.js --watch",
         "watch:steam": "pimus-plugin build steam/tile.mts --out dist/steam.js --watch",
-        "test": "pnpm run build && node --test ai-agents/*.test.mjs app-shortcut/*.test.mjs audio/*.test.mjs discord/*.test.mjs hue-sync/*.test.mjs octocle/*.test.mjs profile-switch/*.test.mjs slack/*.test.mjs sleep/*.test.mjs steam/*.test.mjs"
+        "watch:vorssaint-keep-awake": "pimus-plugin build vorssaint-keep-awake/tile.mts --out dist/vorssaint-keep-awake.js --watch",
+        "test": "pnpm run build && node --test ai-agents/*.test.mjs app-shortcut/*.test.mjs audio/*.test.mjs discord/*.test.mjs hue-sync/*.test.mjs octocle/*.test.mjs profile-switch/*.test.mjs slack/*.test.mjs sleep/*.test.mjs steam/*.test.mjs vorssaint-keep-awake/*.test.mjs"
     },
     "devDependencies": {
         "@napi-rs/canvas": "1.2.1",

@@ -53,7 +53,8 @@ control app volumes, or try the simulated version in Playground.
 Add [Profile Switch](../../plugins/profile-switch/README.md) to change profiles
 from a key.
 Add [Sleep](../../plugins/sleep/README.md) to put the computer running the
-companion to sleep from a key.
+companion to sleep from a key, or [Vorssaint Keep Awake](../../plugins/vorssaint-keep-awake/README.md)
+to keep a Mac awake through Vorssaint.
 
 On first launch, the app creates settings and the example profiles. It imports
 layouts and the selected startup profile from an existing `config.yml` and
