@@ -1,63 +1,67 @@
 # ReSpeaker XVF3800 tabletop puck
 
-![White face with an oak-effect base and a flush light ring](images/oak.png)
+![White face with a curved frosted light ring and oak-effect base](images/oak.png)
 
-**110 mm across × 19.6 mm high before feet.** This fits the bare Seeed XVF3800 USB four-microphone board without a XIAO or speaker. The ring faces up. Four hidden clips hold the lid on, and the diffuser lifts out when the lid comes off.
+**110 × 16.6 mm before feet.** This screwless case fits the 100 mm Seeed XVF3800 USB microphone array without XIAO or speaker. A 4 mm flat light ring curves down the 2.4 mm rise to the microphone shoulder. The diffuser holds the centre in place.
 
-[Open the Bambu Studio plate](models/respeaker-xvf3800.3mf) · [STEP assembly](models/respeaker-xvf3800.step) · [All-white finish](images/white.png)
+[Bambu Studio plate](models/respeaker-xvf3800.3mf) · [STEP assembly](models/respeaker-xvf3800.step) · [All-white finish](images/white.png)
 
-The case has passed digital fit and slice checks. It has yet to be printed or tested for sound or light uniformity. The pictures are renders. The wood grain and illuminated ring illustrate the intended finish.
+The case has passed digital fit and slice checks. Physical fit, button travel, acoustic performance and light uniformity remain untested. The images are renders.
 
-## Print
+## Microphones
 
-The plate uses a Bambu A1, 0.4 mm nozzle, 0.20 mm layers, four walls and a single PLA Matte preset. The reference slice for all five objects is 1 h 45 min and 67.69 g with no supports. **Print by material** using the individual STLs or selecting objects from the plate and changing the filament preset for each run. Leave each part in its supplied orientation.
+![Section through the curved diffuser and an adjacent microphone](images/section.png)
 
-| Part | Material and orientation |
+Four 3 mm bores pass straight through the 2.4 mm shoulder. Each has a 0.4 mm recess for a soft silicone washer. The nominal compressed seal height is 0.8 mm, giving a 3.2 mm path from the room to the PCB.
+
+The underside microphones listen through holes in the board. Sound enters from above, through the shoulder and silicone seals. The base stays closed. The section shows the microphone packages schematically. The geometry follows the drilled axes in [Seeed's board model](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/3d/respeaker_mic_array_xvf3800_1_with-xiao-0820.stp).
+
+The short, constant-width inlets follow [Infineon's acoustic design guidance, sections 2 and 3](https://www.mouser.com/pdfDocs/Infineon-AN557_MEMS_microphone_mechanical_and_acoustical_implementation-AN-v01_01-EN.pdf). The raised centre may change how sound reaches the far-side microphones at shallow angles. The seals, clip fit and actual audio performance still need a physical comparison.
+
+## Side buttons and mute indicator
+
+![Flush white mute button with raised microphone symbol](images/mute.png)
+
+With the ring up and the USB socket towards you, **mute is on the left** and **reset is on the right**. See [Seeed's mute photo](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/mute.jpg) and [underside view](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/pinout.jpg). The 14 × 7 mm mute pad follows the side wall with a raised microphone symbol. The [5 mm reset cap](images/reset.png) sits 0.8 mm below the surface to reduce accidental presses. The [small flush window](images/muted.png) carries the dedicated red LED to the top.
+
+The two plungers differ in length by 1.35 mm. Each has a nominal 0.2 mm gap to its switch. Fingers on the underside of the shoulder stop travel at 0.5 mm. This allows 0.3 mm of switch movement, an **unverified prototype allowance**. The board model gives the unpressed positions only. The switch provides the return force. A little free movement is expected.
+
+## Choose what to print
+
+The [complete plate](models/respeaker-xvf3800.3mf) includes seven parts. The single-material reference slice takes 1 h 36 min and 59.19 g. Use the matching base, shoulder and centre together. Older prints lack the button guides, travel stops and light pipe seat.
+
+| Filament | Parts |
 | --- | --- |
-| [Test strip](models/sample.stl) | Transparent PLA, flat side on a textured sheet |
-| [Diffuser](models/diffuser.stl) | Same finish as the strip, visible face down |
-| [Centre](models/centre.stl) and [bezel](models/bezel.stl) | Opaque matte white PLA, face down. Use plain PLA for the spring clips |
-| [Base](models/base.stl) | Oak-coloured PLA or matte white, feet recesses down. For wood-filled filament use its recommended nozzle and re-slice |
+| White PLA | [Centre](models/centre.stl), [shoulder](models/shoulder.stl), [mute button](models/mute.stl) |
+| Oak-effect or white PLA | [Base](models/base.stl), [reset button](models/reset.stl) |
+| Transparent PLA | [Diffuser](models/diffuser.stl), [mute light pipe](models/indicator.stl) |
 
-Also prepare seven **soft closed-cell foam washers** 1 mm thick, 5 mm outside diameter and 2.8 mm inside diameter. Punch these from thin sheet if needed. Four seal the sound paths and three press the centre gently against the ring. Four optional 8 mm × 1.6 mm adhesive silicone feet give 0.8 mm clearance under the base.
+The plate uses the Bambu A1 PLA Matte profile, 0.4 mm nozzle, 0.20 mm layers and four walls. No supports. Keep the supplied orientations. Select objects by material and change the filament preset before slicing each group. The light pipe prints on its small flat tip. Use a small brim if needed and trim it before fitting.
 
-### Try the light first
+Print the diffuser flat side down on a textured plate. The roof over the LEDs is 1.6 mm thick. Lightly wet-sand the curved outside with 600-grit paper to match the top, leaving the retaining edges alone. Clean and dry before fitting. With just 3.15 mm between the LEDs and the diffuser, individual bright spots may show. The render illustrates the intended effect.
 
-![Illustration of the illuminated ring](images/illuminated.png)
+![Illustration of the illuminated curved ring](images/illuminated.png)
 
-The 4 mm band is centred over the twelve LEDs on an 80 mm circle. Its underside sits 6.15 mm above them. White walls on both sides return stray light to the ring. The LED centres are about 21 mm apart along the arc, so bright spots may still show.
-
-1. Print the strip solid. Its three steps are 1.2, 1.6 and 2.0 mm thick, from the shortest to longest section. Hold each section the same distance above an LED and compare it in daylight and a dim room.
-2. If individual LEDs are too sharp, lightly wet-sand the exposed face with 600-grit paper away from the board. Wash and dry the part before fitting. Leave the bevels alone.
-3. The supplied ring is 1.6 mm thick. To change thickness, set `LENS` in [case.py](case.py) to the chosen value and rebuild **all three face parts** together. Their mating edges change with the lens. Test the complete ring with all LEDs lit and with a moving segment. Check that the direction is still easy to read.
+[Oak render](images/oak.png) · [White render](images/white.png) · [Light ring illustration](images/illuminated.png) · [Rear ports](images/rear.png)
 
 ## Assembly
 
-![Exploded view, from the bottom up, showing base, simplified board, centre, diffuser and bezel](images/assembly-view.png)
+![Exploded view of the base, board, centre, curved lens, seals and shoulder](images/assembly-view.png)
 
-1. With USB unplugged, clean the holes and remove any first-layer lip from the mating edges. Dry-fit the three face parts before clipping anything together.
-2. Lower the board LEDs up over the three pins. The USB socket goes in the wider rear opening, the headphone jack in the angled one. Check that the board rests on all three shoulders and neither side switch is pressed.
-3. Place a foam washer over each pin on top of the board. Seat the white centre over them. Its small window should line up with the mute LED towards USB.
-4. Drop the ring over the centre, textured side up. Its inside bevel rests on the centre. Fit the four remaining washers to the flat ends of the bezel's microphone tubes. Keep the bores clear and any adhesive on the plastic.
-5. Match the wide rectangular key to the slot opposite USB. Check all four microphone holes align, then press the bezel evenly until its four tabs engage. Stop if the board bends or the seam won't close. The parts should sit nearly flush without rattling.
-6. Fit the feet. Check both plugs seat fully. The design allows a 14 × 7 mm USB overmould and a 9 mm headphone plug body. The switches are recessed and accessible with a blunt plastic tip. Check mute and its indicator before use.
+1. Unplug USB. Insert the caps through the base windows **from inside**, symbol upright. The wider ears stay inside. Set the round button's ears horizontal above the two small ledges. Check that each slides freely and hold both against the outside stops while lowering the board LEDs up over the pins.
+2. Press the light pipe narrow end first into the underside of the centre until flush. The taper sets the depth and three small ribs grip the bore. Fit it before putting the centre on the board. If loose, remove it and correct the fit before use.
+3. Add three soft foam washers (5 mm OD × 2.8 mm ID × 1 mm thick) on the pins above the PCB. Fit the centre with the indicator towards USB. Place the curved diffuser over it textured side up, with the four flange gaps aligned to the microphone holes.
+4. Fit four very soft closed-cell silicone washers, **5 mm OD × 3 mm ID × 1 mm thick**, into the shoulder recesses. Keep the bores clear. The design allows 0.8 mm between the seal face and the nominal 1.2 mm board. Check for even contact if your PCB is thinner.
+5. Match the shoulder key to the slot opposite USB. Keep the buttons outwards as the two pairs of fingers slide down behind their ears. Check all four seals are centred. Press evenly until the clips engage. Stop if the board flexes or the seam stays open.
+6. With power off, check both switches click and release without binding. If a cap sticks, preloads the switch or hits its stop before the click, remove it and check the print against the board. Avoid forcing the switch. Connect USB and confirm mute toggles and the indicator follows. Reset restarts the board.
+7. Optionally fit four 8 × 1.6 mm silicone feet to the underside pockets. To reopen, unplug USB and ease the clips free with a plastic pick at the seam. Keep hold of the loose button caps when lifting the board out.
 
-To reopen, unplug the board and work a thin plastic pick around the seam, gently lifting the bezel near each clip. Support the centre and ring as they come free. Avoid levering against the connectors.
+## Physical checks
 
-![Rear view of the USB and angled headphone openings](images/rear.png)
+Compare the bare board with the assembled puck. Keep the USB direction, desk position, speaker distance, gain and firmware fixed. Repeat the same recorded wake phrase ten times from each of four directions, both low and at standing voice height. Compare missed wakes, indicated direction, speech tone and any rattles. Check the light ring with all LEDs lit and with a moving segment.
 
-## Sound paths
+## Rebuild
 
-![Cross-section through an LED and an adjacent microphone](images/section.png)
+From the repository root, run `make cad CASE=cad/respeaker-xvf3800` for the checked models, technical views and plate. To check the populated board, pass the downloaded Seeed STEP path to `uv run cad/respeaker-xvf3800/case.py`. The check omits the XIAO. The [mechanical drawing](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/respeaker_xvf3800_2d_mechanical_drawing.pdf) specifies a 1.2 mm substrate. The STEP measures 1.11 mm, so the local fit checks also cover the thicker nominal board.
 
-The four inlets follow the **PCB sound holes** on a 66 mm square. The microphone cans sit off-centre underneath. Each path starts at a 2.4 mm throat by the gasket and flares to a 4.8 mm mouth. The seals keep the air above each port separate from the ring and the other microphones. The 7.8 mm inlet length is a compromise for the light-mixing space. Listen for changes in speech tone as well as level.
-
-For a physical comparison, leave the USB side pointing the same way and mark the position on the desk. With the same gain, firmware, source level and distance, play the same speech from four directions before and after fitting the case. Compare recordings for muffling, ringing and differences between directions. Count wake detections over ten identical attempts per position and compare the indicated direction. Repeat with music playing. Check for blocked holes, uneven foam contact and rattles if one direction gets worse.
-
-## Geometry and rebuilding
-
-The [Seeed drawing](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/respeaker_xvf3800_2d_mechanical_drawing.pdf) gives a 100 × 1.2 mm circular board. The [board STEP](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/3d/respeaker_mic_array_xvf3800_1_with-xiao-0820.stp) supplies the actual drilled axes, LED positions, switches and jack angle. Its substrate measures 1.11 mm, so the local fit model also checks the thicker nominal board. Seeed's [upper shell](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/3d/1-up.stp) provides a reference for the inlet diameter. The gasket and flare follow the acoustic path principles in the [Knowles design guide](https://www.knowles.com/docs/default-source/default-document-library/sisonic-design-guide.pdf).
-
-From the repository root, run `make cad CASE=cad/respeaker-xvf3800` for the checked models, technical views and plate. For the optional component-by-component check, download the linked board STEP and pass its path to `uv run cad/respeaker-xvf3800/case.py`. The check excludes the XIAO assembly. The original download has SHA-256 `0e6f9d82cdf05d0bc0ebb6068e7cf0c3d48de302dc04fb1e16b8d1dad1c1c89d`.
-
-The optional finish studies use Blender 5.3. Run `blender -b -t 6 -P cad/respeaker-xvf3800/studio.py` after rebuilding. The lit study uses an emissive surface and does not model scattering through printed PLA.
+Run `blender -b -t 6 -P cad/respeaker-xvf3800/studio.py` after rebuilding to recreate the finish studies in Blender 5.3. The lit render uses an emissive material and illustrates the intended effect.

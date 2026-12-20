@@ -10,29 +10,43 @@ See README.md for sources and the optional full STEP interference check.
 """
 from functools import cache
 from itertools import combinations
-from math import hypot
+from math import hypot, sqrt
 from pathlib import Path
 import sys
 
 from build123d import (
-    Align, Box, Color, Compound, Cylinder, Plane, Polygon, Pos, Rot,
-    export_step, export_stl, import_step, revolve, Axis,
+    Align, Axis, Box, Color, Compound, Cylinder, Face, Plane, Polygon, Polyline, Pos, Rot, ThreePointArc,
+    Wire, export_step, export_stl, extrude, fillet, import_step, revolve,
 )
 
-OUT = Path(__file__).resolve().parent / "models"
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "models"
 WHITE, OAK, FROST = "#F3F1EA", "#BD8B59", "#B4C1C3"
 PCB, THICK = 9.8, 1.2
-BOARD_TOP = PCB + THICK
-TOP, SEAM = 19.6, 13.6
-LENS = 1.6
-SEAL = 0.8  # compressed height of 1 mm foam
-LAND = BOARD_TOP + SEAL
+PCB_TOP = PCB + THICK
+SEAM = 13.6
 MICS = [(-33.019, 32.981), (32.981, 33.019), (33.019, -32.981), (-32.981, -33.019)]
 MOUNTS = [(-21.354, 24.5), (21.354, 24.5), (0, -34)]
 CLIPS = (28, 115, 207, 325)
-BORE, STEM, TOOTH = 52.7, 52.45, 53.05
+BORE = 52.7
 JACK = Rot(0, 0, 20)
 CENTRED = (Align.CENTER, Align.CENTER, Align.MIN)
+LAND = PCB_TOP + .8                 # one 1 mm silicone washer, compressed
+DECK = LAND + 2.4                  # inlet length from seal to room
+TOP = DECK + 2.4                   # height of the curved band above the shoulder
+LENS = 1.6                         # thickness over the LEDs
+PORT = 1.5                         # bore radius
+SEAT = 2.65                        # radius of locating recess for a 5 mm washer
+CATCH = BORE + .25
+
+
+# Seeed STEP 311020023 switches, in board coordinates with USB at -Y.
+# Work in a local frame with +X pointing outwards, then rotate mute to -X.
+SWITCH_Z = 7.965
+GAP, TRAVEL = .20, .50
+WALL = 52.65
+LIGHT = Pos(0, -16.2)
+TIPS = {"mute": 50.23, "reset": 51.58}
 
 
 def disc(radius, low, high):
@@ -56,6 +70,19 @@ def aperture(angle, width, low):
     return radial(angle) * block(0, -53, width, 12, low, TOP)
 
 
+def orient(name):
+    return radial(180 if name == "mute" else 0)
+
+
+def across(radius, start, end):
+    return Pos(0, 0, SWITCH_Z) * Rot(0, 90, 0) * disc(radius, start, end)
+
+
+def pad(width, height, radius, start, end):
+    blank = block((start + end) / 2, 0, end - start, width, 8 - height / 2, 8 + height / 2)
+    return fillet(blank.edges().filter_by(Axis.X), radius)
+
+
 @cache
 def base():
     # A 45 degree underside and an internal detent with a printable upper ramp.
@@ -65,94 +92,168 @@ def base():
                  (BORE, 2.4), (0, 2.4))
     tub -= aperture(0, 15, 4.2)
     tub -= aperture(20, 10.4, 2.6)
-    for side in (-90, 90):
-        tub -= aperture(side, 11, 5.2)
-    # The key on the bezel goes here. The round detent alone cannot register the mics.
+    # The key on the shoulder goes here. The round detent alone cannot register the mics.
     tub -= block(0, 52.7, 6.4, 2.2, 10, TOP)
     for angle in (45, 135, 225, 315):
         tub -= radial(angle) * Pos(40, 0) * disc(4.2, -1, .8)
     for x, y in MOUNTS:
         stud = turned((0, 2), (3.4, 2), (2.45, 3.4), (2.45, PCB),
-                      (.9, PCB), (.9, BOARD_TOP + 1.6), (.65, BOARD_TOP + 1.85), (0, BOARD_TOP + 1.85))
+                      (.9, PCB), (.9, PCB_TOP + 1.6), (.65, PCB_TOP + 1.85), (0, PCB_TOP + 1.85))
         tub += Pos(x, y) * stud
+    # Flat bearing surfaces at both button windows.
+    wall = turned((0, 4.2), (55, 4.2), (55, SEAM - .25), (54.75, SEAM), (0, SEAM))
+    for name in TIPS:
+        side = orient(name)
+        tub -= side * block(54, 0, 6, 20, 4.2, SEAM + 1)
+        insert = wall & block(55, 0, 2 * (55 - WALL), 20, 4.2, SEAM + 1)
+        opening = pad(14.5, 7.5, 1.55, 52, 57) if name == "mute" else across(2.75, 52, 57)
+        tub += side * (insert - opening)
+    # Keep the round reset cap from turning its ears past the travel
+    # stops. Each direction of rotation takes one ear down onto a sill.
+    for sign in (-1, 1):
+        tub += block(52, sign * 6, 2, 2, 2, 5.9)
     return tub
 
 
-def clip():
-    # Slice a narrow leaf from a surface of revolution so every point on the
-    # catch sees the same deflection. The lead-in faces down during assembly.
-    leaf = turned((51.25, 6.45), (52.15, 6.45), (TOOTH, 7.35), (TOOTH, 7.95),
-                  (STEM, 8.55), (STEM, 16.6), (51.25, 16.6))
-    return leaf & block(52, 0, 5, 7, 5, 17)
+def icon():
+    # A capsule, cradle and stem in the YZ plane, clipped to the curved face.
+    capsule = Pos(0, 0, .5) * pad(1.5, 2.9, .72, 54, 56)
+    u = across(1.95, 54, 56) - across(1.38, 53, 57)
+    u = u & block(55, 0, 3, 5, 5.8, SWITCH_Z)
+    for side in (-1, 1):
+        u += block(55, side * 1.665, 2, .57, SWITCH_Z - .1, 8.6)
+    u += block(55, 0, 2, .6, 5.5, 6.3)
+    u += block(55, 0, 2, 2, 5.3, 5.8)
+    return (u + capsule) & disc(55.3, 4, 12)
 
 
 @cache
-def bezel():
-    # Wide white shoulder, rolled to the seam. Each radius change at the
-    # bed is at most one layer height per layer. Print with the face down.
-    rim = turned((42.2, TOP), (51.8, TOP), (53.9, TOP - 2.1), (54.5, 16.7),
-                 (54.86, 15.9), (55, 15.1), (55, SEAM + .25), (54.75, SEAM),
-                 (53, SEAM), (53, 16.4), (44, 16.4), (44, LAND),
-                 (42.95, LAND), (42.95, TOP - LENS), (42.2, TOP - LENS + .75))
-    # Key and four sprung latches are independent of the acoustic sealing lands.
-    rim += block(0, 52.2, 6, 2.6, 10.4, 17)
-    spring = clip()
-    for angle in CLIPS:
-        rim += radial(angle) * spring
-    for x, y in MICS:
-        here = Pos(x, y)
-        rim += here * disc(3, LAND, 17)
-        # Flare out into the room. A narrow cylindrical tunnel the full
-        # height of the optical chamber would load the microphones unnecessarily.
-        rim -= here * turned((0, LAND - 1), (1.2, LAND - 1), (1.2, LAND + .5),
-                             (2, TOP - .4), (2.4, TOP), (2.4, TOP + 1), (0, TOP + 1))
-    return rim
+def button(name):
+    tip = TIPS[name] + GAP
+    if name == "mute":
+        # Both ears stand on the bed. The ramp supports the longer plunger.
+        face = pad(14, 7, 1.3, 51.55, 56) & disc(55, 4, 12)
+        ears = block((51.55 + WALL) / 2, 0, WALL - 51.55, 18, 4.5, 11.5)
+        nose = extrude(Plane.XZ * Polygon((51.8, 5.6), (tip, 7.0),
+                       (tip, 8.95), (51.8, 8.95), align=None), amount=1.65, both=True)
+        cap = face + ears + nose + icon()
+    else:
+        # Flat back on the bed. The shallow round face ends 0.8 mm inside the wall.
+        ears = block((tip + WALL) / 2, 0, WALL - tip, 14, 6.15, 9.75)
+        cap = ears + across(2.5, tip, 54.2)
+    return orient(name) * cap
+
+
+def stops(name):
+    # The lid drops these two fingers behind the ears after the PCB is
+    # seated. Removing the lid lets the buttons come out towards the centre.
+    mute = name == "mute"
+    limit = (51.55 if mute else TIPS[name] + GAP) - TRAVEL
+    y, width = (8.3, 2) if mute else (6.1, 1.8)
+    return [orient(name) * block(limit - .48, sign * y, .96, width, 5.7 if mute else 6.1, 13.8)
+            for sign in (-1, 1)]
+
+
+@cache
+def indicator():
+    # The small end prints against the bed. Three crush ribs hold the barrel
+    # in the underside counterbore. The taper seats the tip flush.
+    lens = turned((0, TOP), (.8, TOP), (.8, 15.8), (1.65, 14.95),
+                  (1.65, 12.65), (0, 12.65))
+    for angle in (0, 120, 240):
+        lens += radial(angle) * Pos(1.52, 0) * disc(.26, 12.65, 14.65)
+    return LIGHT * lens
 
 
 @cache
 def centre():
-    # The outer bevel sits under the diffuser, which in turn sits under
-    # the bezel. Pads over the mounting studs take up the vertical play.
+    # The rim tucks under the inner lens bevel.
     cap = turned((0, TOP), (37.8, TOP), (37.8, TOP - LENS + .95),
                  (38.75, TOP - LENS), (38.75, TOP - 2.4), (37, TOP - 2.4),
                  (37, 12.3), (35.9, 12.3), (35.9, TOP - 2.4), (0, TOP - 2.4))
     for x, y in MOUNTS:
-        # A blind socket registers the centre and keeps the mute window over its LED.
-        cap += Pos(x, y) * disc(2.7, LAND - .2, 18)
-        cap -= Pos(x, y) * disc(1.2, BOARD_TOP, BOARD_TOP + 2.4)
-    # Recessed sight line to the board's independent mute LED.
-    light = Pos(0, -16.2)
-    cap += light * disc(2.5, 12.6, 18)
-    cap -= light * turned((0, 12), (1.5, 12), (1.5, 18), (.8, 18.7), (.8, TOP + 1), (0, TOP + 1))
+        cap += Pos(x, y) * disc(2.7, LAND - .2, TOP - 1)
+        cap -= Pos(x, y) * disc(1.2, PCB_TOP, PCB_TOP + 2.4)
+    cap += LIGHT * disc(2.7, 12.6, TOP - 1)
+    cap -= LIGHT * turned((0, 12), (1.75, 12), (1.75, 14.85),
+                          (.95, 15.65), (.95, TOP + 1), (0, TOP + 1))
     return cap
 
 
 @cache
 def diffuser():
-    return turned((38, TOP), (42, TOP), (42, TOP - LENS + .8),
-                  (42.8, TOP - LENS), (38.85, TOP - LENS), (38, TOP - LENS + .85))
+    # Revolve a true circular arc from the 4 mm flat face to the vertical
+    # tangent at the retaining foot. The first layer sits flat on the bed.
+    outer, top_edge, neck = 43.75, 42, 13.3
+    width, drop = outer - top_edge, TOP - neck
+    radius = (width**2 + drop**2) / (2 * width)
+    mid = outer - radius + sqrt(radius**2 - (drop / 2)**2)
+    curve = ThreePointArc((top_edge, TOP), (mid, neck + drop / 2), (outer, neck))
+    walls = Polyline((outer, neck), (44.55, 12.5), (44.55, 11.65),
+                     (42.15, 11.65), (42.15, 14), (41.15, TOP - LENS),
+                     (38.85, TOP - LENS), (38, TOP - LENS + .85),
+                     (38, TOP), (top_edge, TOP))
+    profile = Face(Wire([*curve.edges(), *walls.edges()]))
+    ring = revolve(Plane.XZ * profile, axis=Axis.Z)
+    # Leave four gaps in the foot for the microphone washer seats.
+    foot = disc(46, PCB_TOP, DECK) - disc(43.75, PCB, TOP)
+    for angle in (45, 135, 225, 315):
+        ring -= foot & (radial(angle) * block(44, 0, 6, 12, PCB_TOP, DECK))
+    return ring
 
 
-def sample():
-    # Three connected tracks, in ascending thickness from the short end.
-    return (block(-14, 0, 12, 4, 0, 1.2) + block(0, 0, 16, 4, 0, 1.6)
-            + block(18, 0, 20, 4, 0, 2))
+@cache
+def clip():
+    # The latch flexes from a relieved root as the tooth passes the base wall.
+    leaf = turned((51.4, 6.55), (52.15, 6.55), (CATCH, 7.35),
+                  (CATCH, 8.05), (52.45, 8.55), (52.45, 13.8), (51.4, 13.8))
+    return leaf & block(52, 0, 5, 7, 5, 14)
 
 
-def hardware():
-    pcb = disc(50, PCB, BOARD_TOP)
-    for x, y in MOUNTS:
-        pcb -= Pos(x, y) * disc(1.1, PCB - 1, BOARD_TOP + 1)
+@cache
+def shoulder():
+    # Flat top on the bed, with a thin outer lip sitting on the seam.
+    ring = turned((43.95, DECK), (54.4, DECK), (55, SEAM),
+                  (52.4, SEAM), (52.4, 13.2), (50.3, 13.2),
+                  (49.6, 12.5), (44.65, 12.5), (43.95, 13.2))
+    # Locating key opposite USB and four detachable catches.
+    ring += block(0, 52.2, 6, 2.6, 10.4, 13.9)
+    for angle in CLIPS:
+        ring += radial(angle) * clip()
     for x, y in MICS:
-        pcb -= Pos(x, y) * disc(.5, PCB - 1, BOARD_TOP + 1)
+        here = Pos(x, y)
+        ring += here * disc(3.25, LAND - .4, 13.5)
+        ring -= here * disc(SEAT, PCB_TOP, LAND)
+        ring -= here * disc(PORT, PCB_TOP, DECK + 1)
+    for name in TIPS:
+        for finger in stops(name):
+            ring += finger
+    # Trim the inboard edges of the washer retainers clear of the diffuser.
+    ring -= disc(43.95, PCB_TOP, TOP)
+    return ring
+
+
+def washer():
+    return disc(2.5, PCB_TOP, LAND) - disc(1.5, PCB, DECK)
+
+
+def parts():
+    return dict(base=base(), centre=centre(), diffuser=diffuser(), shoulder=shoulder(),
+                mute=button("mute"), reset=button("reset"), indicator=indicator())
+
+
+def board_parts():
+    pcb = disc(50, PCB, PCB_TOP)
+    for x, y in MOUNTS:
+        pcb -= Pos(x, y) * disc(1.1, PCB - 1, PCB_TOP + 1)
+    for x, y in MICS:
+        pcb -= Pos(x, y) * disc(.5, PCB - 1, PCB_TOP + 1)
     yield pcb, "#24483F"
     for angle in range(15, 360, 30):
-        yield radial(angle) * block(40, 0, 2.1, 2.1, BOARD_TOP, BOARD_TOP + .85), "#FFF2BF"
+        yield radial(angle) * block(40, 0, 2.1, 2.1, PCB_TOP, PCB_TOP + .85), "#FFF2BF"
     yield block(0, -49, 9, 8, PCB - 3.4, PCB), "#939A9F"
     yield JACK * block(0, -44.5, 6, 15, PCB - 5.4, PCB), "#262727"
-    yield block(0, -16.2, 1.6, .8, BOARD_TOP, BOARD_TOP + 1.1), "#E56143"
-    for x in (-48.4, 49.7):
-        yield block(x, 0, 3.8, 7.8, PCB - 3.7, PCB), "#353535"
+    yield block(0, -16.2, 1.6, .8, PCB_TOP, PCB_TOP + 1.1), "#E56143"
 
 
 def clearance(description, a, b):
@@ -161,41 +262,6 @@ def clearance(description, a, b):
     common = a & b
     if common and common.volume > 1e-5:
         raise ValueError(f"{description}: {common.volume:.4f} mm³ overlap")
-
-
-def check(parts):
-    for name, piece in parts.items():
-        if not piece.is_valid or len(piece.solids()) != 1:
-            raise ValueError(f"Invalid or disconnected part: {name}")
-    for (name, a), (other, b) in combinations(parts.items(), 2):
-        clearance(f"{name} vs {other}", a, b)
-    # Envelopes extend out through the side and include the connector overmould.
-    obstacles = [*(p for p, _ in hardware()), block(0, -58, 14, 14, 4.6, 11.6),
-                 JACK * block(0, -58, 9, 14, 2.7, 11.7),
-                 block(-55, 0, 12, 5, 6, 10), block(55, 0, 12, 5, 6, 10),
-                 block(-43.4, -14.6, 8.2, 9.1, PCB - 6.75, PCB)]
-    for name, piece in parts.items():
-        for i, obj in enumerate(obstacles):
-            clearance(f"{name} vs hardware {i}", piece, obj)
-    for x, y in MICS:
-        clearance("sound path", bezel(), Pos(x, y) * disc(1.19, BOARD_TOP, TOP + 1))
-        if abs(hypot(x, y) - 40) < 6:
-            raise ValueError("Microphone too close to diffuser")
-    # The two overlapping tapers must actually trap the inner pieces.
-    lift = Pos(0, 0, .5)
-    for inner, outer in ((centre(), diffuser()), (diffuser(), bezel()), (bezel(), base())):
-        collision = (lift * inner) & outer
-        if not collision or collision.volume < .1:
-            raise ValueError("Loose lid or diffuser")
-    # Exercise the movable portion of each latch at maximum inward travel.
-    flex = TOOTH - BORE
-    for angle in CLIPS:
-        sprung = radial(angle) * Pos(-flex, 0, 0) * clip()
-        for obj in obstacles:
-            clearance(f"Deflected clip at {angle} degrees", sprung, obj)
-    if not (0 < flex < 51.25 - 50 and STEM < BORE and TOOTH < 53.35):
-        raise ValueError("Clip cannot engage or pass the board")
-    print(f"110 × {TOP} mm, {TOP-LENS-BOARD_TOP-.85:.2f} mm LED gap, {flex:.2f} mm clip travel")
 
 
 def check_step(path, parts):
@@ -210,49 +276,153 @@ def check_step(path, parts):
     print(f"Checked {len(components)} components of Seeed's STEP without XIAO")
 
 
+def check_buttons():
+    for name, tip in TIPS.items():
+        side = orient(name)
+        # The housing is fixed. Only the 2.9 × 1.4 mm switch tip retracts.
+        body = side * block(tip - 2.35, 0, 2.7, 7.8, 6.115, 10.465)
+        direction = 1 if name == "mute" else -1
+
+        def moved(travel):
+            return Pos(direction * travel, 0, 0) * button(name)
+
+        for travel in (0, GAP, TRAVEL):
+            reach = tip - max(0, travel - GAP)
+            actuator = side * block((reach + tip - 1) / 2, 0, reach - tip + 1,
+                                    2.9, SWITCH_Z - .7, SWITCH_Z + .7)
+            cap = moved(travel)
+            for fixed in (base(), shoulder(), body, actuator):
+                clearance(f"{name} at {travel} mm", cap, fixed)
+            if abs(cap.distance_to(actuator) - max(0, GAP - travel)) > .001:
+                raise ValueError(f"{name} plunger misses the switch")
+        # The window traps the ears outwards. Both lid fingers should carry
+        # an inward press before the switch body takes the load.
+        for stop, travel in [(base(), -.1), *((f, TRAVEL + .1) for f in stops(name))]:
+            contact = stop & moved(travel)
+            if not contact or contact.volume < .1:
+                raise ValueError(f"{name} lacks a travel stop")
+        if name == "reset":
+            for angle in (-6, 6):
+                twist = Pos(0, 0, SWITCH_Z) * Rot(angle, 0, 0) * Pos(0, 0, -SWITCH_Z)
+                if not (base() & (twist * button(name))):
+                    raise ValueError("Reset ears can rotate off the stops")
+        print(f"{name}: {GAP} mm free, {TRAVEL-GAP:.2f} mm nominal switch stroke")
+
+
+def check(pieces):
+    for name, piece in pieces.items():
+        if not piece.is_valid or len(piece.solids()) != 1:
+            raise ValueError(f"Invalid or disconnected part: {name}")
+    for (name, a), (other, b) in combinations(pieces.items(), 2):
+        if (name, other) == ("centre", "indicator"):
+            # Interference is confined to the three 0.03 mm radial ribs.
+            common = a & b
+            if not common or len(common.solids()) != 3 or common.volume > .06:
+                raise ValueError("Check indicator press fit")
+            continue
+        clearance(f"{name} vs {other}", a, b)
+    hardware = [part for part, _ in board_parts()]  # check the switches separately
+    hardware += [block(0, -58, 14, 14, 4.6, 11.6), JACK * block(0, -58, 9, 14, 2.7, 11.7),
+                 block(-43.4, -14.6, 8.2, 9.1, PCB - 6.75, PCB)]
+    for name, piece in pieces.items():
+        for i, obj in enumerate(hardware):
+            clearance(f"{name} vs hardware {i}", piece, obj)
+    for x, y in MICS:
+        here = Pos(x, y)
+        gasket = here * washer()
+        for name, piece in pieces.items():
+            clearance(f"{name} vs microphone seal", piece, gasket)
+            clearance(f"{name} vs sound path", piece, here * disc(PORT - .01, PCB_TOP, TOP + 1))
+        # A washer moved up into the land should contact its whole annulus.
+        overlap = (Pos(0, 0, .1) * gasket) & shoulder()
+        if not overlap or overlap.volume < .999 * gasket.volume * .1 / (LAND - PCB_TOP):
+            raise ValueError("Incomplete gasket seat")
+    check_buttons()
+    stack = [centre(), diffuser(), shoulder(), base()]
+    for lower, upper in zip(stack, stack[1:]):
+        contact = (Pos(0, 0, .5) * lower) & upper
+        if not contact or contact.volume < .1:
+            raise ValueError("Lid retention failed")
+    # Check the swept volumes below the centre bevel and above the foot.
+    clearance("Diffuser must pass over centre", diffuser(),
+                 disc(38.84, PCB_TOP, TOP - LENS))
+    clearance("Shoulder must pass over diffuser", shoulder(), disc(43.85, PCB_TOP, TOP))
+    for angle in CLIPS:
+        bent = radial(angle) * Pos(BORE - CATCH, 0, 0) * clip()
+        for obj in hardware:
+            clearance(f"Deflected latch at {angle} degrees", bent, obj)
+    print(f"Four {2*PORT:g} mm bores, {DECK-LAND:.1f} mm long, {LAND-PCB_TOP:.1f} mm seal gap, "
+          f"{TOP-LENS-PCB_TOP-.85:.2f} mm LED gap")
+
+
 def pictures():
-    lid = [(centre(), WHITE), (diffuser(), FROST), (bezel(), WHITE)]
-    pcb = list(hardware())
-    built = [(base(), OAK), *pcb, *lid]
-    apart = [(base(), OAK), *((Pos(0, 0, 18) * piece, colour) for piece, colour in pcb),
-             *((Pos(0, 0, z) * piece, colour) for z, (piece, colour) in zip((38, 65, 90), lid))]
-    # Rotate the diagonal through one microphone and its LED into the YZ section plane.
-    parts = [(radial(45) * piece, colour) for piece, colour in built]
-    parts.append((Pos(0, hypot(33, 33)) * (disc(2.5, BOARD_TOP, LAND)
-                  - disc(1.4, PCB, TOP)), "#645D59"))
+    lid = [(centre(), WHITE), (diffuser(), FROST), (shoulder(), WHITE)]
+    pcb = list(board_parts())
+    for x in (-48.4, 49.7):
+        pcb.append((block(x, 0, 3.8, 7.8, PCB - 3.7, PCB), "#353535"))
+    controls = [(button("mute"), WHITE), (button("reset"), OAK)]
+    bottom = [(base(), OAK), *controls, *pcb, (indicator(), FROST)]
+    seals = [(Pos(x, y) * washer(), "#4A555C") for x, y in MICS]
+    apart = [(base(), OAK), (Pos(0, 0, 32) * indicator(), FROST),
+             (Pos(-15, 0, 0) * button("mute"), WHITE), (Pos(15, 0, 0) * button("reset"), OAK),
+             *((Pos(0, 0, 18) * p, c) for p, c in pcb),
+             *((Pos(0, 0, z) * p, c) for z, (p, c) in zip((38, 65, 108), lid)),
+             *((Pos(0, 0, 91) * p, c) for p, c in seals)]
+
+    # Cut through a diagonal inlet. Show the underside mic schematically.
+    cut = [(radial(45) * p, c) for p, c in bottom + lid + seals]
+    r = hypot(*MICS[1])
+    package = block(0, r, 2.6, 3.5, PCB - 1.4, PCB)
+    package -= Pos(0, r) * disc(.3, PCB - .5, PCB_TOP)
+    cut.append((package, "#8C9799"))
+    panel = dict(parts=cut, plane=Plane.YZ, xlim=(32, 57), ylim=(2, 27),
+                 title="Section through a microphone and an LED", notes=[
+                     ("Diffuser", (40, TOP - .8), (38, 24)),
+                     ("Short inlet", (r, 13.2), (51, 24)),
+                     ("LED", (40, 11.45), (37, 6)),
+                     ("Microphone", (r, 8.65), (44, 4)),
+                     ("Seal", (r + 2, 11.4), (50, 6)),
+                 ])
     return {"views": [
-        dict(name="assembly-view.png", parts=apart, eye=(-90, 320, 218), focal=(0, 0, 50),
-             size=(1000, 1280), zoom=1.1, paper=(.83, .84, .83)),
-        dict(name="rear.png", parts=built, eye=(95, -300, 72), focal=(0, 0, 10),
-             size=(1250, 560), zoom=1.76, paper=(.83, .84, .83)),
-    ], "sections": [dict(name="section.png", panels=[
-        dict(parts=parts, plane=Plane.YZ, xlim=(31, 58), ylim=(3, 28),
-             title="Section through a microphone and an LED", notes=[
-                ("Frosted ring", (40, 19), (38, 24)),
-                ("Flared inlet", (46.67, 18.2), (49, 24)),
-                ("Foam seal", (48.5, 11.4), (48.5, 5)),
-                ("LED", (40, 11.45), (38, 6)),
-             ])
-    ])]}
+        dict(name="assembly-view.png", parts=apart, eye=(-90, 320, 200), focal=(0, 0, 58),
+             size=(1000, 1280), zoom=1.14, paper=(.83, .84, .83)),
+        dict(name="rear.png", parts=bottom + lid + seals, eye=(-170, -300, 85), focal=(0, 0, 10),
+             size=(1250, 560), zoom=1.74, paper=(.83, .84, .83)),
+    ], "sections": [dict(name="section.png", panels=[panel])]}
 
 
 def main():
-    parts = dict(base=base(), bezel=bezel(), centre=centre(), diffuser=diffuser())
-    check(parts)
+    pieces = parts()
+    check(pieces)
     if len(sys.argv) > 1:
-        check_step(sys.argv[1], parts)
+        seals = {f"seal {i}": Pos(x, y) * washer() for i, (x, y) in enumerate(MICS)}
+        # At full travel only the moving tip can enter the cap. Subtract
+        # its swept zone so the fixed STEP geometry is still checked.
+        pressed = {}
+        for name, tip in TIPS.items():
+            delta = TRAVEL if name == "mute" else -TRAVEL
+            sweep = orient(name) * block(tip, 0, 1, 3, SWITCH_Z - .75, SWITCH_Z + .75)
+            pressed[name + " pressed"] = (Pos(delta, 0, 0) * button(name)) - sweep
+        check_step(sys.argv[1], {**pieces, **seals, **pressed})
     OUT.mkdir(exist_ok=True)
-    for (name, piece), colour in zip(parts.items(), (OAK, WHITE, WHITE, FROST)):
-        piece.label, piece.color = name, Color(colour)
-        printable = piece if name == "base" else Pos(0, 0, TOP) * Rot(180, 0, 0) * piece
+    for name, piece in pieces.items():
+        piece.label = name
+        piece.color = Color({"base": OAK, "reset": OAK, "diffuser": FROST, "indicator": FROST}.get(name, WHITE))
+        height = DECK if name == "shoulder" else TOP
+        if name == "base":
+            printable = piece
+        elif name == "mute":
+            printable = Pos(53, 0, -4.5) * piece
+        elif name == "reset":
+            printable = Rot(0, -90, 0) * Pos(-TIPS[name] - GAP, 0, -SWITCH_Z) * piece
+        else:
+            printable = Pos(0, 0, height) * Rot(180, 0, 0) * piece
         if abs(printable.bounding_box().min.Z) > 1e-5:
-            raise ValueError(f"{name} off bed")
+            raise ValueError(f"{name} is not on the bed")
         if not export_stl(printable, OUT / f"{name}.stl", tolerance=.01, angular_tolerance=.08):
             raise ValueError(name)
-    if not export_step(Compound(children=list(parts.values())), OUT / "respeaker-xvf3800.step"):
+    if not export_step(Compound(children=list(pieces.values())), OUT / f"{ROOT.name}.step"):
         raise ValueError("STEP export failed")
-    if not export_stl(sample(), OUT / "sample.stl"):
-        raise ValueError("sample export failed")
 
 
 if __name__ == "__main__":

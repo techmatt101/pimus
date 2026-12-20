@@ -20,7 +20,6 @@ scene.world.color = (.32, .34, .37)
 
 def material(name, color, roughness=.55):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get('Principled BSDF')
     bsdf.inputs['Base Color'].default_value = (*color, 1)
     bsdf.inputs['Roughness'].default_value = roughness
@@ -54,21 +53,37 @@ def oak_finish():
 white = material('Chalk', (.85, .825, .76))
 frost = material('Opal', (.52, .59, .61), .4)
 wood = oak_finish()
-for name, finish in [('bezel', white), ('centre', white), ('diffuser', frost), ('base', wood)]:
-    bpy.ops.wm.stl_import(filepath=str(ROOT / 'models' / (name + '.stl')))
-    part = bpy.context.object
-    part.data.materials.append(finish)
-    if name != 'base':
-        part.rotation_euler.x = pi
-        part.location.z = 19.6
-    else:
-        base = part
-    bpy.ops.object.shade_smooth_by_angle(angle=.45)
+pipe = material('Frosted indicator', (.7, .7, .66))
 
+board = material('Board', (.018, .04, .034))
+
+
+def load_case():
+    objects = {}
+    for name in ['base', 'centre', 'diffuser', 'shoulder', 'mute', 'reset', 'indicator']:
+        bpy.ops.wm.stl_import(filepath=str(ROOT / 'models' / (name + '.stl')))
+        part = bpy.context.object
+        part.data.materials.append({'base': wood, 'reset': wood, 'diffuser': frost, 'indicator': pipe}.get(name, white))
+        if name == 'mute':
+            part.location = (-53, 0, 4.5)
+        elif name == 'reset':
+            part.rotation_euler.y = pi / 2
+            part.location = (51.78, 0, 7.965)
+        elif name != 'base':
+            part.rotation_euler.x = pi
+            part.location.z = 14.2 if name == 'shoulder' else 16.6
+        bpy.ops.object.shade_smooth_by_angle(angle=.45)
+        objects[name] = part
+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=50, depth=1.2, location=(0, 0, 10.4))
+    objects['board'] = bpy.context.object
+    objects['board'].data.materials.append(board)
+    return objects
+
+
+parts = load_case()
+base = parts['base']
 bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, -.8))
 bpy.context.object.data.materials.append(material('Stone', (.39, .37, .34)))
-bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=50, depth=1.2, location=(0, 0, 10.4))
-bpy.context.object.data.materials.append(material('Board', (.018, .04, .034)))
 
 
 def point(obj, location):
@@ -92,16 +107,27 @@ def render(name, eye):
     bpy.ops.render.render(write_still=True)
 
 
-render('oak', (-45, 250, 162))
+render('oak', (-185, 204, 148))
+scene.render.resolution_y = 600
+render('mute', (-286, 55, 64))
+render('reset', (286, 55, 64))
+scene.render.resolution_y = 960
 base.data.materials[0] = white
+parts['reset'].data.materials[0] = white
 render('white', (62, 268, 135))
 base.data.materials[0] = wood
+parts['reset'].data.materials[0] = wood
 # A visual target only. An emissive surface cannot predict PLA scattering.
 for obj in scene.objects:
     if obj.type == 'LIGHT':
         obj.data.energy *= .23
 scene.world.color = (.07, .09, .13)
+red = pipe.node_tree.nodes['Principled BSDF']
+red.inputs['Emission Color'].default_value = (1, .012, .004, 1)
+red.inputs['Emission Strength'].default_value = 4
+render('muted', (-183, 202, 153))
+red.inputs['Emission Strength'].default_value = 0
 shader = frost.node_tree.nodes['Principled BSDF']
 shader.inputs['Emission Color'].default_value = (.06, .72, 1, 1)
 shader.inputs['Emission Strength'].default_value = 3.5
-render('illuminated', (-45, 230, 193))
+render('illuminated', (-40, 264, 137))
