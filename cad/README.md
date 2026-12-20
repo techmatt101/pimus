@@ -14,6 +14,12 @@ A slim slab for the **ReSpeaker Lite** microphone array, 114 × 40 × 14.5 mm, w
 
 [Print and assembly guide](respeaker-lite/README.md) · [Bambu Studio print plate](respeaker-lite/models/respeaker-lite.3mf)
 
+## ReSpeaker XVF3800 tabletop puck
+
+A 110 × 19.6 mm puck for the **XVF3800 USB array without XIAO or speaker**. A white snap-on bezel surrounds a frosted transparent PLA ring. Four sealed microphone inlets face up. The base prints in oak-effect or white PLA. This revision has not been printed yet.
+
+[Print and assembly guide](respeaker-xvf3800/README.md) · [Bambu Studio print plate](respeaker-xvf3800/models/respeaker-xvf3800.3mf)
+
 ## Rebuilding
 
-Run `make cad` to rebuild the office amp case from its `case.py`, or `make cad CASE=cad/respeaker-lite` for the stand. It writes the STLs, STEP and print project in `models/`, and the pictures in `images/`. It stops if a fit check fails or the plate does not slice cleanly. [`tools/cad`](../tools/README.md#cad) has the two scripts behind it.
+Run `make cad` to rebuild the office amp case from its `case.py`, `make cad CASE=cad/respeaker-lite` for the stand, or `make cad CASE=cad/respeaker-xvf3800` for the puck. It writes the STLs, STEP and print project in `models/`, and the pictures in `images/`. It stops if a fit check fails or the plate does not slice cleanly. [`tools/cad`](../tools/README.md#cad) has the two scripts behind it.
