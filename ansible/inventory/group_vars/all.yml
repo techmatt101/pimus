@@ -327,9 +327,11 @@ respeaker_mic_gain: 32
 # bridge) so the HiFiBerry path and the XVF3800 playback endpoint suspend -
 # roughly a watt of idle draw. The null sinks stay, so Sendspin and LVA keep
 # their PULSE_SINK targets, and the voice capture path is untouched (the wake
-# word keeps hearing). Bridges rebuild within a second of a client stream, a
-# voice session opening, or a route toggle; the first ~half second of music
-# after a long quiet spell is dropped while the bridge loads. The quiet
+# word keeps hearing). Bridges rebuild on a client stream, a voice session
+# opening, or a route toggle, and music that starts the rebuild loses its
+# opening while they load: about 2.3 seconds on a Pi Zero 2 W. A Home
+# Assistant announcement is held until the output is open instead, so it
+# starts that much later and is heard whole. The quiet
 # spell alone earns the release: the deck's panel sleeping or waking changes
 # nothing here. 0 keeps every bridge loaded permanently. Every unit tears
 # down, because the output path is meant to be off when nothing plays; what

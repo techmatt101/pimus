@@ -223,8 +223,12 @@ cancellation.
 Those persistent loopbacks are also what keep the audio hardware running through silence, so after a configurable
 quiet spell (`smartamp_idle_teardown_seconds`) the manager unloads the bridges, the AEC reference, and the muted aux
 bridge and lets the devices suspend. The null sinks and the voice capture path stay, so clients keep their targets and
-the wake word keeps hearing; the next client stream, voice session, or route toggle rebuilds the graph within about a
-second.
+the wake word keeps hearing; the next client stream, voice session, or route toggle rebuilds the graph. That took about
+2.3 seconds on kitchen-amp, a Pi Zero 2 W (December 2026), and whatever plays meanwhile goes into a muted output. A
+reply is not affected, because the wake word starts the rebuild long before there is anything to say. An announcement
+from Home Assistant would lose its opening, so the launcher adapter holds it: it sends the manager `wake`, waits for a
+state with `output_open` true and the voice bus available, and only then hands the request to the assistant. It waits
+six seconds at most, and not at all when the output is already up or the manager cannot be reached.
 
 The initialisation service selects the DAC2 ADC Pro unbalanced line inputs, sets ADC gain, and limits the initial
 hardware output level. These are adjustable in the Ansible variables. A failed mixer command fails that service,

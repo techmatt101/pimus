@@ -337,10 +337,19 @@ class AudioLink:
         self._readings = readings
         self._outbox: queue.Queue[dict[str, Any]] = queue.Queue()
         self._socket: socket.socket | None = None
+        # Whether speech played now would be heard: False while the output is
+        # released or being rebuilt, None while the manager has not said.
+        self.voice_ready: bool | None = None
+        # Called from the reading thread whenever voice_ready stops being False.
+        self.on_voice_ready: Callable[[], None] | None = None
 
     def start(self) -> None:
         threading.Thread(target=self._read, name="smartamp-audio-link", daemon=True).start()
         threading.Thread(target=self._write, name="smartamp-audio-commands", daemon=True).start()
+
+    def wake(self) -> None:
+        """Have an idle manager bring the output up ahead of the sound."""
+        self._outbox.put({"command": "wake"})
 
     def set_volume(self, bus: str, percent: float) -> None:
         self._outbox.put({"command": f"set-{bus}-volume", "percent": max(0.0, min(100.0, percent))})
@@ -406,6 +415,19 @@ class AudioLink:
         for (section, field), entity in self._readings.items():
             entity.set(state_number(state, section, field))
         self._audio_output.set(describe_audio_output(state))
+        self.voice_ready = voice_is_ready(state)
+        # Read once: the event loop takes the callback away from its own thread.
+        notify = self.on_voice_ready
+        if self.voice_ready is not False and notify is not None:
+            notify()
+
+
+def voice_is_ready(state: dict[str, Any]) -> bool | None:
+    """Whether the voice bus reaches an open output, from a state event."""
+    voice, output_open = state.get("voice_bus"), state.get("output_open")
+    if not isinstance(voice, dict) or not isinstance(output_open, bool):
+        return None
+    return output_open and voice.get("available") is True
 
 
 def describe_audio_output(state: dict[str, Any]) -> str | None:
@@ -598,7 +620,7 @@ class Device:
 
         voice_level = Slider(
             next(keys), "voice_level", "Voice level", "mdi:account-voice",
-            lambda percent: self._audio.set_volume("voice", percent),
+            lambda percent: self.audio.set_volume("voice", percent),
         )
         audio_output = TextSensor(next(keys), "audio_output", "Audio output", "mdi:speaker")
         self.entities.extend([voice_level, audio_output])
@@ -663,7 +685,7 @@ class Device:
 
         music_level = Slider(
             next(keys), "volume", "Volume", "mdi:volume-high",
-            lambda percent: self._audio.set_volume("music", percent),
+            lambda percent: self.audio.set_volume("music", percent),
         )
         self.entities.append(music_level)
 
@@ -675,7 +697,7 @@ class Device:
             if isinstance(source, dict) and "enabled" in source:
                 inputs[name] = Switch(
                     next(keys), name, label, icon,
-                    lambda enabled, name=name: self._audio.set_source_enabled(name, enabled),
+                    lambda enabled, name=name: self.audio.set_source_enabled(name, enabled),
                     category=EntityCategory.CONFIG,
                 )
         self.entities.extend(inputs.values())
@@ -694,11 +716,11 @@ class Device:
             )
             readings[("room_noise", "strength")] = Slider(
                 next(keys), "noise_boost", "Noise boost", "mdi:tune-vertical",
-                lambda percent: self._audio.set_noise_boost(percent),
+                lambda percent: self.audio.set_noise_boost(percent),
                 category=EntityCategory.CONFIG,
             )
         self.entities.extend(readings.values())
-        self._audio = AudioLink(
+        self.audio = AudioLink(
             os.environ["SMARTAMP_AUDIO_SOCKET"], {"music": music_level, "voice": voice_level}, inputs, audio_output,
             readings,
         )
@@ -728,16 +750,17 @@ class Device:
                 state.entities.append(entity)
         if not self._started:
             self._started = True
-            self._audio.start()
+            self.audio.start()
             self._sampler.start()
 
 
-def install_ha_device_adapter() -> None:
+def install_ha_device_adapter() -> AudioLink | None:
+    """Add the entities; answers with their connection to the audio manager."""
     try:
         device = Device()
     except Exception:  # pylint: disable=broad-exception-caught
         _LOGGER.warning("Smart Amp device entities are unavailable", exc_info=True)
-        return
+        return None
 
     original_init = VoiceSatelliteProtocol.__init__
 
@@ -770,3 +793,5 @@ def install_ha_device_adapter() -> None:
             device.set_panel(data)
 
     PeripheralApiV1._dispatch_command = dispatch  # type: ignore[method-assign]  # pylint: disable=protected-access
+
+    return device.audio

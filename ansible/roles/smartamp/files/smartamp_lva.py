@@ -19,6 +19,7 @@ checked against each of them, not only started.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -28,6 +29,7 @@ from typing import Any, Callable, Dict, Iterable
 
 from aioesphomeapi.api_pb2 import (
     MediaPlayerCommandRequest,
+    VoiceAssistantAnnounceRequest,
     VoiceAssistantAudio,
     VoiceAssistantRequest,
 )
@@ -42,7 +44,7 @@ from linux_voice_assistant.peripheral_api import LVACommand, LVAEvent
 from linux_voice_assistant.peripheral_api.v1 import PeripheralApiV1
 from linux_voice_assistant.satellite import VoiceSatelliteProtocol
 from linux_voice_assistant.timers import TimerStatus
-from smartamp_ha_device import install_ha_device_adapter
+from smartamp_ha_device import AudioLink, install_ha_device_adapter
 
 _LOGGER = logging.getLogger("smartamp")
 
@@ -75,6 +77,11 @@ ENDPOINT_SPEECH_PROBABILITY = 0.5
 # longer silence starts a new phrase. It must stay below the confident silence
 # threshold, or a turn would end before a gap could ever be bridged.
 ENDPOINT_PHRASE_GAP_MILLISECONDS = 200
+
+# How long an announcement waits for a released output before it plays anyway.
+# The rebuild takes about 2.3s on a Pi Zero 2 W, and an amp whose output never
+# comes back must still tell Home Assistant the announcement is over.
+ANNOUNCEMENT_HOLD_SECONDS = 6.0
 
 # The events that mean the request is no longer being listened for, either
 # because Home Assistant closed the stream itself or the run is over.
@@ -657,6 +664,69 @@ def install_local_endpoint_adapter() -> None:
     VoiceSatelliteProtocol.stop = stop  # type: ignore[method-assign]
 
 
+def is_announcement(msg: Any) -> bool:
+    """Either way Home Assistant announces: to the satellite, which is what a
+    broadcast is, or to its media player entity with `announce` set."""
+    if isinstance(msg, VoiceAssistantAnnounceRequest):
+        return True
+    return isinstance(msg, MediaPlayerCommandRequest) and msg.has_media_url and msg.has_announcement and msg.announcement
+
+
+def install_announcement_hold_adapter(audio: AudioLink) -> None:
+    """Hold an announcement to an idle amp until it can be heard.
+
+    After a quiet spell the audio manager releases the output, and rebuilding
+    it takes a Pi Zero 2 W over two seconds. A reply never meets that, because
+    the wake word has already brought the output up, but an announcement
+    arrives out of nowhere and upstream plays it at once: on kitchen-amp the
+    first 2.3s of a 3.8s broadcast went into a muted output (December 2026).
+    So the manager is told to wake and the request is handed to upstream only
+    once the output is open. Nothing has started until then, so the events and
+    the finish Home Assistant waits for all follow the sound as usual.
+
+    Installed last, so a held request goes through every other adapter when it
+    is let go. Hooks VoiceSatelliteProtocol.handle_message, and calls its
+    send_messages.
+    """
+
+    original_handle_message = VoiceSatelliteProtocol.handle_message
+    held: list[tuple[VoiceSatelliteProtocol, Any]] = []
+
+    def release() -> None:
+        # Runs on the event loop, from the manager's word, the limit, or both.
+        audio.on_voice_ready = None
+        waiting, held[:] = held[:], []
+        for satellite, msg in waiting:
+            try:
+                satellite.send_messages(list(original_handle_message(satellite, msg)))
+            except Exception:  # pylint: disable=broad-exception-caught
+                _LOGGER.exception("Could not play a held announcement")
+
+    def expire(batch: tuple[VoiceSatelliteProtocol, Any]) -> None:
+        if held and held[0] is batch:
+            _LOGGER.warning("Announcing without the output: not open in %.0fs", ANNOUNCEMENT_HOLD_SECONDS)
+            release()
+
+    def handle_message(self: VoiceSatelliteProtocol, msg: Any) -> Iterable[Any]:
+        if not is_announcement(msg) or not (held or audio.voice_ready is False):
+            yield from original_handle_message(self, msg)
+            return
+        request = (self, msg)
+        held.append(request)
+        if len(held) > 1:
+            return
+        _LOGGER.info("Holding an announcement until the output is open")
+        loop = asyncio.get_running_loop()
+        loop.call_later(ANNOUNCEMENT_HOLD_SECONDS, expire, request)
+        audio.on_voice_ready = lambda: loop.call_soon_threadsafe(release)
+        audio.wake()
+        # The output may have opened between the first look and the callback.
+        if audio.voice_ready is not False:
+            release()
+
+    VoiceSatelliteProtocol.handle_message = handle_message  # type: ignore[method-assign]
+
+
 if __name__ == "__main__":
     install_media_event_adapters()
     install_pipeline_cancel_adapter()
@@ -664,5 +734,7 @@ if __name__ == "__main__":
     install_transcribing_event_adapter()
     install_timer_detail_adapter()
     install_local_endpoint_adapter()
-    install_ha_device_adapter()
+    audio_link = install_ha_device_adapter()
+    if audio_link is not None:
+        install_announcement_hold_adapter(audio_link)
     lva_main.run()

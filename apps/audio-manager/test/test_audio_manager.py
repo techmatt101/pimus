@@ -252,6 +252,7 @@ class ControlSocketTests(ManagerTestCase):
                     "line_in": {"trim": 100, "enabled": True, "available": False},
                 },
                 "idle": False,
+                "output_open": False,
             },
         )
         self.assertTrue(reconcile)
@@ -955,6 +956,21 @@ class IdleTeardownTests(ManagerTestCase):
         # so it must start the rebuild rather than wait for audio to appear.
         manager.commands.apply(mock.Mock(), {"command": "set-duck", "active": True})
         self.assertIsNotNone(manager.schedule.booked)
+
+    def test_a_wake_brings_an_idle_graph_up_ahead_of_any_stream(self) -> None:
+        manager = self.make_manager(
+            {"idle_teardown_seconds": 60, "music_bus": {"enabled": True}}
+        )
+        manager.idle.expire()
+        self.assertTrue(manager.idle.update(False))
+        self.assertIsNone(manager.schedule.booked)
+
+        # An announcement waits for the output before it plays, so there is
+        # no stream to wake the graph and nothing held to keep it up.
+        manager.commands.apply(mock.Mock(), {"command": "wake"})
+        self.assertIsNotNone(manager.schedule.booked)
+        self.assertFalse(manager.idle.update(False))
+        self.assertFalse(manager.leases.held)
 
     def test_a_forced_idle_skips_the_silence_timeout(self) -> None:
         manager = self.make_manager(

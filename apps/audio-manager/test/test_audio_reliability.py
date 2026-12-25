@@ -658,6 +658,13 @@ class RebuildSafetyTests(ManagerTestCase):
             self.assertEqual(published, [(False, False), (False, True)])
             self.assertFalse(broadcast.call_args.args[0]["idle"])
 
+    def test_the_output_reads_open_only_once_its_guard_has_lifted(self) -> None:
+        self.assertFalse(self.manager.document()["output_open"])
+        self.manager.reconcile()
+        self.assertTrue(self.manager.document()["output_open"])
+        self.manager.output.guard()
+        self.assertFalse(self.manager.document()["output_open"])
+
     def test_an_output_that_appears_is_published_before_anything_is_built_on_it(
         self,
     ) -> None:

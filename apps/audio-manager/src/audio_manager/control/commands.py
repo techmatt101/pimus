@@ -52,6 +52,7 @@ class CommandHandler:
             "set-source-trim": self._set_source_trim,
             "set-source-state": self._set_source_state,
             "get-state": self._get_state,
+            "wake": self._wake,
             "force-idle": self._force_idle,
             "resync": self._resync,
         }
@@ -107,6 +108,12 @@ class CommandHandler:
         # A hold let go is what a shut output was waiting for: run the pass
         # that opens it now rather than at the next event.
         return self._state(changed=not active and self._manager.output.guarded)
+
+    def _wake(self, _: socket.socket, __: dict[str, Any]) -> Reply:
+        # Sound is coming and its player wants the output up first. A one-shot
+        # that restarts the quiet spell, so there is nothing to release.
+        self._manager.notice_voice_activity()
+        return self._state()
 
     def _force_idle(self, connection: socket.socket, message: dict[str, Any]) -> Reply:
         # A one-shot, not a lease: nothing to release when the socket closes.

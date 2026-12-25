@@ -337,6 +337,21 @@ speech-to-text sits between the two. The pipeline debug view (Settings → Voice
 assistants → ⋮ → Debug) times each stage. Setting the silence to `0` disables
 local endpointing entirely and restores the old behaviour.
 
+## A broadcast to an idle amp loses its first words
+
+The output is released after three quiet minutes, and an announcement is meant to wait for it to come back
+([architecture](architecture.md)). Compare the two logs around the broadcast:
+
+```sh
+journalctl -o short-precise --since "10 min ago" -u smartamp-voice-assistant -u smartamp-audio-manager \
+  | grep -E "Holding an announcement|Announcing without|Playing|Rebuilding|Output sink|Fading the voice"
+```
+
+`Holding an announcement` should come first and `Playing` only after `Output sink unmuted`. `Playing` ahead of the
+unmute with no hold means the launcher had no word from the audio manager. `Announcing without the output` means the
+rebuild took longer than six seconds. If the assistant is not logging `Playing` at all, check that it is not
+restarting: an announcement sent while it is down is lost.
+
 ## The assistant is too loud, or too quiet, in a noisy room
 
 On a unit with `smartamp_voice_noise_boost_enabled` the voice level is the one

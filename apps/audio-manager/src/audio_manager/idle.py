@@ -5,7 +5,9 @@ bridges and the muted aux route keep the HiFiBerry path clocked, and the AEC
 reference keeps the microphone's playback endpoint awake. With nothing playing that
 is roughly a watt spent on silence, so after a quiet spell the bridges are
 unloaded and the devices suspend; the next client stream, voice session, or
-route toggle rebuilds them within a second. The null sinks stay loaded so the
+route toggle rebuilds them, which takes about 2.3s on a Pi Zero 2 W. What
+plays meanwhile is not heard, so a player that cannot spare its opening sends
+`wake` and waits for the output first. The null sinks stay loaded so the
 clients pointed at them by PULSE_SINK never lose their target, and the voice
 capture path is untouched because the wake word must keep hearing.
 """

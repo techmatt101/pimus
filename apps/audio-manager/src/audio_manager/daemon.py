@@ -233,6 +233,10 @@ class AudioManager:
             "aec_reference": self.aec_reference,
             "sources": self.mixer.status(),
             "idle": self.idle.idle,
+            # Whether what reaches the output now is heard. With a bus's own
+            # `available` it says that bus can be played into, which is what
+            # an announcement to an idle amp waits for (smartamp_lva.py).
+            "output_open": self.output.open,
         }
 
     def state_event(self) -> dict[str, Any]:

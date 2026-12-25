@@ -105,6 +105,10 @@ class OutputSink:
     def guarded(self) -> bool:
         return self.node is not None and self._guarded == identity(self.node)
 
+    @property
+    def open(self) -> bool:
+        return self.node is not None and not self.guarded
+
     def find(self) -> Node | None:
         self.node = self._graph.find_sink(self.match)
         return self.node
