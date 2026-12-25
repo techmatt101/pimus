@@ -81,6 +81,7 @@ def load_case():
 
 
 parts = load_case()
+parts['indicator'].hide_render = True
 base = parts['base']
 bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, -.8))
 bpy.context.object.data.materials.append(material('Stone', (.39, .37, .34)))
@@ -122,12 +123,21 @@ for obj in scene.objects:
     if obj.type == 'LIGHT':
         obj.data.energy *= .23
 scene.world.color = (.07, .09, .13)
-red = pipe.node_tree.nodes['Principled BSDF']
-red.inputs['Emission Color'].default_value = (1, .012, .004, 1)
-red.inputs['Emission Strength'].default_value = 4
-render('muted', (-183, 202, 153))
-red.inputs['Emission Strength'].default_value = 0
 shader = frost.node_tree.nodes['Principled BSDF']
 shader.inputs['Emission Color'].default_value = (.06, .72, 1, 1)
 shader.inputs['Emission Strength'].default_value = 3.5
 render('illuminated', (-40, 264, 137))
+
+# Only the optional mute-light view has a drilled lid and installed pipe.
+shader.inputs['Emission Strength'].default_value = 0
+bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=.95, depth=2, location=(0, -16.2, 16.2))
+drill = bpy.context.object
+drill.hide_render = True
+hole = parts['centre'].modifiers.new('Drilled guide', 'BOOLEAN')
+hole.operation = 'DIFFERENCE'
+hole.object = drill
+parts['indicator'].hide_render = False
+red = pipe.node_tree.nodes['Principled BSDF']
+red.inputs['Emission Color'].default_value = (1, .012, .004, 1)
+red.inputs['Emission Strength'].default_value = 4
+render('muted', (-183, 202, 153))

@@ -16,9 +16,9 @@ A slim slab for the **ReSpeaker Lite** microphone array, 114 × 40 × 14.5 mm, w
 
 ## ReSpeaker XVF3800 tabletop puck
 
-A 110 × 16.6 mm puck for the **XVF3800 USB array without XIAO or speaker**. The frosted light ring curves down to a snap-on shoulder with four short microphone inlets. A flush mute button, a recessed reset button and a clear mute light pipe give access to the board's controls. This revision has not been printed yet.
+A 110 × 16.6 mm puck for the **XVF3800 USB array without XIAO or speaker**. The frosted light ring curves down to a snap-on shoulder with four short microphone inlets. The base has a flush mute button and a recessed reset button. The smooth lid includes an underside drill guide for an optional mute light pipe. This revision has not been printed yet.
 
-[Print and assembly guide](respeaker-xvf3800/README.md) · [Bambu Studio print plate](respeaker-xvf3800/models/respeaker-xvf3800.3mf)
+[Print and assembly guide](respeaker-xvf3800/README.md) · [Complete A1 plate](respeaker-xvf3800/models/respeaker-xvf3800-complete.3mf) · [H2S lid](respeaker-xvf3800/models/centre-h2s.3mf) · [H2S shoulder](respeaker-xvf3800/models/shoulder-h2s.3mf) · [H2S base](respeaker-xvf3800/models/base-h2s.3mf)
 
 ## Rebuilding
 
