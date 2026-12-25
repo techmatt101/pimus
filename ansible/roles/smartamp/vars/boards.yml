@@ -23,6 +23,10 @@ smartamp_boards:
     # one or the other, so preflight refuses usb_audio_gadget_enabled there and
     # audio.json carries no usb route at all.
     usb_gadget: true
+    # The overlay that puts the port the microphone array hangs off on the
+    # kernel's maintained driver, or empty where that port is not a DWC2 one.
+    # The USB-A sockets here are xHCI, which has only the one driver.
+    usb_host_overlay: ""
     # What the doctor tells you to look at when the throttle flags come back
     # non-zero, since what is worth checking differs by board.
     power_hint: "check AAmp60 and USB power budget"
@@ -67,6 +71,8 @@ smartamp_boards:
     # smartamp_sleep_usb_power_off in inventory.
     power_button: false
     usb_gadget: true
+    # The USB-A sockets are the VL805's, which is xHCI.
+    usb_host_overlay: ""
     power_hint: "check AAmp60 and the ~1.2A total USB-A budget; a powered hub may be needed"
     # The VL805 does switch VBUS, but only with firmware 000137ad or newer
     # (sudo rpi-eeprom-update). On older firmware the writes below succeed and
@@ -112,6 +118,12 @@ smartamp_boards:
     # would mean unplugging the hub the deck and the ReSpeaker hang off. The
     # deck's USB key greys itself out on the route list that follows.
     usb_gadget: false
+    # The one data port is a DWC2 controller, which Raspberry Pi OS drives with
+    # its legacy dwc_otg unless told otherwise. On that driver kitchen-amp's
+    # XVF3800 went on reading as connected and running while its capture
+    # delivered nothing until the Pi was rebooted, twice in a day, each time
+    # seconds after the echo reference closed (December 2026).
+    usb_host_overlay: "dwc2,dr_mode=host"
     power_hint: "the hub must be self-powered; this board cannot feed the deck and ReSpeaker itself"
     # Nothing to switch. The OTG port's VBUS comes straight off the 5V rail with
     # no switch in the path, and the devices are on a self-powered hub anyway -
@@ -119,7 +131,7 @@ smartamp_boards:
     # Measured on bedroom-amp in November 2026, with the array plugged straight
     # into the Pi: writing the root port's disable attribute took 0.3W off the
     # draw at the wall (the array suspending, still powered) and could not be
-    # undone. This board's dwc_otg driver accepts the write that should power
+    # undone. The dwc_otg driver it ran then accepts the write that should power
     # the port again and ignores it, rebinding the root hub fails, and
     # rebinding the driver crashes it, so the array stayed off the bus until a
     # reboot. Do not list that port here.

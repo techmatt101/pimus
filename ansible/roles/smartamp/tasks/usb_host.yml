@@ -1,0 +1,15 @@
+---
+# Which kernel driver runs the port the ReSpeaker is plugged into. A Pi Zero 2 W
+# boots on the legacy dwc_otg, which can leave the array's capture stream stuck
+# until a reboot; its boards.yml row names the overlay that selects dwc2. A
+# board whose USB sockets are xHCI names none, and has any earlier block taken
+# out. The USB sound card's peripheral overlay is a separate block
+# (usb_gadget.yml), and no board has both.
+- name: Select the USB host driver
+  ansible.builtin.blockinfile:
+    path: /boot/firmware/config.txt
+    marker: "# {mark} SMART AMP USB HOST"
+    block: |
+      dtoverlay={{ smartamp_board_caps.usb_host_overlay }}
+    state: "{{ 'present' if smartamp_board_caps.usb_host_overlay | length > 0 else 'absent' }}"
+  notify: Reboot Smart Amp

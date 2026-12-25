@@ -110,6 +110,13 @@ lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp
 {% else %}
 lsusb 2>/dev/null | grep -qi {{ respeaker_usb_id | quote }} && pass {{ (smartamp_respeaker_caps.label ~ ' connected') | quote }} || warn {{ ('Optional ' ~ smartamp_respeaker_caps.label ~ ' (' ~ respeaker_usb_id ~ ') is not connected') | quote }}
 {% endif %}
+{# A Zero left on dwc_otg can lose the array's capture while everything still
+   reads as connected (docs/troubleshooting.md). #}
+{% if smartamp_board_caps.usb_host_overlay | length > 0 %}
+ls -d /sys/bus/platform/drivers/dwc2/*.usb >/dev/null 2>&1 \
+    && pass 'USB host runs on the dwc2 driver' \
+    || fail 'USB host is not on the dwc2 driver: the SMART AMP USB HOST block in config.txt has not taken effect (reboot)'
+{% endif %}
 {# Firmware is pinned in inventory and never flashed by provisioning. A unit
    whose array differs works, but an XVF3800's echo-canceller values were
    measured on the pinned firmware, so say which commands settle it. An array

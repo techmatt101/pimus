@@ -80,6 +80,9 @@
     - name: Configure the on-board radios
       ansible.builtin.import_tasks: radios.yml
 
+    - name: Configure the USB host driver
+      ansible.builtin.import_tasks: usb_host.yml
+
     - name: Configure the display driver
       ansible.builtin.import_tasks: display.yml
 

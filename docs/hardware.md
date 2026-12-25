@@ -115,13 +115,17 @@ cannot be a USB sound card. Nothing is switchable in sleep (the hub feeds the
 devices), it boots from the card with no EEPROM at all, and its 512 MB is the
 tightest RAM this stack runs in: leave `smartamp_zram_enabled` on.
 
+Provisioning moves that port from Raspberry Pi OS's legacy `dwc_otg` driver to
+the kernel's maintained `dwc2` (`usb_host_overlay` in the board's row). The
+other boards' USB-A sockets are xHCI and have no such choice.
+
 Its USB port does have the kernel's `disable` attribute, the one sleep writes on
 the other boards, and it must not be used. Tried on `bedroom-amp` in November
 2026, with the array plugged straight into the Pi, writing `1` to
 `/sys/bus/usb/devices/usb1/1-0:1.0/usb1-port1/disable` took the array off the
 bus and 0.3 W off the draw at the wall (4.5 W to 4.2 W: the array suspending,
-still fed from the 5 V rail), and nothing but a reboot brought it back. This
-board's `dwc_otg` driver accepts the `0` that should power the port again and
+still fed from the 5 V rail), and nothing but a reboot brought it back. The
+`dwc_otg` driver it ran then accepts the `0` that should power the port again and
 ignores it, rebinding the root hub fails with `can't set config #1, error -22`,
 and rebinding the driver itself crashes it in the kernel and takes the whole
 bus away. Cutting the array's power on a Zero would take hardware that switches

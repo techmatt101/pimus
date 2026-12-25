@@ -352,6 +352,28 @@ unmute with no hold means the launcher had no word from the audio manager. `Anno
 rebuild took longer than six seconds. If the assistant is not logging `Playing` at all, check that it is not
 restarting: an announcement sent while it is down is lost.
 
+## The microphone is connected but the assistant keeps restarting
+
+The assistant logs `No audio from microphone ... for at least 10.0 s` and restarts about every 26 seconds. Read the
+capture twice, a few seconds apart:
+
+```sh
+grep -E "state|hw_ptr" /proc/asound/Array/pcm0c/sub0/status
+```
+
+`RUNNING` with `hw_ptr` stuck at 0 means the Pi's USB host side has stopped delivering. Resetting the array or
+replugging it does not help; a reboot does. It happened twice on `kitchen-amp` (Pi Zero 2 W, XVF3800) in December 2026,
+each time seconds after the idle teardown closed the echo reference, on the legacy `dwc_otg` driver. A
+[ReSpeaker Lite on the same board](https://github.com/respeaker/reSpeaker_Lite/issues/14) froze on that driver too.
+Provisioning now selects `dwc2` there. Check which one is running:
+
+```sh
+ls -d /sys/bus/platform/drivers/dwc*/*.usb
+```
+
+If it recurs on `dwc2`, `smartamp_idle_teardown_seconds: 0` in the unit's `host_vars` keeps the reference open, at about
+a watt of idle draw.
+
 ## The assistant is too loud, or too quiet, in a noisy room
 
 On a unit with `smartamp_voice_noise_boost_enabled` the voice level is the one
